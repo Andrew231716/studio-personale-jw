@@ -6,6 +6,8 @@ import type {
   DecisionItem,
   DiscourseNote,
   MinistryAssistNote,
+  MinistryConversationCard,
+  ReviewProgress,
   SavedResource,
   SavedSearch,
   SavedVideoTranscript,
@@ -38,6 +40,10 @@ export interface ICloudSnapshot {
   savedSearches?: SavedSearch[]
   bibleReadingPlans?: BibleReadingPlan[]
   ministryNotes?: MinistryAssistNote[]
+  /** Schede conversazione. Assenti nei vecchi snapshot: si parte vuoti. */
+  ministryCards?: MinistryConversationCard[]
+  /** Progressi del ripasso gentile. Assenti nei vecchi snapshot. */
+  reviewProgress?: ReviewProgress[]
   discourseNotes?: DiscourseNote[]
   activeDiscourseId?: string | null
   savedVideoTranscripts?: SavedVideoTranscript[]

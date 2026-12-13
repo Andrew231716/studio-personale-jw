@@ -2,6 +2,7 @@ import { uid } from './id'
 import type {
   DecisionItem,
   DiscourseNote,
+  MinistryConversationCard,
   SavedResource,
   ScheduledStudy,
   StudySessionLog,
@@ -32,6 +33,13 @@ export type TrashItem =
   | { id: string; kind: 'discorso'; title: string; deletedAt: string; item: DiscourseNote }
   | { id: string; kind: 'materiale'; title: string; deletedAt: string; item: SavedResource }
   | { id: string; kind: 'sessione'; title: string; deletedAt: string; item: StudySessionLog }
+  | {
+      id: string
+      kind: 'scheda-ministero'
+      title: string
+      deletedAt: string
+      item: MinistryConversationCard
+    }
 
 export const TRASH_KIND_LABELS: Record<TrashItem['kind'], string> = {
   argomento: 'Argomento di studio',
@@ -39,6 +47,7 @@ export const TRASH_KIND_LABELS: Record<TrashItem['kind'], string> = {
   discorso: 'Discorso',
   materiale: 'Materiale da studiare',
   sessione: 'Studio nel Diario',
+  'scheda-ministero': 'Scheda conversazione',
 }
 
 function titleOf(value: unknown, fallback: string): string {
@@ -103,6 +112,19 @@ export function trashSessionLog(item: StudySessionLog, now = new Date()): TrashI
   }
 }
 
+export function trashMinistryCard(
+  item: MinistryConversationCard,
+  now = new Date(),
+): TrashItem {
+  return {
+    id: uid('trash'),
+    kind: 'scheda-ministero',
+    title: titleOf(item.title, 'Scheda conversazione'),
+    deletedAt: now.toISOString(),
+    item,
+  }
+}
+
 /** Giorni che mancano prima della cancellazione definitiva (0 = oggi). */
 export function trashDaysLeft(deletedAt: string, now = new Date()): number {
   const deleted = Date.parse(deletedAt)
@@ -122,7 +144,14 @@ export function pruneTrash(items: TrashItem[], now = new Date()): TrashItem[] {
   return items.filter((entry) => !isTrashExpired(entry.deletedAt, now))
 }
 
-const KINDS = new Set(['argomento', 'decisione', 'discorso', 'materiale', 'sessione'])
+const KINDS = new Set([
+  'argomento',
+  'decisione',
+  'discorso',
+  'materiale',
+  'sessione',
+  'scheda-ministero',
+])
 
 /**
  * Legge il cestino salvato in modo difensivo: dati vecchi, mancanti o

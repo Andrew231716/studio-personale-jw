@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import type { Connect, Plugin } from 'vite'
 import { defineConfig } from 'vite'
+import { JW_PROXY_ROUTES, handleJwProxy } from './shared/jw-proxy.js'
 
 function swManifestPlugin(): Plugin {
   return {
@@ -55,99 +56,48 @@ async function localApiMiddleware(
 ) {
   try {
     const url = new URL(req.url || '/', 'http://localhost')
-    if (url.pathname === '/api/jw-token') {
-      const upstream = await fetch('https://b.jw-cdn.org/tokens/jworg.jwt')
-      const text = await upstream.text()
-      res.statusCode = upstream.status
-      res.setHeader('Content-Type', 'text/plain')
-      res.end(text)
-      return
-    }
-    if (url.pathname === '/api/jw-search') {
-      const language = url.searchParams.get('language') || 'I'
-      const filter = url.searchParams.get('filter') || 'all'
-      const q = url.searchParams.get('q') || ''
-      const target = `https://b.jw-cdn.org/apis/search/results/${language}/${filter}/?q=${encodeURIComponent(q)}`
-      const upstream = await fetch(target, {
-        headers: {
-          Authorization: String(req.headers.authorization || ''),
-          Accept: 'application/json',
-        },
-      })
-      const text = await upstream.text()
-      res.statusCode = upstream.status
-      res.setHeader('Content-Type', 'application/json')
-      res.end(text)
-      return
-    }
-    if (url.pathname === '/api/jw-media') {
-      const language = url.searchParams.get('language') || 'I'
-      const lank = (url.searchParams.get('lank') || '').trim()
-      const category = url.searchParams.get('category') || 'LatestVideos'
-      const target = lank
-        ? `https://b.jw-cdn.org/apis/mediator/v1/media-items/${language}/${encodeURIComponent(lank)}?clientType=www`
-        : `https://b.jw-cdn.org/apis/mediator/v1/categories/${language}/${category}?clientType=www`
-      const upstream = await fetch(target)
-      const text = await upstream.text()
-      res.statusCode = upstream.status
-      res.setHeader('Content-Type', 'application/json')
-      res.end(text)
-      return
-    }
-    if (url.pathname === '/api/jw-bible') {
-      const language = url.searchParams.get('language') || 'I'
-      const book = url.searchParams.get('book') || ''
-      const chapter = url.searchParams.get('chapter') || ''
-      const locale = language === 'E' ? { r: 'r1', lp: 'lp-e' } : { r: 'r6', lp: 'lp-i' }
-      const target = `https://wol.jw.org/wol/b/${locale.r}/${locale.lp}/nwtsty/${book}/${chapter}`
-      const upstream = await fetch(target, {
-        headers: { Accept: 'application/json', 'User-Agent': 'JW-Studio/1.0' },
-      })
-      const text = await upstream.text()
-      res.statusCode = upstream.status
-      res.setHeader('Content-Type', 'application/json')
-      res.setHeader('Cache-Control', 'public, max-age=86400')
-      res.end(text)
-      return
-    }
-    if (url.pathname === '/api/jw-resolve') {
-      // @ts-expect-error API route is plain JS without declarations
-      const mod = (await import('./api/jw-resolve.js')) as {
-        default: (req: unknown, res: unknown) => Promise<void>
-      }
+    // Proxy jw.org: una sola logica condivisa (shared/jw-proxy.js),
+    // la stessa delle funzioni Vercel e di server.mjs. Qui serve solo
+    // un piccolo adattatore tra Connect e la forma req/res dei gestori.
+    if (url.pathname in JW_PROXY_ROUTES) {
       const fakeReq = {
-        method: 'GET',
+        method: req.method || 'GET',
         query: Object.fromEntries(url.searchParams.entries()),
+        headers: req.headers || {},
       }
       await new Promise<void>((resolve, reject) => {
+        const headers: Record<string, string> = {}
+        let statusCode = 200
+        let finished = false
+        const finish = (body: string, contentType: string) => {
+          if (finished) return
+          finished = true
+          res.statusCode = statusCode
+          for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
+          if (!headers['Content-Type']) res.setHeader('Content-Type', contentType)
+          res.end(body)
+          resolve()
+        }
         const fakeRes = {
-          statusCode: 200,
           status(code: number) {
-            this.statusCode = code
+            statusCode = code
             return this
           },
-          setHeader() {
+          setHeader(name: string, value: string) {
+            headers[name] = value
             return this
           },
           json(payload: unknown) {
-            res.statusCode = this.statusCode
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify(payload))
-            resolve()
+            finish(JSON.stringify(payload), 'application/json')
           },
           send(payload: unknown) {
-            res.statusCode = this.statusCode
-            res.setHeader('Content-Type', 'application/json')
-            res.end(typeof payload === 'string' ? payload : JSON.stringify(payload))
-            resolve()
-          },
-          end() {
-            res.statusCode = this.statusCode
-            res.end()
-            resolve()
+            finish(
+              typeof payload === 'string' ? payload : JSON.stringify(payload),
+              'text/plain; charset=utf-8',
+            )
           },
         }
-        void mod.default(fakeReq, fakeRes).catch(reject)
+        handleJwProxy(url.pathname, fakeReq, fakeRes).catch(reject)
       })
       return
     }

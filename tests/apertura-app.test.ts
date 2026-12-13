@@ -84,6 +84,10 @@ function openApp() {
       dispatchEvent: () => false,
     }) as MediaQueryList)
   window.scrollTo = () => {}
+  ;(window as unknown as Record<string, unknown>).__printed = false
+  window.print = () => {
+    ;(window as unknown as Record<string, unknown>).__printed = true
+  }
   window.fetch = () =>
     Promise.resolve(
       new window.Response(JSON.stringify({}), {
@@ -101,11 +105,30 @@ function openApp() {
   ;(window as unknown as Record<string, unknown>).ResizeObserver = ObserverStub
   ;(window as unknown as Record<string, unknown>).IntersectionObserver = ObserverStub
 
-  // Dati campione salvati, come sul telefono di Andrea.
+  // Dati campione salvati, come sul telefono di Andrea. Uno studio di
+  // due giorni fa fa comparire il ripasso gentile in Home.
+  const oldLog = {
+    id: 'sess-vecchia',
+    topicId: topic.id,
+    topicTitle: 'La preghiera',
+    completedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    goal: '',
+    highlight: 'Geova ascolta con amore',
+    keyVerse: 'Salmo 65:2',
+    practice: '',
+    gratitude: '',
+    minutesSpent: 20,
+  }
   window.localStorage.setItem(
     'studio-personale-jw-v1',
     JSON.stringify({
-      state: { view: 'home', topics: [topic], activeTopicId: topic.id, trash: [] },
+      state: {
+        view: 'home',
+        topics: [topic],
+        activeTopicId: topic.id,
+        trash: [],
+        sessionLogs: [oldLog],
+      },
       version: 0,
     }),
   )
@@ -148,6 +171,8 @@ type JwTest = {
       topics: Array<{ id: string; title: string }>
       sessionLogs: unknown[]
       trash: unknown[]
+      ministryCards: Array<{ id: string; title: string }>
+      reviewProgress: Array<{ stage: number }>
       removeTopic: (id: string) => void
     }
     setState: (patch: Record<string, unknown>) => void
@@ -157,7 +182,7 @@ type JwTest = {
   applyBackup: (backup: unknown) => void
 }
 
-test('apertura su iPhone: Home Oggi, sessione guidata, Diario, cestino, backup', async () => {
+test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cestino, backup', async () => {
   const dom = openApp()
   const { window } = dom
   try {
@@ -174,6 +199,31 @@ test('apertura su iPhone: Home Oggi, sessione guidata, Diario, cestino, backup',
       'dati campione caricati',
     )
 
+    // 1b. Ripasso gentile: punto chiave e versetto di due giorni fa.
+    await waitFor(window, () => text(window).includes('Ripasso gentile'), 'ripasso in Home')
+    await waitFor(
+      window,
+      () => text(window).includes('Geova ascolta con amore'),
+      'punto chiave da ripassare',
+    )
+    await clickButton(window, 'Lo ricordo')
+    await waitFor(
+      window,
+      () => jw.store.getState().reviewProgress.length === 1,
+      'ripasso ricordato salvato',
+    )
+    assert.equal(jw.store.getState().reviewProgress[0].stage, 1)
+    await clickButton(window, 'Da rivedere')
+    await waitFor(
+      window,
+      () => jw.store.getState().reviewProgress.length === 2,
+      'ripasso da rivedere salvato',
+    )
+    assert.ok(
+      jw.store.getState().reviewProgress.some((entry) => entry.stage === 0),
+      '«Da rivedere» ricomincia da capo e torna domani',
+    )
+
     // 2. Sessione guidata: avvio rapido e completamento dai pulsanti veri.
     await clickButton(window, 'Sessione')
     await clickButton(window, 'Sessione rapida')
@@ -184,13 +234,40 @@ test('apertura su iPhone: Home Oggi, sessione guidata, Diario, cestino, backup',
     await clickButton(window, 'Completa sessione')
     await waitFor(
       window,
-      () => jw.store.getState().sessionLogs.length === 1,
-      'sessione salvata nel Diario',
+      () => jw.store.getState().sessionLogs.length === 2,
+      'sessione salvata nel Diario (con quella di due giorni fa)',
     )
 
     // 3. Diario: lo studio completato si vede.
     await clickButton(window, 'Diario')
     await waitFor(window, () => text(window).includes('La preghiera'), 'studio nel Diario')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'))
+
+    // 3b. Ministero: scheda conversazione da un esempio, modifica e stampa.
+    jw.store.setState({ view: 'ministero' })
+    await clickButton(window, 'Conversazioni')
+    await waitFor(
+      window,
+      () => text(window).includes('Schede conversazione'),
+      'schede conversazione in Ministero',
+    )
+    await clickButton(window, 'Perché c’è tanta sofferenza?')
+    await waitFor(
+      window,
+      () => jw.store.getState().ministryCards.length === 1,
+      'scheda creata dall’esempio',
+    )
+    await waitFor(window, () => text(window).includes('Domande frequenti'), 'domande frequenti')
+    await waitFor(window, () => text(window).includes('Salmo 34:18'), 'versetto collegato')
+    await clickButton(window, 'Modifica')
+    await clickButton(window, 'Salva scheda')
+    await waitFor(window, () => text(window).includes('Scheda salvata'), 'scheda salvata')
+    await clickButton(window, 'Stampa scheda')
+    assert.equal(
+      (window as unknown as Record<string, unknown>).__printed,
+      true,
+      'stampa scheda avviata',
+    )
     assert.ok(!text(window).includes('Qualcosa è andato storto'))
 
     // 4. Cestino: elimino l'argomento, lo ritrovo in Impostazioni e lo ripristino.
@@ -210,17 +287,21 @@ test('apertura su iPhone: Home Oggi, sessione guidata, Diario, cestino, backup',
 
     // 5. Backup e ripristino: esporto, svuoto, reimporto.
     const backupJson = JSON.stringify(jw.buildBackup())
-    jw.store.setState({ topics: [], sessionLogs: [] })
+    assert.ok(backupJson.includes('ministryCards'), 'schede conversazione nel backup')
+    assert.ok(backupJson.includes('reviewProgress'), 'ripasso nel backup')
+    jw.store.setState({ topics: [], sessionLogs: [], ministryCards: [], reviewProgress: [] })
     assert.equal(jw.store.getState().topics.length, 0)
     jw.applyBackup(jw.parseBackup(backupJson))
     assert.ok(
       jw.store.getState().topics.some((t) => t.id === topic.id),
       'argomento tornato dal backup',
     )
-    assert.equal(jw.store.getState().sessionLogs.length, 1, 'Diario tornato dal backup')
+    assert.equal(jw.store.getState().sessionLogs.length, 2, 'Diario tornato dal backup')
+    assert.equal(jw.store.getState().ministryCards.length, 1, 'scheda tornata dal backup')
+    assert.equal(jw.store.getState().reviewProgress.length, 2, 'ripasso tornato dal backup')
 
     // 6. Tutte le sezioni toccate dal cestino si aprono senza errori.
-    for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'home']) {
+    for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'ministero', 'diario', 'home']) {
       jw.store.setState({ view })
       await new Promise((resolve) => setTimeout(resolve, 250))
       assert.ok(

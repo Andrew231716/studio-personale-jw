@@ -2,82 +2,24 @@ import express from 'express'
 import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { JW_PROXY_ROUTES } from './shared/jw-proxy.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const dist = join(__dirname, 'dist')
 const app = express()
 const port = Number(process.env.PORT || 4173)
 
-app.get('/api/jw-token', async (_req, res) => {
-  try {
-    const r = await fetch('https://b.jw-cdn.org/tokens/jworg.jwt')
-    res.status(r.status).type('text/plain').send(await r.text())
-  } catch (e) {
-    res.status(502).send(String(e))
-  }
-})
-
-app.get('/api/jw-search', async (req, res) => {
-  try {
-    const language = String(req.query.language || 'I')
-    const filter = String(req.query.filter || 'all')
-    const q = String(req.query.q || '')
-    const url = `https://b.jw-cdn.org/apis/search/results/${language}/${filter}/?q=${encodeURIComponent(q)}`
-    const upstream = await fetch(url, {
-      headers: {
-        Authorization: req.header('authorization') || '',
-        Accept: 'application/json',
-      },
-    })
-    res.status(upstream.status).type('application/json').send(await upstream.text())
-  } catch (e) {
-    res.status(502).json({ error: String(e) })
-  }
-})
-
-app.get('/api/jw-media', async (req, res) => {
-  try {
-    const language = String(req.query.language || 'I')
-    const lank = String(req.query.lank || '').trim()
-    const category = String(req.query.category || 'LatestVideos')
-    const url = lank
-      ? `https://b.jw-cdn.org/apis/mediator/v1/media-items/${language}/${encodeURIComponent(lank)}?clientType=www`
-      : `https://b.jw-cdn.org/apis/mediator/v1/categories/${language}/${category}?clientType=www`
-    const upstream = await fetch(url)
-    res.status(upstream.status).type('application/json').send(await upstream.text())
-  } catch (e) {
-    res.status(502).json({ error: String(e) })
-  }
-})
-
-app.get('/api/jw-bible', async (req, res) => {
-  try {
-    const language = String(req.query.language || 'I')
-    const book = String(req.query.book || '')
-    const chapter = String(req.query.chapter || '')
-    const locale = language === 'E' ? { r: 'r1', lp: 'lp-e' } : { r: 'r6', lp: 'lp-i' }
-    const url = `https://wol.jw.org/wol/b/${locale.r}/${locale.lp}/nwtsty/${book}/${chapter}`
-    const upstream = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'JW-Studio/1.0' },
-    })
-    res
-      .status(upstream.status)
-      .type('application/json')
-      .set('Cache-Control', 'public, max-age=86400')
-      .send(await upstream.text())
-  } catch (e) {
-    res.status(502).json({ error: String(e) })
-  }
-})
-
-app.get('/api/jw-resolve', async (req, res) => {
-  try {
-    const { default: handler } = await import('./api/jw-resolve.js')
-    await handler(req, res)
-  } catch (e) {
-    res.status(502).json({ error: String(e) })
-  }
-})
+// Proxy jw.org: una sola logica condivisa (shared/jw-proxy.js),
+// la stessa delle funzioni Vercel e del middleware Vite.
+for (const [path, handler] of Object.entries(JW_PROXY_ROUTES)) {
+  app.all(path, async (req, res) => {
+    try {
+      await handler(req, res)
+    } catch (e) {
+      res.status(502).json({ error: String(e) })
+    }
+  })
+}
 
 app.post('/api/ai', express.json({ limit: '1mb' }), async (req, res) => {
   try {

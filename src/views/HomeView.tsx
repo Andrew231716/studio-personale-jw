@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Flame, PlayCircle } from 'lucide-react'
 import { CloudSyncPanel } from '../components/CloudSyncPanel'
 import { JwOpenButtons } from '../components/JwOpenButtons'
+import { ReviewPanel } from '../components/ReviewPanel'
 import { ScheduleNextStudy } from '../components/ScheduleNextStudy'
 import { SectionProgress } from '../components/SectionProgress'
 import { getBibleReadingStatus, sortBibleReadingPlans } from '../lib/bibleReadingGuide'
@@ -174,6 +175,8 @@ export function HomeView() {
           <span>{syncText}</span>
         </div>
       </section>
+
+      <ReviewPanel />
 
       {(showBackupReminder || backupMsg) && (
         <section className="section panel backup-reminder" aria-label="Promemoria backup">

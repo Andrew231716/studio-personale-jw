@@ -11,6 +11,7 @@ export function SectionProgress({ section }: { section: AppView }) {
   const savedSearches = useAppStore((s) => s.savedSearches)
   const bibleReadingPlans = useAppStore((s) => s.bibleReadingPlans)
   const ministryNotes = useAppStore((s) => s.ministryNotes)
+  const ministryCards = useAppStore((s) => s.ministryCards)
   const discourseNotes = useAppStore((s) => s.discourseNotes)
   const aiMessages = useAppStore((s) => s.aiMessages)
 
@@ -22,6 +23,7 @@ export function SectionProgress({ section }: { section: AppView }) {
     savedSearches,
     bibleReadingPlans,
     ministryNotes,
+    ministryCards,
     discourseNotes,
     aiMessages,
   })

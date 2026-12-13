@@ -11,6 +11,8 @@ import { mergeSnapshots, SYNC_COLLECTIONS } from './icloud/merge'
 import { readApiJson } from './apiJson'
 import { createSyncSnapshot } from './syncSnapshot'
 import { normalizeTrash } from './trash'
+import { normalizeMinistryCards } from './ministryCards'
+import { normalizeReviewProgress } from './review'
 import type { ICloudSnapshot } from './icloud/types'
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'ready' | 'error' | 'offline'
@@ -92,6 +94,8 @@ function snapshotFromStore(): ICloudSnapshot {
     savedSearches: s.savedSearches,
     bibleReadingPlans: s.bibleReadingPlans,
     ministryNotes: s.ministryNotes,
+    ministryCards: s.ministryCards,
+    reviewProgress: s.reviewProgress,
     discourseNotes: s.discourseNotes,
     activeDiscourseId: s.activeDiscourseId,
     savedVideoTranscripts: s.savedVideoTranscripts,
@@ -122,6 +126,8 @@ function applySnapshot(snapshot: ICloudSnapshot) {
       savedSearches: snapshot.savedSearches || [],
       bibleReadingPlans: (snapshot.bibleReadingPlans || []).map(repairBiblePlanTitle),
       ministryNotes: snapshot.ministryNotes || [],
+      ministryCards: normalizeMinistryCards(snapshot.ministryCards),
+      reviewProgress: normalizeReviewProgress(snapshot.reviewProgress),
       discourseNotes: snapshot.discourseNotes || [],
       activeDiscourseId: snapshot.activeDiscourseId ?? null,
       savedVideoTranscripts: snapshot.savedVideoTranscripts || [],

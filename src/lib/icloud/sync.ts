@@ -19,6 +19,8 @@ import {
 import { mergeSnapshots } from './merge'
 import { createSyncSnapshot } from '../syncSnapshot'
 import { normalizeTrash } from '../trash'
+import { normalizeMinistryCards } from '../ministryCards'
+import { normalizeReviewProgress } from '../review'
 import type { CloudKitUserIdentity, ICloudConfig, ICloudSnapshot, ICloudSyncStatus } from './types'
 
 type Listener = () => void
@@ -99,6 +101,8 @@ function snapshotFromStore(): ICloudSnapshot {
     savedSearches: s.savedSearches,
     bibleReadingPlans: s.bibleReadingPlans,
     ministryNotes: s.ministryNotes,
+    ministryCards: s.ministryCards,
+    reviewProgress: s.reviewProgress,
     discourseNotes: s.discourseNotes,
     activeDiscourseId: s.activeDiscourseId,
     savedVideoTranscripts: s.savedVideoTranscripts,
@@ -133,6 +137,8 @@ function applySnapshot(snapshot: ICloudSnapshot) {
       savedSearches: snapshot.savedSearches || [],
       bibleReadingPlans: (snapshot.bibleReadingPlans || []).map(repairBiblePlanTitle),
       ministryNotes: snapshot.ministryNotes || [],
+      ministryCards: normalizeMinistryCards(snapshot.ministryCards),
+      reviewProgress: normalizeReviewProgress(snapshot.reviewProgress),
       discourseNotes: snapshot.discourseNotes || [],
       activeDiscourseId: snapshot.activeDiscourseId ?? null,
       savedVideoTranscripts: snapshot.savedVideoTranscripts || [],

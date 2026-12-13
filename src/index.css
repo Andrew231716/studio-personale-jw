@@ -2937,3 +2937,69 @@ body.evening-mode .lede { font-size: 1.08em; line-height: 1.65; }
 body.evening-mode input,
 body.evening-mode textarea,
 body.evening-mode select { background: var(--surface); color: var(--text); }
+
+/* ——— Ripasso gentile (Home «Oggi») ——— */
+.review-panel { display: grid; gap: 0.65rem; }
+.review-panel h2, .review-panel .lede { margin: 0; }
+.review-card {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.review-card-text {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* ——— Schede conversazione (Ministero) ——— */
+.ministry-card-list .btn {
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ministry-card-sheet {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.9rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 55%, white);
+  overflow-wrap: anywhere;
+}
+.ministry-card-sheet h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 3.6vw, 1.45rem);
+  line-height: 1.25;
+}
+.ministry-card-sheet h4 { margin: 0.55rem 0 0; }
+.ministry-card-sheet ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.3rem; line-height: 1.55; }
+.ministry-card-sheet p { line-height: 1.55; }
+.ministry-print-only { display: none; }
+
+/* Stampa pulita: solo la scheda conversazione, nero su bianco. */
+@media print {
+  @page { margin: 15mm; }
+  body > *:not(.ministry-print-only) { display: none !important; }
+  .ministry-print-only {
+    display: block !important;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: #fff;
+    color: #111;
+    font-size: 12pt;
+  }
+  .ministry-print-only h3 { font-size: 20pt; }
+  .ministry-print-only h4 { font-size: 13pt; margin-top: 14pt; }
+  .ministry-print-only .muted { color: #444; }
+  .no-print { display: none !important; }
+}
