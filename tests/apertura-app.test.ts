@@ -165,6 +165,30 @@ async function clickButton(window: Window, label: string) {
   button!.click()
 }
 
+
+// Navigazione a 5 voci: tocca il gruppo, poi la sezione nel pannello.
+async function clickNav(window: Window, group: string, section?: string) {
+  const nav = window.document.querySelector('nav[aria-label="Sezioni principali"]')
+  assert.ok(nav, 'menu principale presente')
+  const groupButton = [...nav.querySelectorAll('button')].find(
+    (b) => (b.textContent || '').trim() === group,
+  ) as HTMLButtonElement | undefined
+  assert.ok(groupButton, `voce di menu «${group}»`)
+  groupButton.click()
+  if (!section) return
+  await waitFor(
+    window,
+    () => Boolean(window.document.getElementById('nav-more-panel')),
+    `pannello «${group}» aperto`,
+  )
+  const panel = window.document.getElementById('nav-more-panel')!
+  const sectionButton = [...panel.querySelectorAll('button')].find((b) =>
+    (b.textContent || '').trim().includes(section),
+  ) as HTMLButtonElement | undefined
+  assert.ok(sectionButton, `sezione «${section}» nel gruppo «${group}»`)
+  sectionButton.click()
+}
+
 type JwTest = {
   store: {
     getState: () => Record<string, unknown> & {
@@ -193,6 +217,11 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     await waitFor(window, () => text(window).includes('Oggi'), 'scheda Oggi in Home')
     assert.ok(!text(window).includes('Qualcosa è andato storto'), 'niente ErrorBoundary')
     assert.equal(window.innerWidth, 390)
+    // Menu semplice: 5 voci uguali ovunque.
+    const navLabels = [
+      ...window.document.querySelectorAll('nav[aria-label="Sezioni principali"] > button, nav[aria-label="Sezioni principali"] .nav-group > button'),
+    ].map((b) => (b.textContent || '').trim())
+    assert.deepEqual(navLabels, ['Oggi', 'Studia', 'Quaderno', 'Prepara', 'Altro'])
 
     const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
     assert.ok(jw, 'app montata')
@@ -227,8 +256,8 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       '«Da rivedere» ricomincia da capo e torna domani',
     )
 
-    // 2. Sessione guidata: avvio rapido e completamento dai pulsanti veri.
-    await clickButton(window, 'Sessione')
+    // 2. Sessione guidata: dal menu Studia, avvio rapido e completamento.
+    await clickNav(window, 'Studia', 'Sessione')
     await clickButton(window, 'Sessione rapida')
     for (let i = 0; i < 6; i++) {
       if (text(window).includes('Completa sessione')) break
@@ -241,8 +270,8 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       'sessione salvata nel Diario (con quella di due giorni fa)',
     )
 
-    // 3. Diario: lo studio completato si vede.
-    await clickButton(window, 'Diario')
+    // 3. Diario (in Altro): lo studio completato si vede.
+    await clickNav(window, 'Altro', 'Diario')
     await waitFor(window, () => text(window).includes('La preghiera'), 'studio nel Diario')
     assert.ok(!text(window).includes('Qualcosa è andato storto'))
 
@@ -298,7 +327,7 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     jw.store.getState().removeTopic(topic.id)
     assert.equal(jw.store.getState().topics.length, 0)
     assert.equal(jw.store.getState().trash.length, 1)
-    await clickButton(window, 'Impostazioni')
+    await clickNav(window, 'Altro', 'Impostazioni')
     await waitFor(window, () => text(window).includes('Cestino'), 'sezione Cestino')
     await waitFor(window, () => text(window).includes('La preghiera'), 'argomento nel cestino')
     await clickButton(window, 'Ripristina')
