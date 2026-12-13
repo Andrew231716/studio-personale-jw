@@ -409,6 +409,8 @@ export interface ThemeConfig {
   density: 'comoda' | 'media' | 'compatta'
   /** Grandezza del testo: normale, grande o molto grande. */
   textScale?: 'normale' | 'grande' | 'molto-grande'
+  /** Lettura serale: automatica la sera, mai, o sempre. */
+  eveningMode?: 'automatico' | 'mai' | 'sempre'
   heroStyle: 'pieno' | 'morbido'
 }
 

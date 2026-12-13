@@ -56,6 +56,7 @@ const defaultTheme: ThemeConfig = {
   fontBody: '"Manrope", "Segoe UI", sans-serif',
   density: 'media',
   textScale: 'normale',
+  eveningMode: 'automatico',
   heroStyle: 'pieno',
 }
 

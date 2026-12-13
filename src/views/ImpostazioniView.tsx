@@ -40,6 +40,8 @@ import {
 } from '../lib/reminders'
 import type { AppView, FeatureFlags } from '../types'
 import { useAppStore, VIEW_LABELS } from '../store/useAppStore'
+import { HowItWorks } from '../components/HowItWorks'
+import { eveningLabel, resolveEvening } from '../lib/eveningMode'
 
 const FEATURE_KEYS: Array<keyof FeatureFlags> = [
   'home',
@@ -67,6 +69,7 @@ export function ImpostazioniView() {
   const updateTheme = useAppStore((s) => s.updateTheme)
   const resetTheme = useAppStore((s) => s.resetTheme)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [now] = useState(() => new Date())
   const [backupMsg, setBackupMsg] = useState('')
   const [lastBackup, setLastBackup] = useState(() => getLastBackupAt())
   const [backupBusy, setBackupBusy] = useState(false)
@@ -212,13 +215,21 @@ export function ImpostazioniView() {
         <a className="chip" href="#settings-notifications">Notifiche</a>
         <a className="chip" href="#settings-offline">Offline</a>
       </nav>
+      <HowItWorks
+        steps={[
+          'Qui cambi solo come si comporta l’app. I tuoi studi non si toccano.',
+          'Ogni scelta si salva da sola su questo dispositivo.',
+          'Se qualcosa non ti convince, puoi sempre tornare indietro da qui.',
+        ]}
+      />
       <CloudSyncPanel />
       <section className="panel">
         <h2 id="settings-data">Backup degli studi</h2>
-        {lastBackup && <p className="muted">Ultimo backup locale esportato · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
+        {lastBackup && <p className="muted">Ultima copia salvata · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
         <p className="lede">
-          Salva una copia completa dei tuoi studi (argomenti, sessioni, decisioni, salvati,
-          impostazioni e chiave sync). Utile come cassaforte o per passare a un altro dispositivo.
+          Salva una copia di tutto: studi, diario, decisioni e impostazioni.
+          Tienila al sicuro.
+          Ti serve se cambi telefono o se qualcosa va storto.
         </p>
         <div className="field">
           <label>Modalità importazione</label>
@@ -226,8 +237,8 @@ export function ImpostazioniView() {
             value={importMode}
             onChange={(e) => setImportMode(e.target.value as 'merge' | 'replace')}
           >
-            <option value="merge">Unisci (consigliato) — somma senza cancellare il locale</option>
-            <option value="replace">Sostituisci — cancella i dati attuali e ripristina il file</option>
+            <option value="merge">Unisci (consigliato): aggiunge senza cancellare niente</option>
+            <option value="replace">Sostituisci: cancella tutto e mette la copia salvata</option>
           </select>
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -318,8 +329,9 @@ export function ImpostazioniView() {
           <section className="study-settings-section">
             <h2 id="settings-ai">Motore AI</h2>
             <p className="lede">
-              Motore AI per Assistente, Argomenti, Quaderno, Decisioni, Letture Bibbia, Video Studio,
-              Discorso, Ministero ed esportazioni.
+              Qui scegli l’aiuto intelligente dell’app.
+              Serve per riassunti, domande e trascrizioni.
+              Senza chiavi, l’app prova comunque i servizi gratuiti.
             </p>
             <div className="field">
               <label htmlFor="ai-provider">Provider preferito</label>
@@ -463,7 +475,7 @@ export function ImpostazioniView() {
               )
             })()}
             <p className="muted" style={{ margin: '0.65rem 0 0' }}>
-              Catena testo: Gemini → Groq → OpenRouter → free. Trascrizione lunga (fino a{' '}
+              Per i testi l’app prova in ordine: Gemini, Groq, OpenRouter, poi il servizio gratuito. Trascrizione lunga (fino a{' '}
               {estimateTranscribeCapacity(settings.ai).target} min): Groq Whisper → Gemini, con
               ripresa automatica. Chiavi:{' '}
               <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
@@ -514,8 +526,9 @@ export function ImpostazioniView() {
           <section className="study-settings-section">
             <h2>Voce narrativa</h2>
             <p className="lede">
-              Ascolta riassunti e analisi con una voce neurale narrativa (non la voce di sistema del
-              dispositivo). Richiede rete; offline usa la migliore voce disponibile sul browser.
+              Ascolta riassunti e riflessioni con una voce calda.
+              Con la rete usa la voce migliore.
+              Senza rete usa la voce del telefono.
             </p>
             <div className="grid-2">
               <div className="field">
@@ -640,6 +653,28 @@ export function ImpostazioniView() {
                 </select>
               </div>
               <div className="field">
+                <label>Lettura serale</label>
+                <select
+                  value={settings.theme.eveningMode || 'automatico'}
+                  onChange={(e) =>
+                    updateTheme({
+                      eveningMode: e.target.value as NonNullable<typeof settings.theme.eveningMode>,
+                    })
+                  }
+                >
+                  <option value="automatico">Automatico (dalle 20:00)</option>
+                  <option value="mai">Mai</option>
+                  <option value="sempre">Sempre</option>
+                </select>
+                <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
+                  {eveningLabel(
+                    settings.theme.eveningMode,
+                    resolveEvening(settings.theme.eveningMode, now),
+                  )}{' '}
+                  Colori scuri e caldi, testo più grande e sessione senza distrazioni.
+                </p>
+              </div>
+              <div className="field">
                 <label>Stile hero</label>
                 <select
                   value={settings.theme.heroStyle}
@@ -729,8 +764,9 @@ export function ImpostazioniView() {
           <section className="study-settings-section">
             <h2 id="settings-notifications">Promemoria</h2>
             <p className="lede">
-              L’app mostra già un avviso interno per studi programmati e obiettivi in scadenza. Puoi
-              anche attivare le notifiche del sistema (quando la scheda è aperta).
+              L’app ti avvisa già qui dentro per studi e obiettivi in scadenza.
+              Se vuoi, attiva anche gli avvisi del telefono.
+              Funzionano mentre l’app è aperta.
             </p>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <button
@@ -753,9 +789,9 @@ export function ImpostazioniView() {
           <section className="study-settings-section">
             <h2 id="settings-offline">Bibbia offline</h2>
             <p className="lede">
-              Testo TNM (edizione studio) da wol.jw.org, per i popup dei versetti anche senza rete.
-              Puoi scaricare tutta la Bibbia (tutti i libri, capitoli e versetti) oppure un pacchetto
-              ridotto dei libri più usati.
+              Scarica la Bibbia su questo dispositivo.
+              Così i versetti si aprono anche senza rete.
+              Puoi scaricarla tutta, oppure solo i libri più usati.
             </p>
             <p className="muted">
               Salvati: {bibleStats.chaptersIndexed} / {bibleStats.totalChapters} capitoli
@@ -912,7 +948,7 @@ export function ImpostazioniView() {
           <section className="study-settings-section">
             <h2>Dati locali</h2>
             <p className="muted">
-              I tuoi dati restano su questo dispositivo, in uno spazio più grande e sicuro (IndexedDB). Nessun account richiesto.
+              I tuoi dati restano su questo dispositivo, in uno spazio grande e sicuro. Non serve nessun account.
             </p>
             <button
               className="btn danger"
@@ -940,7 +976,7 @@ export function ImpostazioniView() {
               Cancella tutti i dati locali
             </button>
             <p className="muted" style={{ margin: '0.55rem 0 0' }}>
-              Include anche IndexedDB e cache della Bibbia offline salvate sul dispositivo.
+              Cancella anche la Bibbia scaricata e le copie salvate su questo dispositivo.
             </p>
           </section>
 

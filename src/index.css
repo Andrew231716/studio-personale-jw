@@ -2917,3 +2917,23 @@ img {
     scroll-behavior: auto !important;
   }
 }
+
+/* «Come funziona»: tre passi brevi, chiusi finché non servono */
+.how-it-works {
+  margin: 0.75rem 0;
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.9rem;
+}
+.how-it-works summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.how-it-works ol { margin: 0.25rem 0 0.5rem; padding-left: 1.4rem; display: grid; gap: 0.35rem; line-height: 1.5; }
+
+/* Lettura serale: colori caldi e scuri, testo più grande dove si legge */
+body.evening-mode { background: var(--bg); color: var(--text); }
+body.evening-mode .session-shell,
+body.evening-mode .discourse-page { font-size: 1.12em; line-height: 1.65; }
+body.evening-mode .session-card p,
+body.evening-mode .lede { font-size: 1.08em; line-height: 1.65; }
+body.evening-mode input,
+body.evening-mode textarea,
+body.evening-mode select { background: var(--surface); color: var(--text); }
