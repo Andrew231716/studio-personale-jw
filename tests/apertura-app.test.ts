@@ -606,3 +606,48 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     window.close()
   }
 })
+
+test('19 · interruttore Semplice/Completa toccato davvero in Impostazioni', async () => {
+  const dom = openApp()
+  const { window } = dom
+  try {
+    // Il CSS vero dell'app, per vedere cosa sparisce davvero in Semplice.
+    const style = window.document.createElement('style')
+    style.textContent = readFileSync(join(root, 'src/index.css'), 'utf8')
+    window.document.head.appendChild(style)
+    await waitFor(
+      window,
+      () => Boolean(window.document.querySelector('nav[aria-label="Sezioni principali"]')),
+      'menu principale',
+    )
+    await waitFor(window, () => text(window).includes('Lettura del giorno'), 'Home pronta')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await clickNav(window, 'Altro', 'Impostazioni')
+    await waitFor(window, () => text(window).includes('Come vuoi vedere l’app?'), 'interruttore modalità')
+    // Default Semplice: classe sul body e voce Avanzate nascosta.
+    assert.ok(window.document.body.classList.contains('mode-semplice'), 'parte in Semplice')
+    const avanzate = () =>
+      [...window.document.querySelectorAll('button')].find((b) =>
+        (b.textContent || '').includes('Motore AI e chiavi'),
+      ) as HTMLButtonElement
+    assert.equal(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate nascosta in Semplice')
+    // Tocco Completa: Avanzate torna visibile.
+    await clickButton(window, 'Completa')
+    await waitFor(window, () => window.document.body.classList.contains('mode-completa'), 'modalità Completa')
+    assert.notEqual(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate visibile in Completa')
+    // Tocco Semplice: sparisce di nuovo, interruttore sempre raggiungibile.
+    await clickButton(window, 'Semplice')
+    await waitFor(window, () => window.document.body.classList.contains('mode-semplice'), 'di nuovo Semplice')
+    assert.equal(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate nascosta di nuovo')
+    assert.ok(text(window).includes('Come vuoi vedere l’app?'), 'interruttore sempre visibile')
+    // Diario in Semplice: niente menu statistiche/condivisione/esportazione.
+    await clickNav(window, 'Altro', 'Diario')
+    await waitFor(window, () => text(window).includes('Sessioni già fatte'), 'Diario aperto')
+    const diarioAltro = window.document.querySelector('.altro-menu.advanced-only')
+    assert.ok(diarioAltro, 'menu avanzato del Diario presente nel codice')
+    assert.equal(window.getComputedStyle(diarioAltro!).display, 'none', 'menu avanzato nascosto in Semplice')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
+  } finally {
+    window.close()
+  }
+})

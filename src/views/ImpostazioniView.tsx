@@ -43,6 +43,7 @@ import { useAppStore, VIEW_LABELS } from '../store/useAppStore'
 import { HowItWorks } from '../components/HowItWorks'
 import { eveningLabel, resolveEvening } from '../lib/eveningMode'
 import { CALM_THEMES, resolveCalmThemeId } from '../lib/calmThemes'
+import { DISPLAY_MODE_OPTIONS, normalizeDisplayMode } from '../lib/displayMode'
 
 const FEATURE_KEYS: Array<keyof FeatureFlags> = [
   'home',
@@ -214,6 +215,32 @@ export function ImpostazioniView() {
       </div>
       {section === null ? (
         <>
+          <section className="panel display-mode-panel" aria-label="Modalità dell’app">
+            <h2>Come vuoi vedere l’app?</h2>
+            <p className="muted">
+              In <strong>Semplice</strong> vedi solo le cose principali, in ogni sezione.
+              In <strong>Completa</strong> vedi anche statistiche, esportazioni e opzioni
+              avanzate. I tuoi studi non cambiano: puoi passare da una all’altra quando vuoi.
+            </p>
+            <div className="display-mode-switch" role="radiogroup" aria-label="Modalità Semplice o Completa">
+              {DISPLAY_MODE_OPTIONS.map((option) => {
+                const active = normalizeDisplayMode(settings.displayMode) === option.id
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`display-mode-option${active ? ' active' : ''}`}
+                    onClick={() => updateSettings({ displayMode: option.id })}
+                  >
+                    <strong>{option.label}{active ? ' · attiva' : ''}</strong>
+                    <span className="muted">{option.description}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
           <nav className="settings-list" aria-label="Categorie delle impostazioni">
             <button type="button" className="settings-entry" onClick={() => setSection('aspetto')}>
               <span>
@@ -236,7 +263,7 @@ export function ImpostazioniView() {
               </span>
               <span aria-hidden="true">›</span>
             </button>
-            <button type="button" className="settings-entry" onClick={() => setSection('avanzate')}>
+            <button type="button" className="settings-entry advanced-only" onClick={() => setSection('avanzate')}>
               <span>
                 <strong>Avanzate</strong>
                 <span className="muted">Motore AI e chiavi, funzioni, ordine del menu</span>
