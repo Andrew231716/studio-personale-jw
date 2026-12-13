@@ -37,6 +37,7 @@ import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes
 import { navGroupForView, visibleNavGroups, type NavGroup, type NavGroupId } from './lib/navGroups'
 import { normalizeDisplayMode } from './lib/displayMode'
 import { WelcomeGuide } from './components/WelcomeGuide'
+import { DesignPrototype } from './components/DesignPrototype'
 import { hasUserData, shouldShowWelcomeGuide } from './lib/onboarding'
 
 // Le sezioni diverse dalla Home si caricano solo quando servono: l'apertura
@@ -140,6 +141,7 @@ export default function App() {
   const setView = useAppStore((s) => s.setView)
   const settings = useAppStore((s) => s.settings)
   const welcomeGuideForced = useAppStore((s) => s.welcomeGuideForced)
+  const designPrototypeOpen = useAppStore((s) => s.designPrototypeOpen)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const hasData = useAppStore((s) =>
     hasUserData({
@@ -409,6 +411,7 @@ export default function App() {
   return (
     <div className="app-shell">
       {showWelcomeGuide && <WelcomeGuide />}
+      {designPrototypeOpen && <DesignPrototype />}
       <a className="skip-link" href="#contenuto">Salta al contenuto</a>
       <aside className="sidebar">
         <div className="brand">

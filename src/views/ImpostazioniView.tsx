@@ -69,6 +69,7 @@ export function ImpostazioniView() {
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const setWelcomeGuideForced = useAppStore((s) => s.setWelcomeGuideForced)
+  const setDesignPrototypeOpen = useAppStore((s) => s.setDesignPrototypeOpen)
   const updateTheme = useAppStore((s) => s.updateTheme)
   const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
@@ -254,6 +255,21 @@ export function ImpostazioniView() {
               onClick={() => setWelcomeGuideForced(true)}
             >
               Rivedi la guida
+            </button>
+          </section>
+          <section className="panel" aria-label="Prototipo del nuovo aspetto">
+            <h2>Prototipo del nuovo aspetto</h2>
+            <p className="muted">
+              Cinque schermate nuove da guardare e giudicare: Oggi, Studia,
+              Quaderno, Prepara e Altro. È solo un’anteprima: non cambia
+              nulla nei tuoi studi e si esce quando vuoi.
+            </p>
+            <button
+              type="button"
+              className="btn discreto"
+              onClick={() => setDesignPrototypeOpen(true)}
+            >
+              Guarda il prototipo
             </button>
           </section>
           <nav className="settings-list" aria-label="Categorie delle impostazioni">
