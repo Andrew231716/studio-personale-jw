@@ -1,7 +1,31 @@
-import type { BibleReadingPlan, SavedResource, SavedSearch, StudySessionLog, StudyTopic } from '../types'
+import type {
+  BibleReadingPlan,
+  DecisionItem,
+  DiscourseNote,
+  MinistryAssistNote,
+  MinistryConversationCard,
+  SavedResource,
+  SavedSearch,
+  SavedVideoTranscript,
+  ScheduledStudy,
+  StudyPath,
+  StudySessionLog,
+  StudyTopic,
+} from '../types'
 import { findScriptureRefsInText } from './bibleText'
 
-export type StudySearchKind = 'quaderno' | 'sessione' | 'materiale' | 'ricerca' | 'lettura'
+export type StudySearchKind =
+  | 'quaderno'
+  | 'sessione'
+  | 'materiale'
+  | 'ricerca'
+  | 'lettura'
+  | 'decisione'
+  | 'discorso'
+  | 'ministero'
+  | 'percorso'
+  | 'video'
+  | 'programma'
 export type StudySearchResult = {
   id: string
   kind: StudySearchKind
@@ -16,8 +40,89 @@ export function indexStudies(data: {
   resources: SavedResource[]
   searches: SavedSearch[]
   readings?: BibleReadingPlan[]
+  decisions?: DecisionItem[]
+  discourses?: DiscourseNote[]
+  ministryCards?: MinistryConversationCard[]
+  ministryNotes?: MinistryAssistNote[]
+  studyPaths?: StudyPath[]
+  videos?: SavedVideoTranscript[]
+  schedules?: ScheduledStudy[]
 }): StudySearchResult[] {
   return [
+    ...(data.decisions || []).map((decision): StudySearchResult => ({
+      id: decision.id,
+      kind: 'decisione',
+      title: decision.title,
+      date: decision.updatedAt || decision.createdAt,
+      texts: [
+        decision.context,
+        ...decision.priorities.flatMap((item) => [item.label, item.note]),
+        ...decision.pros,
+        ...decision.cons,
+        decision.conclusion,
+        decision.prayerNotes,
+        decision.chosenDecision || '',
+        decision.honestMotivations || '',
+        decision.conclusionsSummary || '',
+        decision.nextStepsPlan || '',
+        ...(decision.goals || []).flatMap((goal) => [goal.title, goal.notes || '']),
+        ...decision.relatedResources.flatMap((item) => [item.title, item.notes || '']),
+      ],
+    })),
+    ...(data.discourses || []).map((discourse): StudySearchResult => ({
+      id: discourse.id,
+      kind: 'discorso',
+      title: discourse.title,
+      date: discourse.updatedAt || discourse.createdAt,
+      texts: [
+        discourse.body,
+        ...(discourse.sections || []).flatMap((section) => [section.title, section.body]),
+      ],
+    })),
+    ...(data.ministryCards || []).map((card): StudySearchResult => ({
+      id: card.id,
+      kind: 'ministero',
+      title: card.title,
+      date: card.updatedAt || card.createdAt,
+      texts: [card.questions, card.verses, card.visitNotes],
+    })),
+    ...(data.ministryNotes || []).map((note): StudySearchResult => ({
+      id: note.id,
+      kind: 'ministero',
+      title: note.title,
+      date: note.updatedAt || note.createdAt,
+      texts: [
+        note.topic,
+        note.content,
+        note.sourceTitle || '',
+        ...note.resources.flatMap((item) => [item.title, item.notes || '']),
+      ],
+    })),
+    ...(data.studyPaths || []).map((path): StudySearchResult => ({
+      id: path.id,
+      kind: 'percorso',
+      title: path.title,
+      date: path.updatedAt || path.createdAt,
+      texts: [
+        path.theme,
+        path.finalReflection,
+        ...path.steps.flatMap((step) => [step.title, step.goal, step.materialTitle]),
+      ],
+    })),
+    ...(data.videos || []).map((video): StudySearchResult => ({
+      id: video.id,
+      kind: 'video',
+      title: video.title,
+      date: video.updatedAt || video.createdAt,
+      texts: [video.notes || '', video.transcript],
+    })),
+    ...(data.schedules || []).map((schedule): StudySearchResult => ({
+      id: schedule.id,
+      kind: 'programma',
+      title: schedule.title,
+      date: schedule.startsAt,
+      texts: [schedule.topicTitle, schedule.notes],
+    })),
     ...(data.readings || []).map((plan): StudySearchResult => ({
       id: plan.id,
       kind: 'lettura',

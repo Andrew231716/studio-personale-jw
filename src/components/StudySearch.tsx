@@ -9,6 +9,12 @@ const LABELS: Record<StudySearchKind, string> = {
   sessione: 'Sessione del Diario',
   materiale: 'Materiale da leggere',
   ricerca: 'Ricerca salvata',
+  decisione: 'Decisione',
+  discorso: 'Discorso',
+  ministero: 'Ministero',
+  percorso: 'Percorso di studio',
+  video: 'Video salvato',
+  programma: 'Studio programmato',
 }
 const PAGE_SIZE = 30
 
@@ -18,6 +24,13 @@ export function StudySearch({ onOpenResult }: { onOpenResult: (result: StudySear
   const sessions = useAppStore((state) => state.sessionLogs)
   const resources = useAppStore((state) => state.savedResources)
   const searches = useAppStore((state) => state.savedSearches)
+  const decisions = useAppStore((state) => state.decisions)
+  const discourses = useAppStore((state) => state.discourseNotes)
+  const ministryCards = useAppStore((state) => state.ministryCards)
+  const ministryNotes = useAppStore((state) => state.ministryNotes)
+  const studyPaths = useAppStore((state) => state.studyPaths)
+  const videos = useAppStore((state) => state.savedVideoTranscripts)
+  const schedules = useAppStore((state) => state.schedules)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<StudySearchKind | ''>('')
@@ -27,8 +40,8 @@ export function StudySearch({ onOpenResult }: { onOpenResult: (result: StudySear
   const deferredQuery = useDeferredValue(query)
   const focusQuery = useCallback((node: HTMLInputElement | null) => { node?.focus() }, [])
   const index = useMemo(
-    () => open ? indexStudies({ topics, sessions, resources, searches, readings }) : [],
-    [open, topics, sessions, resources, searches, readings],
+    () => open ? indexStudies({ topics, sessions, resources, searches, readings, decisions, discourses, ministryCards, ministryNotes, studyPaths, videos, schedules }) : [],
+    [open, topics, sessions, resources, searches, readings, decisions, discourses, ministryCards, ministryNotes, studyPaths, videos, schedules],
   )
   const datesInvalid = Boolean(from && to && from > to)
   const results = useMemo(
@@ -46,17 +59,17 @@ export function StudySearch({ onOpenResult }: { onOpenResult: (result: StudySear
           aria-controls={open ? "study-search-panel" : undefined}
           onClick={() => setOpen(!open)}
         >
-          <Search size={16} /> {open ? 'Chiudi ricerca' : 'Cerca negli studi salvati'}
+          <Search size={16} /> {open ? 'Chiudi ricerca' : 'Cerca in tutta l\'app'}
         </button>
       </div>
       {open && (
-        <section className="panel stack" id="study-search-panel" aria-label="Ricerca negli studi salvati">
+        <section className="panel stack" id="study-search-panel" aria-label="Ricerca in tutta l'app">
           <div className="field">
             <label htmlFor="study-search-query">Parola, argomento o scrittura</label>
             <input
               id="study-search-query"
               type="search"
-              placeholder="Es. preghiera, Genesi 12:1"
+              placeholder="Es. preghiera, un discorso, Genesi 12:1"
               value={query}
               onChange={(e) => { setQuery(e.target.value); setLimit(PAGE_SIZE) }}
               ref={focusQuery}
@@ -91,7 +104,7 @@ export function StudySearch({ onOpenResult }: { onOpenResult: (result: StudySear
           <p className="muted" role="status">
             {datesInvalid ? 'La data iniziale deve precedere quella finale.' :
               results.length ? `${results.length} ${results.length === 1 ? 'risultato' : 'risultati'}` :
-              'Nessuno studio corrisponde alla ricerca.'}
+              'Non ho trovato niente con queste parole.'}
           </p>
           <div className="list">
             {results.slice(0, limit).map((item) => (
