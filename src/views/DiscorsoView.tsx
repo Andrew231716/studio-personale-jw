@@ -98,12 +98,19 @@ import {
   speechDictationSupported,
 } from '../lib/speechDictation'
 import { uid } from '../lib/id'
+import {
+  DISCOURSE_MODES,
+  loadDiscourseMode,
+  saveDiscourseMode,
+  type DiscourseMode,
+} from '../lib/discourseMode'
 import type { DiscourseSection, DiscourseSectionKind } from '../types'
 import { useAppStore } from '../store/useAppStore'
 
-const discourseTabs = ['Originale', 'Revisione AI', 'Trascrizione'] as const
-
 export function DiscorsoView() {
+  // Tre modi, uno alla volta: Scrivi · Prova · Registra (ricordato sul dispositivo).
+  const [mode, setMode] = useState<DiscourseMode>(() => loadDiscourseMode())
+  useEffect(() => { saveDiscourseMode(mode) }, [mode])
   const [blockViews, setBlockViews] = useState<Record<string, { tab?: number; compare?: number; collapsed?: boolean }>>(() => {
     try { return JSON.parse(localStorage.getItem('jw-discourse-block-views') || '{}') || {} }
     catch { return {} }
@@ -1412,12 +1419,18 @@ export function DiscorsoView() {
           <div className="discourse-toolbar">
             <div className="discourse-toolbar-copy">
               <p className="section-kicker">Discorso</p>
-              <h2>Testo, dettatura e scritture</h2>
+              <h2>
+                {mode === 'scrivi'
+                  ? 'Scrivi il discorso'
+                  : mode === 'prova'
+                    ? 'Prova il discorso'
+                    : 'Registra il discorso'}
+              </h2>
               <HowItWorks
                 steps={[
-                  'Scrivi o detta il discorso, un blocco alla volta.',
-                  'Aggiungi le scritture dove servono.',
-                  'Provalo a tempo e registralo, se vuoi.',
+                  'Scrivi: blocchi e testo, un blocco alla volta.',
+                  'Prova: provalo a tempo e guarda come è andata.',
+                  'Registra: registrazioni e trascrizione.',
                 ]}
               />
             </div>
@@ -1433,6 +1446,23 @@ export function DiscorsoView() {
             </div>
           </div>
 
+          <div className="discourse-mode-switch" role="group" aria-label="Modo del discorso">
+            {DISCOURSE_MODES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="discourse-mode-btn"
+                aria-pressed={mode === item.id}
+                onClick={() => setMode(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <p className="muted discourse-mode-hint" aria-live="polite">
+            {DISCOURSE_MODES.find((item) => item.id === mode)?.hint}
+          </p>
+
           {!online && (
             <p className="muted" style={{ margin: '0 0 0.75rem' }}>
               <WifiOff size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />
@@ -1440,13 +1470,13 @@ export function DiscorsoView() {
             </p>
           )}
           {saveHint && <p className="muted" style={{ margin: '0 0 0.75rem' }}>{saveHint}</p>}
-          {queueCount > 0 && (
+          {mode === 'registra' && queueCount > 0 && (
             <p className="muted" style={{ margin: '0 0 0.75rem' }}>
               Trascrizioni in attesa: {queueCount}
               {online ? ' · partono da sole' : ' · partono quando torna la rete'}
             </p>
           )}
-          {supportNote && !micOk && <p className="muted">{supportNote}</p>}
+          {mode === 'registra' && supportNote && !micOk && <p className="muted">{supportNote}</p>}
 
           {!note ? (
             <div className="empty">
@@ -1459,88 +1489,80 @@ export function DiscorsoView() {
             </div>
           ) : (
             <div className="stack discourse-editor-stack">
-              <div className="field">
-                <label htmlFor="discorso-title">Titolo</label>
-                <textarea
-                  id="discorso-title"
-                  className="discourse-title-input"
-                  rows={2}
-                  value={titleDraft}
-                  onChange={(e) => {
-                    setTitleDraft(e.target.value)
-                    updateNote(note.id, { title: e.target.value })
-                  }}
-                  placeholder={'Es. Rafforzare la fede\ncome Abramo'}
-                />
-              </div>
+              {mode === 'scrivi' ? (
+                <div className="field">
+                  <label htmlFor="discorso-title">Titolo</label>
+                  <textarea
+                    id="discorso-title"
+                    className="discourse-title-input"
+                    rows={2}
+                    value={titleDraft}
+                    onChange={(e) => {
+                      setTitleDraft(e.target.value)
+                      updateNote(note.id, { title: e.target.value })
+                    }}
+                    placeholder={'Es. Rafforzare la fede\ncome Abramo'}
+                  />
+                </div>
+              ) : (
+                <p className="discourse-mode-title">{titleDraft.trim() || 'Senza titolo'}</p>
+              )}
 
               <div className="row discourse-meta-row">
                 <strong>
                   Obiettivo totale · {formatTime(sections.reduce((sum, section) => sum + sectionDurationSeconds(section), 0))}
-                  {recordings.some((item) => item.durationMs)
+                  {mode === 'registra' && recordings.some((item) => item.durationMs)
                     ? ` · Registrato ${formatRecordingDuration(recordings.reduce((sum, item) => sum + (item.durationMs || 0), 0))}`
                     : ''}
                 </strong>
-                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                {mode === 'scrivi' && (
                   <button className="btn secondary small" type="button" onClick={() => addSection('libera')}>
                     <Plus size={14} /> Blocco
                   </button>
-                  <button
-                    className="btn secondary small"
-                    type="button"
-                    disabled={structureBusy || polishBusy || listening || captureSaving || recordings.some((item) => item.sectionId) || sections.some((section) => section.recordedDurationMs != null || section.revision)}
-                    title="Disponibile prima di registrare o revisionare i blocchi"
-                    onClick={() => void runStructureAnalyze()}
-                  >
-                    <ListTree size={14} />{' '}
-                    {structureBusy ? 'Sto leggendo…' : 'Ordina i blocchi con l’AI'}
-                  </button>
-                  <label className="row discourse-auto-label" title="Corregge grammatica e punteggiatura mentre detta">
-                    <input
-                      type="checkbox"
-                      checked={livePolishOn}
-                      onChange={(e) => setLivePolishOn(e.target.checked)}
-                    />
-                    Correggi mentre detto{livePolishBusy ? '…' : ''}
-                  </label>
-                  <button
-                    className={`btn ${practiceOn ? 'danger' : 'secondary'} small`}
-                    type="button"
-                    onClick={() => {
-                      if (practiceOn) {
-                        setPracticeOn(false)
-                        practiceStarted.current = null
-                      } else {
-                        setElapsed(0)
-                        practiceStarted.current = Date.now()
-                        setPracticeOn(true)
-                      }
-                    }}
-                  >
-                    {practiceOn ? <Pause size={14} /> : <Play size={14} />}
-                    {practiceOn ? 'Stop prova' : 'Prova a tempo'}
-                  </button>
-                  {practiceOn && (
-                    <span className="discourse-timer">
-                      <Timer size={16} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                      {formatTime(elapsed)}
-                    </span>
-                  )}
-                  {practiceOn && (
+                )}
+                {mode === 'prova' && (
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
-                      className="btn secondary small"
+                      className={`btn ${practiceOn ? 'danger' : 'accent'}`}
                       type="button"
                       onClick={() => {
-                        practiceStarted.current = Date.now()
-                        setElapsed(0)
+                        if (practiceOn) {
+                          setPracticeOn(false)
+                          practiceStarted.current = null
+                        } else {
+                          setElapsed(0)
+                          practiceStarted.current = Date.now()
+                          setPracticeOn(true)
+                        }
                       }}
                     >
-                      <RotateCcw size={14} />
+                      {practiceOn ? <Pause size={16} /> : <Play size={16} />}
+                      {practiceOn ? 'Stop prova' : 'Prova a tempo'}
                     </button>
-                  )}
-                </div>
+                    {practiceOn && (
+                      <span className="discourse-timer" aria-live="polite">
+                        <Timer size={16} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                        {formatTime(elapsed)}
+                      </span>
+                    )}
+                    {practiceOn && (
+                      <button
+                        className="btn secondary"
+                        type="button"
+                        aria-label="Ricomincia il timer"
+                        onClick={() => {
+                          practiceStarted.current = Date.now()
+                          setElapsed(0)
+                        }}
+                      >
+                        <RotateCcw size={16} />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
+              {mode !== 'prova' && (
               <details className="jw-view-index">
                 <summary>Indice dei blocchi</summary>
                 <nav aria-label="Blocchi del discorso">
@@ -1554,9 +1576,9 @@ export function DiscorsoView() {
                   </button>)}
                 </nav>
               </details>
+              )}
               {sections.map((s, idx) => {
                 const view = blockViews[s.id] || {}
-                const tab = view.tab ?? 0
                 const setView = (patch: typeof view) => setBlockViews((current) => ({
                   ...current, [s.id]: { ...current[s.id], ...patch },
                 }))
@@ -1571,6 +1593,7 @@ export function DiscorsoView() {
                       {s.kind !== 'libera' && (
                         <span className="badge">{SECTION_KIND_LABEL[s.kind]}</span>
                       )}
+                      {mode === 'scrivi' ? (
                       <input
                         value={s.title}
                         onChange={(e) => patchSection(s.id, { title: e.target.value })}
@@ -1580,6 +1603,10 @@ export function DiscorsoView() {
                         }
                         style={{ flex: 1, minWidth: 120 }}
                       />
+                      ) : (
+                        <strong>{s.title.trim() || `Blocco ${idx + 1}`}</strong>
+                      )}
+                      {mode === 'scrivi' ? (
                       <label className="row" style={{ gap: 4 }}>
                         <span className="muted">Obiettivo (min)</span>
                         <input
@@ -1593,7 +1620,10 @@ export function DiscorsoView() {
                           style={{ width: 64 }}
                         />
                       </label>
-                      {(() => {
+                      ) : (
+                        <span className="muted">Obiettivo {s.minutes} min</span>
+                      )}
+                      {mode === 'registra' && (() => {
                         const clipCount = countSectionRecordings(recordings, s.id)
                         const recordedMs = sumSectionRecordingDurationMs(recordings, s.id) || s.recordedDurationMs
                         if (!recordedMs) return null
@@ -1608,29 +1638,31 @@ export function DiscorsoView() {
                         )
                       })()}
                     </div>
+                    {mode === 'scrivi' && (
                     <button
                       className="btn secondary small"
                       type="button"
+                      aria-label="Elimina blocco"
                       disabled={sections.length <= 1 || captureSectionId === s.id}
                       onClick={() => removeSection(s.id)}
                     >
                       <Trash2 size={14} />
                     </button>
+                    )}
                   </div>
+                  {mode !== 'prova' && (
                   <button type="button" className="btn secondary small" aria-expanded={!view.collapsed}
                     disabled={captureSectionId === s.id && listening}
                     onClick={() => setView({ collapsed: !view.collapsed })}>
                     {view.collapsed ? 'Apri blocco' : 'Comprimi blocco'}
                   </button>
-                  <div hidden={view.collapsed} className="stack discourse-block-content">
-                  {s.recordedDurationMs != null && s.recordedDurationMs > s.minutes * 60_000 && (
-                    <button type="button" className="btn secondary small" disabled={!online || analysisBusy || !(s.revision?.text || s.body).trim()}
-                      onClick={() => void suggestTimingCuts(s)}>Suggerisci tagli</button>
                   )}
-                  {timingAdvice?.sectionId === s.id && <p>{timingAdvice.text}</p>}
+                  <div hidden={mode !== 'prova' && view.collapsed} className="stack discourse-block-content">
+                  {mode !== 'scrivi' && (
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    {mode === 'registra' && (
                     <button
-                      className={`btn small ${captureSectionId === s.id && listening ? 'danger' : 'accent'}`}
+                      className={`btn ${captureSectionId === s.id && listening ? 'danger' : 'accent'}`}
                       type="button"
                       disabled={!captureOk || captureSaving || structureBusy || (listening && captureSectionId !== s.id)}
                       onClick={() => toggleMic(s.id)}
@@ -1639,6 +1671,8 @@ export function DiscorsoView() {
                         ? <><MicOff size={16} /> Ferma</>
                         : <><Mic size={16} /> {captureSaving && captureSectionId === s.id ? 'Salvo…' : countSectionRecordings(recordings, s.id) ? 'Aggiungi registrazione' : 'Detta e registra'}</>}
                     </button>
+                    )}
+                    {mode === 'prova' && (
                     <button
                       type="button"
                       className="btn secondary small"
@@ -1647,7 +1681,9 @@ export function DiscorsoView() {
                     >
                       Confronta prova↔testo
                     </button>
+                    )}
                   </div>
+                  )}
                   {listening && captureSectionId === s.id && (
                     <>
                       {partial && <p className="muted discourse-partial">In corso · {partial}</p>}
@@ -1656,7 +1692,7 @@ export function DiscorsoView() {
                       </div>
                     </>
                   )}
-                  {practiceDiff?.sectionId === s.id && (
+                  {mode === 'prova' && practiceDiff?.sectionId === s.id && (
                     <div className="stack">
                       <p className="muted" style={{ margin: 0 }}>{practiceDiff.summary}</p>
                       {!!practiceDiff.missing.length && (
@@ -1674,22 +1710,9 @@ export function DiscorsoView() {
                       </div>
                     </div>
                   )}
-                  <div className="discourse-version-controls">
-                    <div className="discourse-tabs" role="group" aria-label="Versioni del blocco">
-                      {discourseTabs.map((label, index) => (
-                        <button key={label} type="button" className="btn small" aria-pressed={tab === index}
-                          onClick={() => setView({ tab: index, compare: view.compare === index ? undefined : view.compare })}>{label}</button>
-                      ))}
-                    </div>
-                    <label className="discourse-compare-select">Confronta con
-                      <select value={view.compare ?? ''} onChange={(event) => setView({ compare: event.target.value === '' ? undefined : Number(event.target.value) })}>
-                        <option value="">Una versione</option>
-                        {discourseTabs.map((label, index) => index !== tab && <option key={label} value={index}>{label}</option>)}
-                      </select>
-                    </label>
-                  </div>
-                  <div className="discourse-comparison" data-compare={view.compare != null}>
-                    <div className="stack discourse-version" data-active={tab === 0} data-paired={view.compare === 0}>
+                  {mode === 'scrivi' && (
+                    <>
+                    <div className="stack discourse-version">
                       <strong>Testo originale</strong>
                       <textarea
                         ref={(el) => {
@@ -1701,10 +1724,10 @@ export function DiscorsoView() {
                         rows={idx === 0 ? 8 : 6}
                         placeholder={
                           s.kind === 'libera'
-                            ? 'Scrivi o detta liberamente. Poi tocca «Ordina i blocchi con l’AI»: introduzione, punti e conclusione.'
+                            ? 'Scrivi liberamente. Poi in «Altro» puoi ordinare i blocchi con l’AI: introduzione, punti e conclusione.'
                             : s.kind === 'introduzione'
                               ? 'Apri con una domanda o una scrittura… es. Pr 14:12'
-                              : 'Scrivi o detta qui…'
+                              : 'Scrivi qui…'
                         }
                         onFocus={() => setActiveSectionId(s.id)}
                         onChange={(e) => {
@@ -1746,7 +1769,30 @@ export function DiscorsoView() {
                         </button>
                       </div>
                     </div>
-                    <div className="stack discourse-comparison-result discourse-version" data-active={tab === 1} data-paired={view.compare === 1}>
+                      <details className="discourse-block-altro">
+                        <summary>Altro per questo blocco</summary>
+                        <div className="stack" style={{ marginTop: '0.6rem' }}>
+                          {s.recordedDurationMs != null && s.recordedDurationMs > s.minutes * 60_000 && (
+                            <div className="row">
+                              <button type="button" className="btn secondary small" disabled={!online || analysisBusy || !(s.revision?.text || s.body).trim()}
+                                onClick={() => void suggestTimingCuts(s)}>Suggerisci tagli</button>
+                            </div>
+                          )}
+                          {timingAdvice?.sectionId === s.id && <p>{timingAdvice.text}</p>}
+                          <label className="discourse-compare-select">Confronta la revisione con
+                            <select value={view.compare ?? ''} onChange={(event) => setView({ compare: event.target.value === '' ? undefined : Number(event.target.value) })}>
+                              <option value="">Solo revisione</option>
+                              <option value={0}>Testo originale</option>
+                            </select>
+                          </label>
+                          <div className="discourse-comparison" data-compare={view.compare === 0}>
+                            {view.compare === 0 && (
+                              <div className="stack discourse-comparison-result">
+                                <strong>Testo originale</strong>
+                                <p>{s.body.trim() || 'Ancora vuoto.'}</p>
+                              </div>
+                            )}
+                    <div className="stack discourse-comparison-result discourse-version">
                       <strong>{s.revision?.source === 'local' ? 'Revisione locale' : 'Versione sistemata con AI'}</strong>
                       {s.revision?.text ? (
                         <>
@@ -1800,7 +1846,26 @@ export function DiscorsoView() {
                       )}
                       {s.revision?.recordingId && <small>{recordings.find((item) => item.id === s.revision?.recordingId)?.title}</small>}
                     </div>
-                    <div className="stack discourse-comparison-result discourse-version" data-active={tab === 2} data-paired={view.compare === 2}>
+                          </div>
+                        </div>
+                      </details>
+                    </>
+                  )}
+                  {mode === 'prova' && (
+                    <div className="stack">
+                      {(s.revision?.text || s.body).trim() ? (
+                        <>
+                          {s.revision?.text && <small className="muted">Versione sistemata</small>}
+                          <p className="discourse-read-text">{s.revision?.text || s.body}</p>
+                        </>
+                      ) : (
+                        <p className="muted">Blocco ancora vuoto. Scrivilo in «Scrivi».</p>
+                      )}
+                    </div>
+                  )}
+                  {mode === 'registra' && (
+                    <>
+                    <div className="stack discourse-comparison-result discourse-version">
                       <strong>Trascrizione audio</strong>
                       <details>
                         <summary>Lingua e importazione</summary>
@@ -1830,7 +1895,13 @@ export function DiscorsoView() {
                         <p className="muted">Registra in questo blocco per trascrivere l’audio.</p>
                       )}
                     </div>
-                  </div>
+
+                      <details>
+                        <summary>Testo del blocco</summary>
+                        <p className="discourse-read-text">{s.body.trim() || 'Ancora vuoto. Scrivilo in «Scrivi».'}</p>
+                      </details>
+                    </>
+                  )}
                   </div>
                 </div>
               )})}
@@ -1856,9 +1927,28 @@ export function DiscorsoView() {
                 </div>
               )}
 
-              <details>
-                <summary>Azioni del discorso</summary>
-              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              {mode === 'scrivi' && (
+              <details className="discourse-altro">
+                <summary>Altro: aiuto intelligente ed esporta</summary>
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.6rem' }}>
+                <button
+                  className="btn secondary"
+                  type="button"
+                  disabled={structureBusy || polishBusy || listening || captureSaving || recordings.some((item) => item.sectionId) || sections.some((section) => section.recordedDurationMs != null || section.revision)}
+                  title="Disponibile prima di registrare o revisionare i blocchi"
+                  onClick={() => void runStructureAnalyze()}
+                >
+                  <ListTree size={16} />{' '}
+                  {structureBusy ? 'Sto leggendo…' : 'Ordina i blocchi con l’AI'}
+                </button>
+                <label className="row discourse-auto-label" title="Corregge grammatica e punteggiatura mentre detta">
+                  <input
+                    type="checkbox"
+                    checked={livePolishOn}
+                    onChange={(e) => setLivePolishOn(e.target.checked)}
+                  />
+                  Correggi mentre detto{livePolishBusy ? '…' : ''}
+                </label>
                 <button
                   className="btn secondary"
                   type="button"
@@ -1929,29 +2019,34 @@ export function DiscorsoView() {
                     showUndoToast('Discorso eliminato.', () => useAppStore.setState(snapshot))
                   }}
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={16} /> Elimina discorso
                 </button>
               </div>
+              <p className="muted" style={{ margin: '0.6rem 0 0', fontSize: '0.85rem' }}>
+                EPUB: i popup dei versetti funzionano meglio in Apple Books o Thorium; altri
+                lettori possono mostrare solo il testo senza interazione.
+              </p>
               </details>
+              )}
+
+              {mode === 'prova' && (
+                <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />
+              )}
 
               {micError && <p className="error-text">{micError}</p>}
               {recHint && <p className="muted">{recHint}</p>}
-              {iCloudAudioAvailable() && recordings.some((r) => !r.iCloudSyncedAt && !r.iCloudRemoteOnly) && (
+              {mode === 'registra' && iCloudAudioAvailable() && recordings.some((r) => !r.iCloudSyncedAt && !r.iCloudRemoteOnly) && (
                 <div className="row" style={{ marginTop: '0.5rem' }}>
                   <button className="btn secondary small" type="button" onClick={() => void syncAllRecordingsToICloud()}>
                     <Cloud size={14} /> Carica audio locali su iCloud
                   </button>
                 </div>
               )}
-              <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
-                EPUB: i popup dei versetti funzionano meglio in Apple Books o Thorium; altri
-                lettori possono mostrare solo il testo senza interazione.
-              </p>
-              {listening && supportNote && micOk && (
+              {mode === 'registra' && listening && supportNote && micOk && (
                 <p className="muted">{supportNote}</p>
               )}
               {polishHint && <p className="muted">{polishHint}</p>}
-              {listening && (
+              {mode === 'registra' && listening && (
                 <p className="muted">
                   {online
                     ? 'Microfono attivo: testo automatico; pause corte → virgola, pause più lunghe → punto. Audio salvato in locale.'
@@ -1959,7 +2054,7 @@ export function DiscorsoView() {
                 </p>
               )}
 
-              {recordings.some((item) => !sections.some((section) => section.id === item.sectionId)) && (
+              {mode === 'registra' && recordings.some((item) => !sections.some((section) => section.id === item.sectionId)) && (
                 <div className="stack">
                   <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <h3 style={{ margin: 0 }}>Registrazioni da collegare</h3>
@@ -2025,9 +2120,8 @@ export function DiscorsoView() {
             </div>
           </section>
 
-          {note && <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />}
 
-          {note && (
+          {note && mode !== 'prova' && (
             <ScriptureAssist
               ref={scriptureAssistRef}
               text={scriptureLiveText}
@@ -2044,7 +2138,7 @@ export function DiscorsoView() {
             />
           )}
 
-          {ministryNotes.length > 0 && (
+          {mode === 'scrivi' && ministryNotes.length > 0 && (
             <section className="panel discourse-side-compact">
               <h3>Da Ministero</h3>
               <p className="muted" style={{ marginTop: 0 }}>
@@ -2068,8 +2162,10 @@ export function DiscorsoView() {
             </section>
           )}
 
+          {mode === 'scrivi' && (
           <section className="panel discourse-side-compact">
-            <h3>Bibbia offline</h3>
+            <details>
+              <summary><strong>Bibbia offline</strong></summary>
             <p className="muted" style={{ marginTop: 0 }}>
               {offlineChapters}/{TOTAL_BIBLE_CHAPTERS} capitoli · cache{' '}
               {getCachedChapterCount()} · {getCachedVerseCount()} versetti.
@@ -2108,7 +2204,9 @@ export function DiscorsoView() {
               </p>
             )}
             {packMsg && <p className="muted">{packMsg}</p>}
+            </details>
           </section>
+          )}
         </aside>
       </div>
     </div>

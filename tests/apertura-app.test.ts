@@ -316,7 +316,32 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     await waitFor(window, () => text(window).includes('1 tappe fatte su 4'), 'prima tappa fatta')
     jw.store.getState().addDiscourseNote('Discorso di prova')
     jw.store.setState({ view: 'discorso' })
+    // Discorso in 3 modi: si apre in Scrivi, senza timer né registrazioni.
+    await waitFor(window, () => text(window).includes('Scrivi il discorso'), 'modo Scrivi')
+    assert.ok(!text(window).includes('Prova con timer'), 'timer fuori dal modo Scrivi')
+    assert.ok(!text(window).includes('Detta e registra'), 'registrazione fuori dal modo Scrivi')
+    const modeButtons = [
+      ...window.document.querySelectorAll('.discourse-mode-switch button'),
+    ] as HTMLButtonElement[]
+    assert.deepEqual(
+      modeButtons.map((b) => (b.textContent || '').trim()),
+      ['Scrivi', 'Prova', 'Registra'],
+      'tre modi in alto',
+    )
+    assert.equal(modeButtons[0].getAttribute('aria-pressed'), 'true', 'Scrivi attivo')
+    // Registra: solo registrazioni e trascrizione.
+    modeButtons[2].click()
+    await waitFor(window, () => text(window).includes('Detta e registra'), 'modo Registra')
+    assert.ok(!text(window).includes('Prova con timer'), 'timer fuori dal modo Registra')
+    assert.equal(
+      window.localStorage.getItem('jw-discourse-mode'),
+      'registra',
+      'modo ricordato sul dispositivo',
+    )
+    // Prova: timer e valutazione, senza editor.
+    modeButtons[1].click()
     await waitFor(window, () => text(window).includes('Prova con timer'), 'pannello prova discorso')
+    assert.ok(!text(window).includes('Detta e registra'), 'registrazione fuori dal modo Prova')
     await clickButton(window, 'Inizia la prova')
     await clickButton(window, 'Finisci e salva')
     await waitFor(window, () => jw.store.getState().discourseTrials.length === 1, 'prova discorso salvata')
