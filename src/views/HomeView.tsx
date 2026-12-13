@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Flame, PlayCircle } from 'lucide-react'
 import { CloudSyncPanel } from '../components/CloudSyncPanel'
 import { JwOpenButtons } from '../components/JwOpenButtons'
@@ -16,6 +16,9 @@ import {
   sessionStepIndexes,
 } from '../lib/progress'
 import { pickFocusTopic } from '../lib/studyFlow'
+import { pickNextStep, syncSentence } from '../lib/todayStep'
+import { getCloudSyncState, subscribeCloudSync } from '../lib/cloudSync'
+import { getICloudSyncState, subscribeICloudSync } from '../lib/icloud/sync'
 import { useAppStore } from '../store/useAppStore'
 
 /** Rimuove residui markdown (es. `**`) dai titoli salvati. */
@@ -37,6 +40,10 @@ export function HomeView() {
   const sessionDraft = useAppStore((s) => s.sessionDraft)
   const setView = useAppStore((s) => s.setView)
   const setActiveTopic = useAppStore((s) => s.setActiveTopic)
+  const decisions = useAppStore((s) => s.decisions)
+  const setActiveDecision = useAppStore((s) => s.setActiveDecision)
+  const cloudSync = useSyncExternalStore(subscribeCloudSync, getCloudSyncState, getCloudSyncState)
+  const icloudSync = useSyncExternalStore(subscribeICloudSync, getICloudSyncState, getICloudSyncState)
   const startSession = useAppStore((s) => s.startSession)
   const [latest, setLatest] = useState<LatestMediaItem[]>([])
   const [feedError, setFeedError] = useState('')
@@ -59,6 +66,39 @@ export function HomeView() {
   const readingStatus = readingPlan && getBibleReadingStatus(readingPlan)
   const sessionSteps = sessionStepIndexes(sessionDraft?.mode)
   const sessionStepTitle = sessionDraft && SESSION_STEPS[sessionSteps[sessionDraft.step]]?.title
+  const nextStep = pickNextStep({
+    sessionDraft: canResumeSession && sessionDraft
+      ? { topicId: sessionDraft.topicId, goal: sessionDraft.goal, step: sessionDraft.step, stepsTotal: sessionSteps.length, stepTitle: sessionStepTitle || undefined }
+      : null,
+    schedules,
+    decisions,
+    readingPlan: readingPlan && readingStatus ? { id: readingPlan.id, title: readingPlan.title, label: readingStatus.label } : null,
+    topics,
+    focusTopic,
+    features: settings.features,
+  })
+  const syncText = syncSentence({
+    cloud: {
+      enabled: settings.cloudSync?.enabled === true && settings.cloudSync?.consent === true,
+      status: cloudSync.status,
+      lastSyncedAt: cloudSync.lastSyncedAt,
+    },
+    icloud: {
+      enabled: settings.iCloud?.enabled === true,
+      status: icloudSync.status,
+      lastSyncedAt: icloudSync.lastSyncedAt,
+    },
+  })
+  const openNextStep = () => {
+    if (nextStep.kind === 'riprendi-sessione') setView('sessione')
+    else if (nextStep.kind === 'studio-oggi' || nextStep.kind === 'argomento') startSession(nextStep.topicId)
+    else if (nextStep.kind === 'decisione-da-rivedere' && nextStep.decisionId) {
+      setActiveDecision(nextStep.decisionId)
+      setView('decisioni')
+    } else if (nextStep.kind === 'lettura' && nextStep.readingPlanId) openBibleReadingPlan(nextStep.readingPlanId)
+    else if (nextStep.kind === 'pratica' && nextStep.topicId) setActiveTopic(nextStep.topicId)
+    else setView('argomenti')
+  }
 
   useEffect(() => {
     if (!settings.features.recentJwFeed) return
@@ -77,6 +117,26 @@ export function HomeView() {
 
   return (
     <div className="stack">
+      <section className="section panel today-step" aria-label="Oggi">
+        <p className="section-kicker">Oggi</p>
+        <h2>{nextStep.title}</h2>
+        <p className="lede">{nextStep.detail}</p>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <button className="btn accent" type="button" onClick={openNextStep}>
+            <PlayCircle size={16} /> {nextStep.actionLabel}
+          </button>
+        </div>
+        <div className="meta-line">
+          {streak > 0 && (
+            <span className="streak-mark">
+              <Flame size={15} /> Serie di {streak === 1 ? '1 giorno' : `${streak} giorni`}
+            </span>
+          )}
+          <span>{weekCount === 1 ? '1 sessione questa settimana' : `${weekCount} sessioni questa settimana`}</span>
+          <span>{syncText}</span>
+        </div>
+      </section>
+
       <section className={`hero ${settings.theme.heroStyle === 'morbido' ? 'morbido' : ''}`}>
         <img className="hero-logo" src="/logo.svg" alt="" width={56} height={56} />
         <h1>{settings.brandName}</h1>
