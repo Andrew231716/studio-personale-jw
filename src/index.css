@@ -3110,3 +3110,43 @@ summary {
 @media (forced-colors: active) {
   :focus-visible { outline-color: Highlight; }
 }
+
+/* ——— Sessione: un passo per schermata ——— */
+.session-one-step { padding-bottom: 6.5rem; }
+.session-step-card { display: grid; gap: .65rem; }
+.session-dots { display: flex; gap: .45rem; justify-content: center; padding-top: .25rem; }
+.session-dots .dot {
+  width: .55rem; height: .55rem; border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.session-dots .dot.done { background: var(--secondary); }
+.session-dots .dot.current { background: var(--accent); transform: scale(1.35); }
+.session-step-meta { margin: 0; text-align: center; color: var(--muted); font-size: .9rem; }
+.session-step-title { margin: .1rem 0 0; text-align: center; font-size: clamp(1.5rem, 5vw, 2rem); }
+.session-step-card .lede { text-align: center; margin: 0 auto; max-width: 34rem; }
+.session-more > summary {
+  cursor: pointer; font-weight: 650; min-height: 44px;
+  display: flex; align-items: center;
+}
+.session-more { margin-top: .5rem; }
+.voice-compact-row { flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; }
+.voice-compact .btn { min-height: 44px; }
+.voice-help > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.voice-status { text-align: center; margin: .35rem 0 0; }
+.session-bottom-bar {
+  position: fixed; z-index: 35;
+  left: 50%; transform: translateX(-50%);
+  width: min(680px, calc(100% - 1.6rem));
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: .75rem;
+  padding: .6rem;
+  border: 1px solid var(--line); border-radius: 18px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 12px 32px rgba(0,0,0,.18);
+}
+.session-bottom-bar .session-back { min-height: 52px; color: var(--muted); }
+.session-bottom-bar .session-next { flex: 1; min-height: 56px; font-size: 1.08rem; font-weight: 750; }
+@media (min-width: 901px) {
+  .session-bottom-bar { bottom: 1.1rem; }
+  .session-one-step { padding-bottom: 7.5rem; }
+}
