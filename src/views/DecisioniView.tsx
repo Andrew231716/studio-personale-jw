@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
 import { JwOpenButtons } from '../components/JwOpenButtons'
@@ -459,39 +460,37 @@ export function DecisioniView() {
                         solo pannello.
                       </p>
                     </div>
-                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                       <span className="badge">
                         <CheckCircle2 size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />
                         Decisa
                       </span>
+                      <AltroMenu ariaLabel="Altro: altre azioni per questa decisione">
                       <button
-                        className="btn secondary small"
                         type="button"
                         disabled={!!exportBusy}
                         onClick={() => void exportDecision('pdf')}
                       >
-                        <FileText size={14} /> PDF
+                        <FileText size={14} /> Esporta PDF
                       </button>
                       <button
-                        className="btn secondary small"
                         type="button"
                         disabled={!!exportBusy}
                         onClick={() => void exportDecision('epub')}
                       >
-                        <BookMarked size={14} /> EPUB
+                        <BookMarked size={14} /> Esporta EPUB
                       </button>
                       <button
-                        className="btn secondary small"
                         type="button"
                         onClick={() => {
                           updateDecision(decision.id, { status: 'in_valutazione' })
                           setStatusHint('Rimessa in valutazione.')
                         }}
                       >
-                        Riapri
+                        Riapri decisione
                       </button>
                       <button
-                        className="btn danger small"
+                        className="danger"
                         type="button"
                         onClick={async () => {
                           const ok = await confirmInApp({
@@ -507,8 +506,9 @@ export function DecisioniView() {
                           showUndoToast('Decisione eliminata.', () => useAppStore.setState(snapshot))
                         }}
                       >
-                        Elimina
+                        Elimina decisione
                       </button>
+                                          </AltroMenu>
                     </div>
                   </div>
                   <ExpandableField
@@ -540,7 +540,7 @@ export function DecisioniView() {
                       <h3>Riassunto della decisione presa</h3>
                     </div>
                     <button
-                      className="btn accent"
+                      className="btn secondary"
                       type="button"
                       disabled={situationBusy || !canGenerateFollowUp(decision)}
                       onClick={() => void runSituationPoint()}
@@ -567,7 +567,7 @@ export function DecisioniView() {
                       <h3>Passi e conseguenze</h3>
                     </div>
                     <button
-                      className="btn accent"
+                      className="btn secondary"
                       type="button"
                       disabled={nextStepsBusy || !canGenerateFollowUp(decision)}
                       onClick={() => void runNextStepsPlan()}
@@ -618,12 +618,11 @@ export function DecisioniView() {
                   <input type="date" value={decision.reviewDate || ''}
                     onChange={(event) => updateDecision(decision.id, { reviewDate: event.target.value })} />
                 </label>
-                <button type="button" className="btn secondary small" onClick={() => setView('obiettiviDecisioni')}>
-                  Apri obiettivi
+                <AltroMenu ariaLabel="Altro: altre azioni per questa decisione">
+                <button type="button" onClick={() => setView('obiettiviDecisioni')}>
+                  Apri obiettivi della decisione
                 </button>
-                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <button
-                    className="btn secondary small"
                     type="button"
                     disabled={!!exportBusy}
                     onClick={() => void exportDecision('pdf')}
@@ -631,15 +630,14 @@ export function DecisioniView() {
                     <FileText size={14} /> Esporta PDF
                   </button>
                   <button
-                    className="btn secondary small"
                     type="button"
                     disabled={!!exportBusy}
                     onClick={() => void exportDecision('epub')}
                   >
-                    <BookMarked size={14} /> EPUB
+                    <BookMarked size={14} /> Esporta EPUB
                   </button>
                   <button
-                    className="btn danger"
+                    className="danger"
                     type="button"
                     onClick={async () => {
                       const ok = await confirmInApp({
@@ -655,9 +653,9 @@ export function DecisioniView() {
                       showUndoToast('Decisione eliminata.', () => useAppStore.setState(snapshot))
                     }}
                   >
-                    Elimina
+                    Elimina decisione
                   </button>
-                </div>
+                                </AltroMenu>
               </div>
               <div className="chip-row" style={{ marginBottom: '0.75rem' }}>
                 {(
@@ -918,7 +916,7 @@ export function DecisioniView() {
                     style={{ flex: 1, minWidth: 160 }}
                   />
                   <button
-                    className="btn"
+                    className="btn secondary"
                     type="button"
                     disabled={!newTopicTitle.trim()}
                     onClick={createAndLinkTopic}
@@ -936,7 +934,7 @@ export function DecisioniView() {
                   <div className="list-item" key={p.id}>
                     <div className="row" style={{ justifyContent: 'flex-end' }}>
                       <button
-                        className="btn secondary small"
+                        className="btn discreto danger small"
                         type="button"
                         aria-label={`Elimina priorità ${idx + 1}`}
                         onClick={() =>
@@ -990,7 +988,7 @@ export function DecisioniView() {
                   </div>
                 ))}
                 <button
-                  className="btn secondary"
+                  className="btn discreto"
                   type="button"
                   onClick={() =>
                     updateDecision(decision.id, {
@@ -1050,7 +1048,7 @@ export function DecisioniView() {
                     style={{ flex: 1, minWidth: 160 }}
                   />
                   <button
-                    className="btn secondary"
+                    className="btn discreto"
                     type="button"
                     disabled={!verseDraft.trim()}
                     onClick={addVerse}
@@ -1144,7 +1142,7 @@ export function DecisioniView() {
               <div className="section-head">
                 <h3>Conclusione dai dati</h3>
                 <div className="row">
-                  <button className="btn" type="button" onClick={() => recompute(decision.id)}>
+                  <button className="btn secondary" type="button" onClick={() => recompute(decision.id)}>
                     Genera conclusione
                   </button>
                   <button
@@ -1236,7 +1234,7 @@ export function DecisioniView() {
 
               <div className="row" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: 8 }}>
                 <button
-                  className="btn accent"
+                  className="btn secondary"
                   type="button"
                   disabled={
                     lucidityBusy ||
@@ -1370,7 +1368,7 @@ export function DecisioniView() {
                       </p>
                     </div>
                     <button
-                      className="btn accent"
+                      className="btn secondary"
                       type="button"
                       disabled={situationBusy || !canGenerateFollowUp(decision)}
                       onClick={() => void runSituationPoint()}
@@ -1402,7 +1400,7 @@ export function DecisioniView() {
                       </p>
                     </div>
                     <button
-                      className="btn accent"
+                      className="btn secondary"
                       type="button"
                       disabled={nextStepsBusy || !canGenerateFollowUp(decision)}
                       onClick={() => void runNextStepsPlan()}

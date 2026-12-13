@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Archive, NotebookPen, PlayCircle, Trash2 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
 import { SectionProgress } from '../components/SectionProgress'
@@ -106,7 +107,7 @@ export function ArgomentiView() {
               <PlayCircle size={16} /> Crea e inizia sessione
             </button>
             <button
-              className="btn secondary"
+              className="btn discreto"
               type="button"
               disabled={!title.trim()}
               onClick={() => create('quaderno')}
@@ -180,44 +181,41 @@ export function ArgomentiView() {
                     <option value="completato">Archiviato</option>
                   </select>
                   <button
-                    className="btn accent small"
+                    className="btn secondary small"
                     type="button"
                     onClick={() => startSession(t.id)}
                   >
                     <PlayCircle size={14} /> Sessione
                   </button>
                   <button
-                    className="btn secondary small"
+                    className="btn discreto small"
                     type="button"
                     onClick={() => setActiveTopic(t.id)}
                   >
                     <NotebookPen size={14} /> Quaderno
                   </button>
-                  <button
-                    className="btn secondary small"
-                    type="button"
-                    onClick={() => {
-                      setRenameId(t.id)
-                      setRenameDraft(t.title)
-                    }}
-                  >
-                    Rinomina
-                  </button>
-                  <button
-                    className="btn secondary small"
-                    type="button"
-                    onClick={() => archiveTopic(t.id)}
-                  >
-                    <Archive size={14} /> Archivia
-                  </button>
-                  <button
-                    className="btn danger small"
-                    type="button"
-                    aria-label={`Elimina argomento ${t.title}`}
-                    onClick={() => confirmRemove(t.id, t.title)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameId(t.id)
+                        setRenameDraft(t.title)
+                      }}
+                    >
+                      Rinomina
+                    </button>
+                    <button type="button" onClick={() => archiveTopic(t.id)}>
+                      <Archive size={14} /> Archivia
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      aria-label={`Elimina argomento ${t.title}`}
+                      onClick={() => confirmRemove(t.id, t.title)}
+                    >
+                      <Trash2 size={14} /> Elimina argomento
+                    </button>
+                  </AltroMenu>
                 </div>
               </div>
             ))}
@@ -243,7 +241,7 @@ export function ArgomentiView() {
                       </div>
                       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                         <button
-                          className="btn secondary small"
+                          className="btn discreto small"
                           type="button"
                           onClick={() => {
                             reopenTopic(t.id)
@@ -252,14 +250,16 @@ export function ArgomentiView() {
                         >
                           Riapri nel Quaderno
                         </button>
-                        <button
-                          className="btn danger small"
-                          type="button"
-                          aria-label={`Elimina argomento ${t.title}`}
-                          onClick={() => confirmRemove(t.id, t.title)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
+                          <button
+                            type="button"
+                            className="danger"
+                            aria-label={`Elimina argomento ${t.title}`}
+                            onClick={() => confirmRemove(t.id, t.title)}
+                          >
+                            <Trash2 size={14} /> Elimina argomento
+                          </button>
+                        </AltroMenu>
                       </div>
                     </div>
                   ))}

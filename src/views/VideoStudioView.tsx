@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { NarrateButton } from '../components/NarrateButton'
 import { SectionProgress } from '../components/SectionProgress'
@@ -54,6 +55,7 @@ export function VideoStudioView() {
   const removeVideoTranscript = useAppStore((s) => s.removeVideoTranscript)
 
   const [query, setQuery] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
   const [paste, setPaste] = useState('')
   const [latest, setLatest] = useState<LatestMediaItem[]>([])
   const [searchHits, setSearchHits] = useState<
@@ -389,6 +391,11 @@ export function VideoStudioView() {
               Incolla un link di jw.org oppure cerca un video. Potrai studiare un passaggio partendo dai sottotitoli.
             </p>
           </div>
+          <AltroMenu ariaLabel="Altro: altre azioni in Video">
+            <button type="button" onClick={() => setShowSearch((value) => !value)}>
+              {showSearch ? 'Nascondi ricerca video' : 'Cerca un video su jw.org'}
+            </button>
+          </AltroMenu>
         </div>
 
         <div className="field">
@@ -416,6 +423,7 @@ export function VideoStudioView() {
           </div>
         </div>
 
+        {(showSearch || query.trim()) && (
         <div className="field">
           <label htmlFor="video-q">Cerca video su jw.org</label>
           <div className="row">
@@ -440,6 +448,7 @@ export function VideoStudioView() {
             </button>
           </div>
         </div>
+        )}
 
         {error && <p className="muted">{error}</p>}
         {hint && !error && (
@@ -486,7 +495,7 @@ export function VideoStudioView() {
                   )}
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                     <button
-                      className="btn"
+                      className="btn secondary"
                       type="button"
                       onClick={() => openSavedTranscript(t)}
                     >
@@ -500,8 +509,9 @@ export function VideoStudioView() {
                       language={language}
                       compact
                     />
+                    <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
                     <button
-                      className="btn secondary small"
+                      className="danger"
                       type="button"
                       aria-label={`Elimina trascrizione ${t.title}`}
                       onClick={async () => {
@@ -519,8 +529,9 @@ export function VideoStudioView() {
                         showUndoToast('Trascrizione eliminata.', () => useAppStore.setState(snapshot))
                       }}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={14} /> Elimina trascrizione
                     </button>
+                    </AltroMenu>
                   </div>
                 </div>
               )
@@ -556,7 +567,7 @@ export function VideoStudioView() {
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                     <JwOpenButtons url={url} lank={itemLank} language={language} compact />
                     <button
-                      className="btn"
+                      className="btn secondary"
                       type="button"
                       disabled={Boolean(busy) || !itemLank || hasSub === false}
                       onClick={() => void loadTranscript(itemLank || url, title)}
@@ -640,7 +651,7 @@ export function VideoStudioView() {
               <label className="muted" style={{ visibility: 'hidden' }}>
                 reset
               </label>
-              <button className="btn secondary" type="button" onClick={resetFullRange}>
+              <button className="btn discreto" type="button" onClick={resetFullRange}>
                 Intero video
               </button>
             </div>
@@ -757,8 +768,6 @@ export function VideoStudioView() {
               placeholder="Nessun testo in questo intervallo…"
             />
           )}
-          <button type="button" className="btn secondary small" disabled={!filtered.transcript.trim()}
-            onClick={() => saveToNotebook(false, true)}>Salva intervallo nel Quaderno · {rangeLabel}</button>
 
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
             <button
@@ -773,7 +782,7 @@ export function VideoStudioView() {
               </span>
             </button>
             <button
-              className="btn"
+              className="btn secondary"
               type="button"
               disabled={Boolean(busy) || !filtered.transcript.trim()}
               onClick={() => void createGuide()}
@@ -783,8 +792,11 @@ export function VideoStudioView() {
                 {busy === 'guide' ? 'Creo la guida…' : 'Crea guida di studio'}
               </span>
             </button>
+            <AltroMenu ariaLabel="Altro: altre azioni per la trascrizione">
+              <button type="button" disabled={!filtered.transcript.trim()} onClick={() => saveToNotebook(false, true)}>
+                Salva intervallo nel Quaderno · {rangeLabel}
+              </button>
             <button
-              className="btn secondary"
               type="button"
               onClick={() => {
                 const saved = saveResource({
@@ -806,6 +818,7 @@ export function VideoStudioView() {
                 <BookmarkPlus size={16} /> Salva per dopo
               </span>
             </button>
+            </AltroMenu>
           </div>
           {hint && (
             <p className="muted" style={{ margin: '0.65rem 0 0' }}>
@@ -917,7 +930,7 @@ export function VideoStudioView() {
                 <NotebookPen size={16} /> Salva nel Quaderno
               </span>
             </button>
-            <button className="btn secondary" type="button" onClick={() => saveToNotebook(true)}>
+            <button className="btn discreto" type="button" onClick={() => saveToNotebook(true)}>
               <span className="row" style={{ gap: 6 }}>
                 <PlayCircle size={16} /> Salva e apri Sessione
               </span>

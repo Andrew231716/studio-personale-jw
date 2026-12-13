@@ -66,7 +66,7 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
           </p>
         </div>
         {(decision.nextStepsPlan || '').trim() && (
-          <button className="btn secondary" type="button" onClick={importFromPlan}>
+          <button className="btn discreto" type="button" onClick={importFromPlan}>
             Importa dal piano
           </button>
         )}
@@ -103,7 +103,7 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
                   </span>
                 </label>
                 <button
-                  className="btn secondary small"
+                  className="btn discreto danger small"
                   type="button"
                   aria-label={`Elimina obiettivo ${idx + 1}`}
                   onClick={() => onChange(goals.filter((x) => x.id !== g.id))}
@@ -182,7 +182,7 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
             title="Scadenza"
           />
           <button
-            className="btn"
+            className="btn secondary"
             type="button"
             disabled={!draft.trim()}
             onClick={() => addGoal(draft)}

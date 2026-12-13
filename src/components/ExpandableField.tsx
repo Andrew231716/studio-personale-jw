@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { Maximize2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { NarrateButton } from './NarrateButton'
 
@@ -67,15 +67,6 @@ export function ExpandableField({
         <label>{label}</label>
         <div className="expandable-field-actions">
           {narrate && value.trim() ? <NarrateButton text={value} compact /> : null}
-          <button
-            type="button"
-            className="expandable-open"
-            onClick={() => setOpen(true)}
-            aria-label={`Apri ${label}`}
-          >
-            <Maximize2 size={15} />
-            <span>Apri</span>
-          </button>
         </div>
       </div>
 
@@ -83,6 +74,7 @@ export function ExpandableField({
         type="button"
         className={`expandable-preview ${!value.trim() ? 'is-placeholder' : ''}`}
         onClick={() => setOpen(true)}
+        aria-label={`Apri ${label}`}
       >
         {preview}
       </button>

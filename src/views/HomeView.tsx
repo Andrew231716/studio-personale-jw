@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Flame, PlayCircle } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { CloudSyncPanel } from '../components/CloudSyncPanel'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { ReviewPanel } from '../components/ReviewPanel'
@@ -157,7 +158,17 @@ export function HomeView() {
   return (
     <div className="stack">
       <section className="section panel today-step" aria-label="Oggi">
-        <p className="section-kicker">Oggi</p>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+          <p className="section-kicker" style={{ margin: 0 }}>Oggi</p>
+          <AltroMenu ariaLabel="Altro: altre azioni in Home">
+            <button type="button" onClick={() => void saveBackupNow()}>Scarica backup</button>
+            <button type="button" onClick={() => setView('diario')}>Apri Diario</button>
+            {settings.features.argomenti && (
+              <button type="button" onClick={() => setView('argomenti')}>Scegli un argomento</button>
+            )}
+            <button type="button" onClick={() => setView('impostazioni')}>Impostazioni</button>
+          </AltroMenu>
+        </div>
         <h2>{nextStep.title}</h2>
         <p className="lede">{nextStep.detail}</p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -191,10 +202,10 @@ export function HomeView() {
                 storto, puoi rimettere tutto a posto da quel file.
               </p>
               <div className="row">
-                <button className="btn accent" type="button" onClick={() => void saveBackupNow()}>
+                <button className="btn secondary" type="button" onClick={() => void saveBackupNow()}>
                   Scarica backup
                 </button>
-                <button className="btn secondary" type="button" onClick={snoozeBackupReminder}>
+                <button className="btn discreto" type="button" onClick={snoozeBackupReminder}>
                   Non ora
                 </button>
               </div>
@@ -214,21 +225,16 @@ export function HomeView() {
         {(canResumeSession || readingPlan) && <h2 className="home-resume-title">Continua da dove eri</h2>}
         <div className="hero-actions study-actions">
           {canResumeSession ? (
-            <button className="btn accent" type="button" onClick={() => setView('sessione')}>
+            <button className="btn ghost" type="button" onClick={() => setView('sessione')}>
               Riprendi sessione
             </button>
           ) : readingPlan ? (
-            <button className="btn accent" type="button" onClick={() => openBibleReadingPlan(readingPlan.id)}>
+            <button className="btn ghost" type="button" onClick={() => openBibleReadingPlan(readingPlan.id)}>
               Riprendi lettura
             </button>
           ) : settings.features.sessione !== false && (
-            <button className="btn accent" type="button" onClick={() => setView('sessione')}>
+            <button className="btn ghost" type="button" onClick={() => setView('sessione')}>
               Inizia a studiare
-            </button>
-          )}
-          {settings.features.argomenti && (
-            <button className="btn ghost" type="button" onClick={() => setView('argomenti')}>
-              Scegli un argomento
             </button>
           )}
         </div>
@@ -288,7 +294,7 @@ export function HomeView() {
             </p>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <button
-                className="btn accent"
+                className="btn secondary"
                 type="button"
                 onClick={() => startSession(nextSchedule.topicId)}
               >
@@ -296,7 +302,7 @@ export function HomeView() {
               </button>
               {nextSchedule.topicId && (
                 <button
-                  className="btn secondary"
+                  className="btn discreto"
                   type="button"
                   onClick={() => setActiveTopic(nextSchedule.topicId)}
                 >
@@ -318,10 +324,10 @@ export function HomeView() {
               )}
             </p>
             <div className="row">
-              <button className="btn" type="button" onClick={() => startSession(focusTopic.id)}>
+              <button className="btn secondary" type="button" onClick={() => startSession(focusTopic.id)}>
                 <PlayCircle size={16} /> Apri sessione guidata
               </button>
-              <button className="btn secondary" type="button" onClick={() => setActiveTopic(focusTopic.id)}>
+              <button className="btn discreto" type="button" onClick={() => setActiveTopic(focusTopic.id)}>
                 Apri quaderno
               </button>
             </div>
@@ -383,12 +389,9 @@ export function HomeView() {
               : ''}
           </p>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-            <button className="btn secondary" type="button" onClick={() => setView('diario')}>
-              Apri Diario
-            </button>
             {logs[0].topicId && (
               <button
-                className="btn secondary"
+                className="btn discreto"
                 type="button"
                 onClick={() => setActiveTopic(logs[0].topicId)}
               >
@@ -396,7 +399,7 @@ export function HomeView() {
               </button>
             )}
             <button
-              className="btn"
+              className="btn secondary"
               type="button"
               onClick={() => startSession(logs[0].topicId)}
             >
@@ -406,13 +409,14 @@ export function HomeView() {
         </section>
       )}
 
-      <section className="section panel">
+      <details className="section panel study-options">
+        <summary>Programma il prossimo studio</summary>
         <ScheduleNextStudy
           topicId={focusTopic?.id || null}
           topicTitle={focusTopic?.title || ''}
           defaultTitle={focusTopic ? `Studio: ${focusTopic.title}` : 'Prossimo studio personale'}
         />
-      </section>
+      </details>
 
       {settings.features.recentJwFeed && (
         <section className="section panel">

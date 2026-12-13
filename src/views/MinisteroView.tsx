@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { MinistryCardsPanel } from '../components/MinistryCardsPanel'
 import { NarrateButton } from '../components/NarrateButton'
@@ -51,6 +52,7 @@ export function MinisteroView() {
   const [kind, setKind] = useState<MinistryAssistKind>('presentazione')
   const [topic, setTopic] = useState('')
   const [linkPaste, setLinkPaste] = useState('')
+  const [showLink, setShowLink] = useState(false)
   const [busy, setBusy] = useState(false)
   const [linkBusy, setLinkBusy] = useState(false)
   const [searchBusy, setSearchBusy] = useState(false)
@@ -229,6 +231,11 @@ export function MinisteroView() {
               materiale esplora invece <strong>tutto jw.org</strong>.
             </p>
           </div>
+          <AltroMenu ariaLabel="Altro: altre azioni nel Ministero">
+            <button type="button" onClick={() => setShowLink((value) => !value)}>
+              {showLink ? 'Nascondi link jw.org' : 'Crea da link jw.org'}
+            </button>
+          </AltroMenu>
         </div>
 
         <details className="decision-fold archive-topic-fold" style={{ marginBottom: '0.85rem' }}>
@@ -334,6 +341,7 @@ export function MinisteroView() {
           </div>
         </div>
 
+        {(showLink || linkPaste.trim()) && (
         <div className="field" style={{ marginBottom: tab === 'aiuto' ? '0.85rem' : 0 }}>
           <label htmlFor="min-link">Oppure link jw.org (video / articolo)</label>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -361,13 +369,14 @@ export function MinisteroView() {
             </button>
           </div>
         </div>
+        )}
 
           </>
         )}
 
         {tab === 'aiuto' && (
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>Temi rapidi</label>
+          <details className="jw-suggested-topics" style={{ marginBottom: 0 }}>
+            <summary>Temi rapidi</summary>
             <div className="chip-row">
               {MINISTRY_SUGGESTIONS.slice(0, 8).map((s) => (
                 <button
@@ -384,7 +393,7 @@ export function MinisteroView() {
                 </button>
               ))}
             </div>
-          </div>
+          </details>
         )}
 
         {hint && (
@@ -523,40 +532,40 @@ export function MinisteroView() {
                 )}
 
                 <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  <button className="btn" type="button" onClick={saveAsStudy} disabled={editing}>
+                  <button className="btn secondary" type="button" onClick={saveAsStudy} disabled={editing}>
                     <NotebookPen size={14} /> Salva nel Quaderno
                   </button>
-                  <button
-                    className="btn secondary"
-                    type="button"
-                    disabled={editing}
-                    onClick={() => {
-                      addDiscourseNote(
-                        ministryDisplayTitle(active.title, active.topic || 'Discorso'),
-                        {
-                          body: active.content,
-                          sourceMinistryNoteId: active.id,
-                        },
-                      )
-                      setView('discorso')
-                    }}
-                  >
-                    Apri in Discorso
-                  </button>
-                  {active.resources[0] && (
+                  <AltroMenu ariaLabel="Altro: altre azioni per questa scheda">
                     <button
-                      className="btn secondary"
                       type="button"
                       disabled={editing}
                       onClick={() => {
-                        for (const r of active.resources.slice(0, 5)) {
-                          saveResource(r, active.topic)
-                        }
+                        addDiscourseNote(
+                          ministryDisplayTitle(active.title, active.topic || 'Discorso'),
+                          {
+                            body: active.content,
+                            sourceMinistryNoteId: active.id,
+                          },
+                        )
+                        setView('discorso')
                       }}
                     >
-                      <BookmarkPlus size={14} /> Salva materiali
+                      Apri in Discorso
                     </button>
-                  )}
+                    {active.resources[0] && (
+                      <button
+                        type="button"
+                        disabled={editing}
+                        onClick={() => {
+                          for (const r of active.resources.slice(0, 5)) {
+                            saveResource(r, active.topic)
+                          }
+                        }}
+                      >
+                        <BookmarkPlus size={14} /> Salva materiali
+                      </button>
+                    )}
+                  </AltroMenu>
                 </div>
 
                 <details className="decision-fold archive-topic-fold">
@@ -645,25 +654,26 @@ export function MinisteroView() {
                         >
                           {cardTitle}
                         </strong>
-                        <button className="btn secondary small" type="button" onClick={(event) => {
-                          event.stopPropagation()
-                          const id = crypto.randomUUID()
-                          pushNote({ ...n, id, title: `${cardTitle} (copia)`, createdAt: new Date().toISOString() })
-                          setActiveId(id)
-                        }}>Duplica</button>
-                        <button
-                          className="btn secondary small"
-                          type="button"
-                          style={{ flexShrink: 0 }}
-                          aria-label="Elimina scheda"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            removeNote(n.id)
-                            if (activeId === n.id) setActiveId(null)
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <span onClick={(event) => event.stopPropagation()}>
+                          <AltroMenu ariaLabel={`Altro: altre azioni per ${cardTitle}`}>
+                            <button type="button" onClick={() => {
+                              const id = crypto.randomUUID()
+                              pushNote({ ...n, id, title: `${cardTitle} (copia)`, createdAt: new Date().toISOString() })
+                              setActiveId(id)
+                            }}>Duplica scheda</button>
+                            <button
+                              type="button"
+                              className="danger"
+                              aria-label="Elimina scheda"
+                              onClick={() => {
+                                removeNote(n.id)
+                                if (activeId === n.id) setActiveId(null)
+                              }}
+                            >
+                              <Trash2 size={14} /> Elimina scheda
+                            </button>
+                          </AltroMenu>
+                        </span>
                       </div>
                       <span className="badge">{MINISTRY_KIND_LABELS[n.kind] || n.kind}</span>
                     </div>
@@ -703,7 +713,7 @@ export function MinisteroView() {
                     compact
                   />
                   <button
-                    className="btn small"
+                    className="btn secondary small"
                     type="button"
                     disabled={busy}
                     onClick={() => void generate(a.title, a, kind)}
@@ -711,7 +721,7 @@ export function MinisteroView() {
                     Prepara: {MINISTRY_KIND_LABELS[kind]}
                   </button>
                   <button
-                    className="btn secondary small"
+                    className="btn discreto small"
                     type="button"
                     disabled={busy}
                     onClick={() => void generate(a.title, a, 'riassunto')}
@@ -781,7 +791,7 @@ export function MinisteroView() {
                       {v.duration && <span className="badge">{v.duration}</span>}
                       <JwOpenButtons url={v.url} lank={v.lank} language={language} compact />
                       <button
-                        className="btn small"
+                        className="btn secondary small"
                         type="button"
                         disabled={busy}
                         onClick={() =>

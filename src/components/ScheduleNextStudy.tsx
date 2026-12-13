@@ -199,7 +199,7 @@ export function ScheduleNextStudy({
       </div>
 
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <button className="btn accent" type="button" onClick={createAndAddToApple}>
+        <button className="btn secondary" type="button" onClick={createAndAddToApple}>
           <span className="row" style={{ gap: 6 }}>
             <CalendarPlus size={16} />{' '}
             {editingId ? 'Salva modifiche e .ics' : 'Aggiungi al Calendario Apple'}
@@ -232,7 +232,7 @@ export function ScheduleNextStudy({
               {s.topicTitle && <p className="muted" style={{ margin: 0 }}>{s.topicTitle}</p>}
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <button
-                  className="btn accent small"
+                  className="btn secondary small"
                   type="button"
                   onClick={() => startSession(s.topicId)}
                 >

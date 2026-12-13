@@ -244,7 +244,7 @@ export function SessioneView() {
             <button className="btn accent" type="button" onClick={() => startSession((selectedTopicId ?? focusTopic?.id) || null, 'rapida')}>
               Sessione rapida
             </button>
-            <button className="btn secondary" type="button" onClick={() => startSession((selectedTopicId ?? focusTopic?.id) || null, 'completa')}>
+            <button className="btn discreto" type="button" onClick={() => startSession((selectedTopicId ?? focusTopic?.id) || null, 'completa')}>
               Sessione completa
             </button>
           </div>

@@ -3150,3 +3150,99 @@ summary {
   .session-bottom-bar { bottom: 1.1rem; }
   .session-one-step { padding-bottom: 7.5rem; }
 }
+
+/* ——— Un pulsante principale + «Altro» (semplificazione priorità 4) ——— */
+/* Secondario discreto: solo testo, ma tocco comodo (almeno 44px). */
+.btn.discreto {
+  background: transparent;
+  color: var(--primary);
+  border: 0;
+  box-shadow: none;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.btn.discreto.danger {
+  background: transparent;
+  color: color-mix(in srgb, #c0392b 72%, var(--text));
+}
+.btn.discreto:hover { transform: none; }
+
+/* «Altro» in alto a destra: chiuso di default, azioni secondarie dentro. */
+.altro-menu {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.altro-menu-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--muted);
+  border-radius: 999px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.55rem 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.altro-menu-btn[aria-expanded='true'] {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+}
+.altro-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: min(270px, calc(100vw - 2.5rem));
+  max-width: calc(100vw - 2.5rem);
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.altro-menu-panel > button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+.altro-menu-panel > button:hover:not(:disabled),
+.altro-menu-panel > button:focus-visible {
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+}
+.altro-menu-panel > button:disabled { opacity: 0.55; cursor: not-allowed; }
+.altro-menu-panel > button.danger { color: color-mix(in srgb, #c0392b 72%, var(--text)); }
+.altro-menu-panel > .altro-menu-note {
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+@media print {
+  .altro-menu { display: none !important; }
+}
+.jw-suggested-topics > summary {
+  cursor: pointer; min-height: 44px; display: flex; align-items: center;
+  color: var(--muted); font-weight: 650;
+}

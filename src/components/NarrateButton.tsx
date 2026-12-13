@@ -41,7 +41,7 @@ export function NarrateButton({ text, label = 'Ascolta', className = '', compact
   if (!trimmed) return null
 
   const ctrl = getNarrationController()
-  const btnClass = `btn secondary${compact ? ' small' : ''} narrate-btn${isMine ? ' is-active' : ''} ${className}`.trim()
+  const btnClass = `btn discreto${compact ? ' small' : ''} narrate-btn${isMine ? ' is-active' : ''} ${className}`.trim()
   const icon = compact ? 14 : 16
 
   if (!supported) {
@@ -66,7 +66,7 @@ export function NarrateButton({ text, label = 'Ascolta', className = '', compact
         </button>
         <button
           type="button"
-          className={`btn secondary${compact ? ' small' : ''}`}
+          className={`btn discreto${compact ? ' small' : ''}`}
           onClick={() => ctrl.stop()}
         >
           Annulla
@@ -91,7 +91,7 @@ export function NarrateButton({ text, label = 'Ascolta', className = '', compact
         </button>
         <button
           type="button"
-          className={`btn secondary${compact ? ' small' : ''}`}
+          className={`btn discreto${compact ? ' small' : ''}`}
           onClick={() => ctrl.stop()}
           aria-label="Ferma voce narrativa"
         >
@@ -117,7 +117,7 @@ export function NarrateButton({ text, label = 'Ascolta', className = '', compact
         </button>
         <button
           type="button"
-          className={`btn secondary${compact ? ' small' : ''}`}
+          className={`btn discreto${compact ? ' small' : ''}`}
           onClick={() => ctrl.stop()}
           aria-label="Ferma voce narrativa"
         >

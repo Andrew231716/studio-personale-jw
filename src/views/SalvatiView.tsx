@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { BookmarkPlus, NotebookPen, Trash2 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { JwSearch } from '../components/JwSearch'
 import { SectionProgress } from '../components/SectionProgress'
@@ -148,8 +149,6 @@ export function SalvatiView() {
           {savedResources.filter((resource) => matches(resource.title) &&
             (studyFilter === 'all' || Boolean(resource.studied) === (studyFilter === 'done'))).map((r) => (
             <div className="list-item" key={r.id} id={`studio-search-materiale-${r.id}`} tabIndex={-1}>
-              <button type="button" className="btn secondary small" aria-pressed={Boolean(r.studied)}
-                onClick={() => setStudied(r.id, !r.studied)}>{r.studied ? 'Studiato' : 'Segna come studiato'}</button>
               <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                 <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
                   <input
@@ -165,14 +164,14 @@ export function SalvatiView() {
                     </span>
                   </span>
                 </label>
-                <button
-                  className="btn secondary"
-                  type="button"
-                  aria-label="Rimuovi"
-                  onClick={() => removeSavedResource(r.id)}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <AltroMenu ariaLabel={`Altro: altre azioni per ${r.title}`}>
+                  <button type="button" aria-pressed={Boolean(r.studied)} onClick={() => setStudied(r.id, !r.studied)}>
+                    {r.studied ? 'Segna come da studiare' : 'Segna come studiato'}
+                  </button>
+                  <button type="button" className="danger" aria-label="Rimuovi" onClick={() => removeSavedResource(r.id)}>
+                    <Trash2 size={14} /> Rimuovi materiale
+                  </button>
+                </AltroMenu>
               </div>
               {r.notes && (
                 <p className="muted" style={{ margin: 0 }}>
@@ -205,7 +204,7 @@ export function SalvatiView() {
                 {selected.length} selezionati
               </p>
               <button
-                className="btn danger small"
+                className="btn discreto danger small"
                 type="button"
                 onClick={async () => {
                   const ok = await confirmInApp({
@@ -258,7 +257,7 @@ export function SalvatiView() {
                     ))}
                   </select>
                   <button
-                    className="btn secondary"
+                    className="btn discreto"
                     type="button"
                     disabled={!targetTopicId}
                     onClick={() => {
@@ -285,13 +284,11 @@ export function SalvatiView() {
             <div className="list-item" key={s.id} id={`studio-search-ricerca-${s.id}`} tabIndex={-1}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>«{s.query}»</strong>
-                <button
-                  className="btn secondary"
-                  type="button"
-                  onClick={() => removeSavedSearch(s.id)}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <AltroMenu ariaLabel={`Altro: altre azioni per la ricerca ${s.query}`}>
+                  <button type="button" className="danger" onClick={() => removeSavedSearch(s.id)}>
+                    <Trash2 size={14} /> Rimuovi ricerca salvata
+                  </button>
+                </AltroMenu>
               </div>
               {s.note && (
                 <p className="muted" style={{ margin: 0 }}>
@@ -306,7 +303,7 @@ export function SalvatiView() {
                 {typeof s.resultCount === 'number' ? ` · ${s.resultCount} risultati` : ''}
               </p>
               <button
-                className="btn"
+                className="btn secondary"
                 type="button"
                 onClick={() => {
                   setSeedQuery(s.query)

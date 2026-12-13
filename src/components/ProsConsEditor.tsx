@@ -61,7 +61,7 @@ export function ProsConsEditor({
               aria-label={`${title} ${idx + 1}`}
             />
             <button
-              className="btn ghost small"
+              className="btn discreto danger small"
               type="button"
               aria-label={`Rimuovi ${title} ${idx + 1}`}
               onClick={() => removeAt(idx)}
@@ -72,7 +72,7 @@ export function ProsConsEditor({
           </div>
         ))}
       </div>
-      <button className="btn secondary small" type="button" onClick={add}>
+      <button className="btn discreto small" type="button" onClick={add}>
         <Plus size={14} /> Aggiungi
       </button>
     </section>

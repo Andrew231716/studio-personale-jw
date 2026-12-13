@@ -184,6 +184,8 @@ export function JwSearch({
       </div>
 
       {!compact && (
+        <details className="jw-suggested-topics">
+          <summary>Temi suggeriti</summary>
         <div className="chip-row">
           {SUGGESTED_TOPICS.map((t) => (
             <button
@@ -199,10 +201,11 @@ export function JwSearch({
             </button>
           ))}
         </div>
+        </details>
       )}
 
       {enableSaveForLater && query.trim() && (
-        <button className="btn secondary" type="button" onClick={saveCurrentSearch}>
+        <button className="btn discreto" type="button" onClick={saveCurrentSearch}>
           <span className="row" style={{ gap: 6 }}>
             <BookmarkPlus size={14} /> Salva questa ricerca
           </span>

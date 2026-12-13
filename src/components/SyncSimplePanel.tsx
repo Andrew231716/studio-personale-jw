@@ -84,7 +84,7 @@ export function SyncSimplePanel() {
           precedente con un tocco.
         </p>
         <button
-          className="btn secondary"
+          className="btn discreto"
           type="button"
           onClick={() => {
             void saveVersion().then((next) => {
@@ -109,14 +109,14 @@ export function SyncSimplePanel() {
                 </span>
                 <span className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <button
-                    className="btn secondary small"
+                    className="btn discreto small"
                     type="button"
                     onClick={() => void handleRestore(version)}
                   >
                     Ripristina
                   </button>
                   <button
-                    className="btn ghost small"
+                    className="btn discreto danger small"
                     type="button"
                     aria-label={`Elimina la copia ${version.label}`}
                     onClick={() => setVersions(deleteVersion(version.id))}
