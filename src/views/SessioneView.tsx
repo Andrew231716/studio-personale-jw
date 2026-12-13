@@ -257,16 +257,17 @@ export function SessioneView() {
           )}
         </section>
 
-        <section className="panel">
+        <details className="panel session-more">
+          <summary>Programma il prossimo studio</summary>
           <ScheduleNextStudy
             topicId={focusTopic?.id || null}
             topicTitle={focusTopic?.title || ''}
             defaultTitle={focusTopic ? `Studio: ${focusTopic.title}` : 'Prossimo studio personale'}
           />
-        </section>
+        </details>
 
-        <section className="panel">
-          <h3>I passi che farai</h3>
+        <details className="panel session-more">
+          <summary>I passi che farai</summary>
           <div className="steps">
             {SESSION_STEPS.map((step, i) => (
               <div className="step" key={step.id}>
@@ -278,7 +279,7 @@ export function SessioneView() {
               </div>
             ))}
           </div>
-        </section>
+        </details>
       </div>
     )
   }
@@ -305,22 +306,21 @@ export function SessioneView() {
   }
 
   return (
-    <div className="session-shell">
-      <section className="panel session-card">
+    <div className="session-shell session-one-step">
+      <section className="panel session-card session-step-card" aria-label={`Passo ${draft.step + 1} di ${stepIndexes.length}`}>
+        <div className="session-dots" role="img" aria-label={`Passo ${draft.step + 1} di ${stepIndexes.length}`}>
+          {stepIndexes.map((_, i) => (
+            <span key={i} className={i < draft.step ? 'dot done' : i === draft.step ? 'dot current' : 'dot'} aria-hidden />
+          ))}
+        </div>
         <div className="session-progress" aria-hidden>
           <div className="session-progress-bar" style={{ width: `${progress}%` }} />
         </div>
-        <div className="meta-line">
-          <span>
-            Passo <strong>{draft.step + 1}/{stepIndexes.length}</strong>
-          </span>
-          <span>
-            {topic ? topic.title : 'Sessione libera'} · ~{elapsedMin || tick || 1} min
-          </span>
-        </div>
-        <h2>{draft.mode === 'rapida' ? rapidLabels[draft.step] : step.title}</h2>
-        <progress className="jw-step-progress" aria-label="Avanzamento della sessione"
-          value={draft.step + 1} max={stepIndexes.length} />
+        <p className="session-step-meta">
+          Passo {draft.step + 1} di {stepIndexes.length}
+          {topic ? ` · ${topic.title}` : ' · Sessione libera'} · ~{elapsedMin || tick || 1} min
+        </p>
+        <h2 className="session-step-title">{draft.mode === 'rapida' ? rapidLabels[draft.step] : step.title}</h2>
         <p className="lede">{step.hint}</p>
 
         <VoiceSessionPanel
@@ -332,6 +332,7 @@ export function SessioneView() {
           onBack={back}
           canBack={draft.step > 0}
           isLast={draft.step >= stepIndexes.length - 1}
+          compact
         />
 
         {currentStep === 0 && (
@@ -374,7 +375,9 @@ export function SessioneView() {
                 placeholder="Titolo articolo o video"
               />
             </div>
-            <JwSearch
+            <details className="session-more" open={!draft.resourceUrl}>
+              <summary>Vedi materiale · cerca su jw.org</summary>
+              <JwSearch
               compact
               language={language}
               onAddResource={(res) =>
@@ -385,7 +388,8 @@ export function SessioneView() {
                   resourceDocid: res.docid,
                 })
               }
-            />
+              />
+            </details>
           </div>
         )}
 
@@ -427,7 +431,9 @@ export function SessioneView() {
                 />
               )
             })()}
-            <ScriptureAssist
+            <details className="session-more">
+              <summary>Aiuto versetti</summary>
+              <ScriptureAssist
               text={`${draft.keyVerse}\n${draft.highlight}\n${draft.reflection}`}
               language={language}
               compact
@@ -438,7 +444,8 @@ export function SessioneView() {
                     : snippet,
                 })
               }
-            />
+              />
+            </details>
           </div>
         )}
 
@@ -451,7 +458,9 @@ export function SessioneView() {
               placeholder="Con le tue parole: cosa impari su Geova? Come ti parla questo punto? Es. Mt 6:33"
               rows={6}
             />
-            <ScriptureAssist
+            <details className="session-more">
+              <summary>Aiuto versetti</summary>
+              <ScriptureAssist
               text={draft.reflection}
               language={language}
               onInsert={(snippet) =>
@@ -461,7 +470,8 @@ export function SessioneView() {
                     : snippet,
                 })
               }
-            />
+              />
+            </details>
           </>
         )}
 
@@ -515,35 +525,40 @@ export function SessioneView() {
           </div>
         )}
 
-        <div className="row study-actions" style={{ marginTop: '1rem', justifyContent: 'space-between' }}>
-          <div className="row study-actions">
-            <button className="btn secondary" type="button" onClick={back} disabled={draft.step === 0}>
-              Indietro
-            </button>
-            <button className="btn secondary" type="button" onClick={() => setView('home')}>
+        <details className="session-more session-altro">
+          <summary>Altro</summary>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <button className="btn secondary small" type="button" onClick={() => setView('home')}>
               Salva e torna alla Home
             </button>
+            <button
+              className="btn secondary small"
+              type="button"
+              onClick={async () => {
+                const ok = await confirmInApp({
+                  title: 'Iniziare una nuova sessione?',
+                  message: 'La bozza in corso verrà sostituita e i suoi appunti eliminati.',
+                  confirmLabel: 'Sì, ricomincia',
+                  danger: true,
+                })
+                if (ok) abandonSession()
+              }}
+            >
+              Inizia una nuova sessione
+            </button>
           </div>
-          <button className="btn accent" type="button" onClick={next}>
-            {draft.step >= stepIndexes.length - 1 ? 'Completa sessione' : 'Avanti'}
-          </button>
-        </div>
-        <button
-          className="btn secondary small"
-          type="button"
-          onClick={async () => {
-            const ok = await confirmInApp({
-              title: 'Iniziare una nuova sessione?',
-              message: 'La bozza in corso verrà sostituita e i suoi appunti eliminati.',
-              confirmLabel: 'Sì, ricomincia',
-              danger: true,
-            })
-            if (ok) abandonSession()
-          }}
-        >
-          Inizia una nuova sessione
-        </button>
+          <p className="muted">Gli appunti si salvano da soli, passo dopo passo.</p>
+        </details>
       </section>
+
+      <div className="session-bottom-bar">
+        <button className="btn ghost session-back" type="button" onClick={back} disabled={draft.step === 0}>
+          Indietro
+        </button>
+        <button className="btn accent session-next" type="button" onClick={next}>
+          {draft.step >= stepIndexes.length - 1 ? 'Completa sessione' : 'Avanti'}
+        </button>
+      </div>
     </div>
   )
 }

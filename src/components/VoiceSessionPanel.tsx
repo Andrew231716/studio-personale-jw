@@ -24,6 +24,8 @@ interface Props {
   onBack: () => void
   canBack: boolean
   isLast: boolean
+  /** Versione piccola: due pulsanti accanto al campo, aiuto chiuso. */
+  compact?: boolean
 }
 
 /**
@@ -40,6 +42,7 @@ export function VoiceSessionPanel({
   onBack,
   canBack,
   isLast,
+  compact = false,
 }: Props) {
   const narrationVoice = useAppStore((s) => s.settings.narrationVoice || 'isabella')
   const narrationEngine = useAppStore((s) => s.settings.narrationEngine || 'neural')
@@ -118,6 +121,47 @@ export function VoiceSessionPanel({
       },
       onEnd: () => setListening(false),
     })
+  }
+
+  if (compact) {
+    return (
+      <div className="voice-compact" aria-label="Sessione vocale mani libere">
+        <div className="row voice-compact-row">
+          <button className="btn secondary small" type="button" onClick={speakStep} aria-label="Ascolta il passo">
+            <Volume2 size={16} aria-hidden /> Ascolta
+          </button>
+          <button
+            className="btn secondary small"
+            type="button"
+            onClick={toggleListening}
+            disabled={!supported}
+            aria-pressed={listening}
+            aria-label={listening ? 'Ferma la dettatura' : 'Detta gli appunti'}
+          >
+            {listening ? <MicOff size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
+            {listening ? 'Ferma' : 'Detta'}
+          </button>
+          <details className="voice-help">
+            <summary>Comandi vocali</summary>
+            <p className="muted">{VOICE_COMMANDS_HELP}</p>
+            {!supported && (
+              <p className="muted" role="note">
+                {speechDictationSupportNote() ||
+                  'Su questo browser la dettatura non è disponibile: puoi comunque ascoltare il passo e scrivere con la tastiera.'}
+              </p>
+            )}
+            <button className="btn ghost small" type="button" onClick={() => stopAll('Voce fermata.')}>
+              Ferma la voce
+            </button>
+          </details>
+        </div>
+        {status && (
+          <p className="muted voice-status" role="status" aria-live="polite">
+            {status}
+          </p>
+        )}
+      </div>
+    )
   }
 
   return (
