@@ -22,7 +22,7 @@ App web per programmare lo studio personale, approfondire argomenti, riflettere 
 - **Backup**: export/import JSON con unione o sostituzione, promemoria se l'ultimo backup è vecchio
 - **Ripasso gentile**: punti chiave e versetti degli studi passati tornano in Home dopo 1 giorno, una settimana e un mese («Lo ricordo» / «Da rivedere», nessun punteggio)
 - **Cestino**: argomenti, decisioni, discorsi, materiali, studi e schede conversazione eliminati restano ripristinabili per 30 giorni (Impostazioni → Cestino)
-- **Impostazioni**: colori, font, densità, grandezza testo, hero, ordine sezioni, funzionalità on/off; versione dell'app visibile in fondo
+- **Impostazioni**: 3 temi curati (Chiaro, Caldo, Scuro) con anteprima, spazio tra le schede, grandezza testo, lettura serale, ordine sezioni, funzionalità on/off; versione dell'app visibile in fondo
 - **PWA**: installabile su iPhone/iPad, avviso di nuova versione, sezioni già aperte disponibili offline
 
 I dati restano sul dispositivo (IndexedDB, con copia di sicurezza della migrazione).

@@ -489,6 +489,8 @@ export interface ScheduledStudy {
 }
 
 export interface ThemeConfig {
+  /** Tema curato scelto: Chiaro, Caldo o Scuro. Assente nei vecchi dati. */
+  preset?: 'chiaro' | 'caldo' | 'scuro'
   primary: string
   secondary: string
   accent: string
