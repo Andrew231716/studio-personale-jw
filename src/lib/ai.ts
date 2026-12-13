@@ -379,6 +379,10 @@ export function buildDecisionContext(
   return parts.join('\n\n')
 }
 
-export function createMessage(role: AiMessage['role'], content: string): AiMessage {
-  return { id: uid('msg'), role, content, createdAt: new Date().toISOString() }
+export function createMessage(
+  role: AiMessage['role'],
+  content: string,
+  extra?: { sources?: AiMessage['sources']; noSources?: boolean },
+): AiMessage {
+  return { id: uid('msg'), role, content, createdAt: new Date().toISOString(), ...extra }
 }

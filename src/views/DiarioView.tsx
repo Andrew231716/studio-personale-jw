@@ -18,11 +18,16 @@ import { buildStudySummary, type StudySummary } from '../lib/studySummary'
 import type { SummaryPeriod } from '../types'
 import { useAppStore } from '../store/useAppStore'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { computeGentleStats } from '../lib/gentleStats'
+import { buildShareCard, shareCardPdf } from '../lib/shareCard'
 
 export function DiarioView() {
   const sessions = useAppStore((s) => s.sessionLogs)
   const topics = useAppStore((s) => s.topics)
   const decisions = useAppStore((s) => s.decisions)
+  const biblePlans = useAppStore((s) => s.bibleReadingPlans)
+  const discourseNotes = useAppStore((s) => s.discourseNotes)
+  const ministryCards = useAppStore((s) => s.ministryCards)
   const language = useAppStore((s) => s.settings.language)
   const startSession = useAppStore((s) => s.startSession)
   const setActiveTopic = useAppStore((s) => s.setActiveTopic)
@@ -42,6 +47,28 @@ export function DiarioView() {
   const [practiceHint, setPracticeHint] = useState('')
   const [query, setQuery] = useState('')
   const [linkDraft, setLinkDraft] = useState<Record<string, string>>({})
+  const [shareKind, setShareKind] = useState<'studio' | 'decisione' | 'discorso' | 'ministero'>('studio')
+  const [shareId, setShareId] = useState('')
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareMessage, setShareMessage] = useState('')
+  const stats = useMemo(
+    () => computeGentleStats({ sessions, topics, decisions, biblePlans }),
+    [sessions, topics, decisions, biblePlans],
+  )
+  const shareItems =
+    shareKind === 'studio' ? topics : shareKind === 'decisione' ? decisions
+    : shareKind === 'discorso' ? discourseNotes : ministryCards
+  async function runShare() {
+    const item = shareItems.find((i) => i.id === shareId) || shareItems[0]
+    if (!item || shareBusy) return
+    setShareBusy(true); setShareMessage('')
+    try {
+      const result = await shareCardPdf(buildShareCard(shareKind, item))
+      setShareMessage(result.message)
+    } catch {
+      setShareMessage('Non sono riuscito a preparare il PDF. Riprova tra poco.')
+    } finally { setShareBusy(false) }
+  }
 
   const summary: StudySummary = useMemo(
     () =>
@@ -179,6 +206,49 @@ export function DiarioView() {
     <div className="stack">
       <StudyFlowGuide current="diario" />
       <SectionProgress section="diario" />
+
+      <section className="panel" aria-label="La tua costanza">
+        <h3>La tua costanza</h3>
+        <p className="muted">{stats.encouragement}</p>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
+          {stats.months.map((m) => (
+            <span key={m.label}><strong>{m.count}</strong> studi · {m.label}</span>
+          ))}
+        </div>
+        {stats.topTopics.length > 0 && (
+          <p className="muted">Argomenti più approfonditi: {stats.topTopics.map((t) => `${t.title} (${t.count})`).join(' · ')}</p>
+        )}
+        <p className="muted">
+          Decisioni riviste: {stats.decisionsReviewed} · Letture completate: {stats.readingsCompleted} · Sessioni totali: {stats.totalSessions}
+        </p>
+      </section>
+      <section className="panel" aria-label="Condividi una scheda">
+        <h3>Condividi una scheda</h3>
+        <p className="muted">Un PDF pulito di una sola scheda, senza i tuoi appunti privati. Su iPhone scegli tu dove inviarlo.</p>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="share-kind">Tipo di scheda</label>
+            <select id="share-kind" value={shareKind} onChange={(e) => { setShareKind(e.target.value as typeof shareKind); setShareId('') }}>
+              <option value="studio">Argomento di studio</option>
+              <option value="decisione">Decisione</option>
+              <option value="discorso">Discorso</option>
+              <option value="ministero">Scheda conversazione</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="share-item">Scheda</label>
+            <select id="share-item" value={shareId} onChange={(e) => setShareId(e.target.value)}>
+              <option value="">Prima scheda</option>
+              {shareItems.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
+            </select>
+          </div>
+        </div>
+        <button className="btn" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
+          {shareBusy ? 'Preparo il PDF…' : 'Condividi come PDF'}
+        </button>
+        {shareItems.length === 0 && <p className="muted">Non hai ancora schede di questo tipo.</p>}
+        {shareMessage && <p className="muted" role="status">{shareMessage}</p>}
+      </section>
       <section className="panel">
         <p className="section-kicker">4 · Diario</p>
         <h2>Sessioni già fatte</h2>

@@ -212,11 +212,20 @@ export interface PriorityItem {
   note: string
 }
 
+export interface AiSource {
+  title: string
+  url: string
+}
+
 export interface AiMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
   content: string
   createdAt: string
+  /** Fonti jw.org usate per questa risposta (solo assistente). */
+  sources?: AiSource[]
+  /** Vero se la ricerca non ha trovato materiale su jw.org. */
+  noSources?: boolean
 }
 
 export type AppView =
