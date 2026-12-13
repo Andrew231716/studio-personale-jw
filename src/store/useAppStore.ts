@@ -205,6 +205,9 @@ interface AppState {
   /** Guida di benvenuto richiamata da Impostazioni (non salvata). */
   welcomeGuideForced: boolean
   setWelcomeGuideForced: (forced: boolean) => void
+  /** Prototipo nuovo aspetto aperto da Impostazioni (non salvato). */
+  designPrototypeOpen: boolean
+  setDesignPrototypeOpen: (open: boolean) => void
   clearLastCompletedSession: () => void
   updateSettings: (patch: Partial<AppSettings>) => void
   updateTheme: (patch: Partial<ThemeConfig>) => void
@@ -512,6 +515,8 @@ export const useAppStore = create<AppState>()(
       setView: (view) => set({ view }),
       welcomeGuideForced: false,
       setWelcomeGuideForced: (forced) => set({ welcomeGuideForced: forced }),
+      designPrototypeOpen: false,
+      setDesignPrototypeOpen: (open) => set({ designPrototypeOpen: open }),
       clearLastCompletedSession: () => set({ lastCompletedSessionId: null }),
       updateSettings: (patch) =>
         set((s) => ({ settings: { ...s.settings, ...patch } })),

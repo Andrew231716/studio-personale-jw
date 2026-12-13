@@ -723,3 +723,60 @@ test('21 · primo avvio: guida gentile saltabile, scelta sezioni, richiamo da Im
     window.close()
   }
 })
+
+test('22 · prototipo nuovo aspetto: si apre da Impostazioni, cinque schermate, si esce senza cambiare nulla', async () => {
+  const dom = openApp(true)
+  const { window } = dom
+  try {
+    const style = window.document.createElement('style')
+    style.textContent = readFileSync(join(root, 'src/index.css'), 'utf8')
+    window.document.head.appendChild(style)
+    await waitFor(
+      window,
+      () => Boolean(window.document.querySelector('nav[aria-label="Sezioni principali"]')),
+      'menu principale',
+    )
+    await clickNav(window, 'Altro', 'Impostazioni')
+    await waitFor(window, () => text(window).includes('Guarda il prototipo'), 'prototipo in Impostazioni')
+    const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
+    const before = JSON.stringify(
+      (jw.store.getState() as unknown as { settings: unknown }).settings,
+    )
+    await clickButton(window, 'Guarda il prototipo')
+    await waitFor(
+      window,
+      () => Boolean(window.document.querySelector('.proto-frame')),
+      'prototipo aperto',
+    )
+    assert.ok(text(window).includes('Prototipo · solo da guardare'), 'etichetta prototipo')
+    assert.ok(text(window).includes('Il tuo prossimo passo'), 'schermata Oggi del prototipo')
+    // Tocca «Prepara» nella barra del prototipo (non nel menu dell'app).
+    const protoNav = window.document.querySelector('nav[aria-label="Schermate del prototipo"]')
+    assert.ok(protoNav, 'barra del prototipo presente')
+    const prepara = [...protoNav!.querySelectorAll('button')].find(
+      (b) => (b.textContent || '').trim() === 'Prepara',
+    ) as HTMLButtonElement
+    assert.ok(prepara, 'voce Prepara nel prototipo')
+    prepara.click()
+    await waitFor(
+      window,
+      () => text(window).includes('Scrivi · Prova · Registra'),
+      'schermata Prepara del prototipo',
+    )
+    await clickButton(window, 'Mi piace')
+    await waitFor(window, () => text(window).includes('Dillo a Cusco in chat'), 'opinione registrata a schermo')
+    await clickButton(window, 'Esci dal prototipo')
+    await waitFor(
+      window,
+      () => !window.document.querySelector('.proto-frame'),
+      'prototipo chiuso',
+    )
+    const after = JSON.stringify(
+      (jw.store.getState() as unknown as { settings: unknown }).settings,
+    )
+    assert.equal(after, before, 'il prototipo non cambia le impostazioni')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
+  } finally {
+    window.close()
+  }
+})
