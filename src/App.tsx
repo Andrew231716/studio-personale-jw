@@ -32,6 +32,7 @@ import { InAppReminders } from './components/InAppReminders'
 import { StudySearch } from './components/StudySearch'
 import type { StudySearchResult } from './lib/studySearch'
 import { resolveEvening } from './lib/eveningMode'
+import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes'
 import { navGroupForView, visibleNavGroups, type NavGroup, type NavGroupId } from './lib/navGroups'
 
 // Le sezioni diverse dalla Home si caricano solo quando servono: l'apertura
@@ -100,22 +101,16 @@ const GROUP_ICONS: Record<NavGroupId, typeof Home> = {
   altro: Ellipsis,
 }
 
-const EVENING_COLORS = {
-  primary: '#3E5C50',
-  secondary: '#58796B',
-  accent: '#D9B36C',
-  background: '#171512',
-  surface: '#24211C',
-  text: '#F3EAD8',
-  muted: '#C4B79E',
-}
-
 function applyTheme(
   theme: ReturnType<typeof useAppStore.getState>['settings']['theme'],
   evening: boolean,
 ) {
   const root = document.documentElement
-  const colors = evening ? EVENING_COLORS : theme
+  // Tre temi curati (Chiaro, Caldo, Scuro): i vecchi colori liberi
+  // vengono migrati con garbo, la lettura serale sta sopra tutto.
+  const colors = evening
+    ? EVENING_PALETTE
+    : calmTheme(resolveCalmThemeId(theme)).palette
   root.style.setProperty('--primary', colors.primary)
   root.style.setProperty('--secondary', colors.secondary)
   root.style.setProperty('--accent', colors.accent)
@@ -123,8 +118,10 @@ function applyTheme(
   root.style.setProperty('--surface', colors.surface)
   root.style.setProperty('--text', colors.text)
   root.style.setProperty('--muted', colors.muted)
+  root.style.setProperty('--on-primary', colors.onPrimary)
+  root.style.setProperty('--on-accent', colors.onAccent)
   document.body.classList.toggle('evening-mode', evening)
-  root.style.setProperty('--radius', `${theme.radius}px`)
+  root.style.setProperty('--radius', '18px')
   root.style.setProperty('--font-display', theme.fontDisplay)
   root.style.setProperty('--font-body', theme.fontBody)
   document.body.classList.remove('density-comoda', 'density-media', 'density-compatta')

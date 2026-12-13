@@ -42,6 +42,7 @@ import type { AppView, FeatureFlags } from '../types'
 import { useAppStore, VIEW_LABELS } from '../store/useAppStore'
 import { HowItWorks } from '../components/HowItWorks'
 import { eveningLabel, resolveEvening } from '../lib/eveningMode'
+import { CALM_THEMES, resolveCalmThemeId } from '../lib/calmThemes'
 
 const FEATURE_KEYS: Array<keyof FeatureFlags> = [
   'home',
@@ -67,7 +68,6 @@ export function ImpostazioniView() {
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const updateTheme = useAppStore((s) => s.updateTheme)
-  const resetTheme = useAppStore((s) => s.resetTheme)
   const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
   const [backupMsg, setBackupMsg] = useState('')
@@ -582,55 +582,83 @@ export function ImpostazioniView() {
         <div className="stack">
           <section className="study-settings-section">
             <div className="section-head">
-              <h2 id="settings-look">Colori e aspetto</h2>
-              <button className="btn secondary" type="button" onClick={resetTheme}>
-                Ripristina tema
-              </button>
+              <div>
+                <h2 id="settings-look">Tema</h2>
+                <p className="muted">Tre temi curati, sempre leggibili. Tocca per provare.</p>
+              </div>
             </div>
-            <div className="color-grid">
-              {(
-                [
-                  ['primary', 'Primario'],
-                  ['secondary', 'Secondario'],
-                  ['accent', 'Accento'],
-                  ['background', 'Sfondo'],
-                  ['surface', 'Superficie'],
-                  ['text', 'Testo'],
-                  ['muted', 'Testo soft'],
-                ] as const
-              ).map(([key, label]) => (
-                <div className="field" key={key}>
-                  <label>{label}</label>
-                  <input
-                    type="color"
-                    value={settings.theme[key]}
-                    onChange={(e) => updateTheme({ [key]: e.target.value })}
-                  />
-                </div>
-              ))}
+            <div className="theme-cards" role="radiogroup" aria-label="Tema">
+              {CALM_THEMES.map((theme) => {
+                const active = resolveCalmThemeId(settings.theme) === theme.id
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`theme-card${active ? ' active' : ''}`}
+                    onClick={() =>
+                      updateTheme({
+                        preset: theme.id,
+                        primary: theme.palette.primary,
+                        secondary: theme.palette.secondary,
+                        accent: theme.palette.accent,
+                        background: theme.palette.background,
+                        surface: theme.palette.surface,
+                        text: theme.palette.text,
+                        muted: theme.palette.muted,
+                      })
+                    }
+                  >
+                    <span
+                      className="theme-preview"
+                      style={{ background: theme.palette.background }}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="theme-preview-card"
+                        style={{ background: theme.palette.surface }}
+                      >
+                        <span
+                          className="theme-preview-line"
+                          style={{ background: theme.palette.text }}
+                        />
+                        <span
+                          className="theme-preview-line short"
+                          style={{ background: theme.palette.muted }}
+                        />
+                        <span
+                          className="theme-preview-btn"
+                          style={{
+                            background: theme.palette.accent,
+                            color: theme.palette.onAccent,
+                          }}
+                        >
+                          Avanti
+                        </span>
+                      </span>
+                    </span>
+                    <span className="theme-card-name">
+                      {theme.label}
+                      {active ? ' · attivo' : ''}
+                    </span>
+                    <span className="theme-card-desc">{theme.description}</span>
+                  </button>
+                )
+              })}
             </div>
             <div className="grid-3" style={{ marginTop: '0.5rem' }}>
               <div className="field">
-                <label>Raggio angoli ({settings.theme.radius}px)</label>
-                <input
-                  type="range"
-                  min={0}
-                  max={32}
-                  value={settings.theme.radius}
-                  onChange={(e) => updateTheme({ radius: Number(e.target.value) })}
-                />
-              </div>
-              <div className="field">
-                <label>Densità</label>
+                <label>Spazio tra le schede</label>
                 <select
                   value={settings.theme.density}
                   onChange={(e) =>
                     updateTheme({ density: e.target.value as typeof settings.theme.density })
                   }
                 >
-                  <option value="comoda">Comoda</option>
-                  <option value="media">Media</option>
-                  <option value="compatta">Compatta</option>
+                  <option value="comoda">Tanto spazio</option>
+                  <option value="media">Normale</option>
+                  <option value="compatta">Poco spazio</option>
                 </select>
               </div>
               <div className="field">
@@ -667,34 +695,6 @@ export function ImpostazioniView() {
                   )}{' '}
                   Colori scuri e caldi, testo più grande e sessione senza distrazioni.
                 </p>
-              </div>
-              <div className="field">
-                <label>Stile hero</label>
-                <select
-                  value={settings.theme.heroStyle}
-                  onChange={(e) =>
-                    updateTheme({ heroStyle: e.target.value as typeof settings.theme.heroStyle })
-                  }
-                >
-                  <option value="pieno">Pieno</option>
-                  <option value="morbido">Morbido</option>
-                </select>
-              </div>
-            </div>
-            <div className="grid-2">
-              <div className="field">
-                <label>Font titoli</label>
-                <input
-                  value={settings.theme.fontDisplay}
-                  onChange={(e) => updateTheme({ fontDisplay: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>Font testo</label>
-                <input
-                  value={settings.theme.fontBody}
-                  onChange={(e) => updateTheme({ fontBody: e.target.value })}
-                />
               </div>
             </div>
           </section>

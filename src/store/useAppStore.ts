@@ -54,14 +54,15 @@ import type {
 const MAX_SAVED_VIDEO_TRANSCRIPTS = 40
 
 const defaultTheme: ThemeConfig = {
-  primary: '#124A4A',
-  secondary: '#2F6F6A',
-  accent: '#C4A35A',
-  background: '#E8F0EC',
-  surface: '#F7FBF8',
-  text: '#16302C',
-  muted: '#5B736C',
-  radius: 16,
+  preset: 'chiaro',
+  primary: '#14524B',
+  secondary: '#17685B',
+  accent: '#14524B',
+  background: '#F7F4ED',
+  surface: '#FFFFFF',
+  text: '#1E2A26',
+  muted: '#4A5D55',
+  radius: 18,
   fontDisplay: '"Fraunces", Georgia, serif',
   fontBody: '"Manrope", "Segoe UI", sans-serif',
   density: 'media',
