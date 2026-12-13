@@ -434,6 +434,12 @@ export async function chatCompletion(opts) {
     const result = await step()
     if (result.ok) return result
     last = result
+    // Se Andrea ha scelto un motore preciso e la sua chiave viene rifiutata,
+    // fermati: il materiale non deve partire verso un altro fornitore.
+    const explicitProvider = provider === 'gemini' || provider === 'groq' || provider === 'openrouter'
+    if (explicitProvider && result.engine === provider && (result.status === 401 || result.status === 403)) {
+      return result
+    }
     if (!isRotatable(result)) continue
   }
   return last
