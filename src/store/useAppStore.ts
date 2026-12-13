@@ -74,6 +74,7 @@ const defaultTheme: ThemeConfig = {
 
 const defaultSettings: AppSettings = {
   displayMode: 'semplice',
+  welcomeGuideDone: false,
   language: 'I',
   theme: defaultTheme,
   features: {
@@ -201,6 +202,9 @@ interface AppState {
   deleteTrashItemForever: (id: string) => void
   emptyTrash: () => void
   setView: (view: AppView) => void
+  /** Guida di benvenuto richiamata da Impostazioni (non salvata). */
+  welcomeGuideForced: boolean
+  setWelcomeGuideForced: (forced: boolean) => void
   clearLastCompletedSession: () => void
   updateSettings: (patch: Partial<AppSettings>) => void
   updateTheme: (patch: Partial<ThemeConfig>) => void
@@ -353,6 +357,7 @@ export function mergeAppSettings(
     ...base,
     ...incoming,
     displayMode: normalizeDisplayMode(incoming.displayMode ?? base.displayMode),
+    welcomeGuideDone: incoming.welcomeGuideDone ?? base.welcomeGuideDone ?? false,
     features: {
       ...base.features,
       ...(incoming.features || {}),
@@ -505,6 +510,8 @@ export const useAppStore = create<AppState>()(
       lastCompletedSessionId: null,
       trash: [],
       setView: (view) => set({ view }),
+      welcomeGuideForced: false,
+      setWelcomeGuideForced: (forced) => set({ welcomeGuideForced: forced }),
       clearLastCompletedSession: () => set({ lastCompletedSessionId: null }),
       updateSettings: (patch) =>
         set((s) => ({ settings: { ...s.settings, ...patch } })),

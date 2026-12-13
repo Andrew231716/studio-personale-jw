@@ -68,6 +68,7 @@ const FEATURE_KEYS: Array<keyof FeatureFlags> = [
 export function ImpostazioniView() {
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
+  const setWelcomeGuideForced = useAppStore((s) => s.setWelcomeGuideForced)
   const updateTheme = useAppStore((s) => s.updateTheme)
   const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
@@ -240,6 +241,20 @@ export function ImpostazioniView() {
                 )
               })}
             </div>
+          </section>
+          <section className="panel" aria-label="Guida di benvenuto">
+            <h2>Guida di benvenuto</h2>
+            <p className="muted">
+              Tre schermate semplici: Studia, Prepara, Ritrova. Da lì puoi anche
+              scegliere quali sezioni tenere accese.
+            </p>
+            <button
+              type="button"
+              className="btn discreto"
+              onClick={() => setWelcomeGuideForced(true)}
+            >
+              Rivedi la guida
+            </button>
           </section>
           <nav className="settings-list" aria-label="Categorie delle impostazioni">
             <button type="button" className="settings-entry" onClick={() => setSection('aspetto')}>

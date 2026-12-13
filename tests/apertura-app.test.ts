@@ -96,7 +96,7 @@ const readingPlan = {
   createdAt: '2026-12-01T10:00:00.000Z',
 }
 
-function openApp() {
+function openApp(seedData = true) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'https://jw-studio.example/',
     runScripts: 'dangerously',
@@ -154,7 +154,7 @@ function openApp() {
     gratitude: '',
     minutesSpent: 20,
   }
-  window.localStorage.setItem(
+  if (seedData) window.localStorage.setItem(
     'studio-personale-jw-v1',
     JSON.stringify({
       state: {
@@ -662,6 +662,63 @@ test('19 · interruttore Semplice/Completa toccato davvero in Impostazioni', asy
     assert.ok(diarioAltro, 'menu avanzato del Diario presente nel codice')
     assert.equal(window.getComputedStyle(diarioAltro!).display, 'none', 'menu avanzato nascosto in Semplice')
     assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
+  } finally {
+    window.close()
+  }
+})
+
+test('21 · primo avvio: guida gentile saltabile, scelta sezioni, richiamo da Impostazioni', async () => {
+  const dom = openApp(false)
+  const { window } = dom
+  try {
+    // App vuota, prima apertura: la guida compare con «Studia».
+    await waitFor(window, () => text(window).includes('Salta la guida'), 'guida di benvenuto')
+    assert.ok(text(window).includes('Passo 1 di 3'), 'prima schermata della guida')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'), 'niente ErrorBoundary')
+    await clickButton(window, 'Avanti')
+    await waitFor(window, () => text(window).includes('Passo 2 di 3'), 'seconda schermata')
+    assert.ok(text(window).includes('Prepara'), 'schermata Prepara')
+    await clickButton(window, 'Avanti')
+    await waitFor(
+      window,
+      () => text(window).includes('Quali sezioni vuoi tenere?'),
+      'scelta delle sezioni',
+    )
+    // Spegne Video e inizia: la scelta si salva, la guida sparisce.
+    const videoChoice = [...window.document.querySelectorAll('.welcome-section-choice')].find(
+      (label) => (label.textContent || '').includes('Video'),
+    ) as HTMLLabelElement
+    assert.ok(videoChoice, 'scelta Video presente')
+    ;(videoChoice.querySelector('input') as HTMLInputElement).click()
+    await clickButton(window, 'Inizia')
+    await waitFor(
+      window,
+      () => !window.document.querySelector('.welcome-card'),
+      'guida chiusa dopo Inizia',
+    )
+    const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
+    const state = jw.store.getState() as unknown as {
+      settings: { welcomeGuideDone?: boolean; features: Record<string, boolean> }
+    }
+    assert.equal(state.settings.welcomeGuideDone, true, 'guida segnata come vista')
+    assert.equal(state.settings.features.videoStudio, false, 'Video spento dalla guida')
+    assert.equal(state.settings.features.ministero, true, 'Ministero resta acceso')
+
+    // Richiamabile da Impostazioni, e saltabile senza cambiare nulla.
+    await clickNav(window, 'Altro', 'Impostazioni')
+    await waitFor(window, () => text(window).includes('Rivedi la guida'), 'richiamo in Impostazioni')
+    await clickButton(window, 'Rivedi la guida')
+    await waitFor(window, () => text(window).includes('Salta la guida'), 'guida richiamata')
+    await clickButton(window, 'Salta la guida')
+    await waitFor(
+      window,
+      () => !window.document.querySelector('.welcome-card'),
+      'guida saltata e chiusa',
+    )
+    const after = jw.store.getState() as unknown as {
+      settings: { features: Record<string, boolean> }
+    }
+    assert.equal(after.settings.features.videoStudio, false, 'saltare non cambia le sezioni')
   } finally {
     window.close()
   }
