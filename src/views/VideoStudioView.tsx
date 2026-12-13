@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { StepFlow } from '../components/SimpleFlow'
+import { VIDEO_STEPS, canOpenVideoStep } from '../lib/simpleFlows'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { NarrateButton } from '../components/NarrateButton'
 import { SectionProgress } from '../components/SectionProgress'
@@ -379,6 +381,12 @@ export function VideoStudioView() {
   }
 
   const rangeLabel = `${formatClock(range.startSec)}–${formatClock(range.endSec || totalSec)}`
+  // 16 · Video a 3 passi: 1 link, 2 leggi/guarda, 3 salva gli appunti.
+  const videoStep = phase === 'pick' ? 1 : phase === 'transcript' ? 2 : 3
+  function goVideoStep(step: number) {
+    if (!canOpenVideoStep(step, allCues.length > 0, Boolean(guide))) return
+    setPhase(step === 1 ? 'pick' : step === 2 ? 'transcript' : 'guide')
+  }
 
   return (
     <div className="stack">
@@ -388,7 +396,7 @@ export function VideoStudioView() {
           <div>
             <h2>Studia un video</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Incolla un link di jw.org oppure cerca un video. Potrai studiare un passaggio partendo dai sottotitoli.
+              Tre passi semplici: incolla il link, leggi e guarda, salva gli appunti nel Quaderno.
             </p>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni in Video">
@@ -398,6 +406,24 @@ export function VideoStudioView() {
           </AltroMenu>
         </div>
 
+        <StepFlow
+          steps={[...VIDEO_STEPS]}
+          current={videoStep}
+          onSelect={goVideoStep}
+          canSelect={(step) => canOpenVideoStep(step, allCues.length > 0, Boolean(guide))}
+          ariaLabel="Passi per studiare un video"
+        />
+        <p className="muted step-hint">
+          Passo {videoStep} di 3 ·{' '}
+          {phase === 'pick'
+            ? 'Incolla il link di un video di jw.org.'
+            : phase === 'transcript'
+              ? 'Leggi e guarda la trascrizione. Intervallo e altre azioni sono in «Altro».'
+              : 'Controlla gli appunti e salvali nel Quaderno.'}
+        </p>
+
+        {phase === 'pick' && (
+        <>
         <div className="field">
           <label htmlFor="video-paste">Incolla il link del video</label>
           <div className="row">
@@ -449,6 +475,8 @@ export function VideoStudioView() {
           </div>
         </div>
         )}
+        </>
+        )}
 
         {error && <p className="muted">{error}</p>}
         {hint && !error && (
@@ -458,6 +486,10 @@ export function VideoStudioView() {
         )}
       </section>
 
+      {phase === 'pick' && (savedTranscripts.length > 0 || searchHits.length > 0 || latest.length > 0) && (
+        <details className="panel step-altro">
+          <summary>Altro: trascrizioni salvate e video da scegliere</summary>
+          <div className="step-altro-body">
       {savedTranscripts.length > 0 && (
         <section className="panel">
           <div className="section-head">
@@ -540,7 +572,7 @@ export function VideoStudioView() {
         </section>
       )}
 
-      {(searchHits.length > 0 || latest.length > 0) && phase === 'pick' && (
+      {(searchHits.length > 0 || latest.length > 0) && (
         <section className="panel">
           <h3>{searchHits.length ? 'Risultati video' : 'Video recenti'}</h3>
           <div className="list">
@@ -588,8 +620,11 @@ export function VideoStudioView() {
           </div>
         </section>
       )}
+          </div>
+        </details>
+      )}
 
-      {(phase === 'transcript' || phase === 'guide') && allCues.length > 0 && (
+      {phase === 'transcript' && allCues.length > 0 && (
         <section className="panel">
           <div className="section-head">
             <div>
@@ -603,6 +638,52 @@ export function VideoStudioView() {
             <JwOpenButtons url={videoUrl} lank={lank} language={language} compact />
           </div>
 
+          {editingTranscript ? (
+            <textarea
+              className="transcript-box"
+              value={draftTranscript}
+              onChange={(e) => setDraftTranscript(e.target.value)}
+              rows={14}
+              placeholder="Modifica la trascrizione…"
+            />
+          ) : showKaraoke ? (
+            <TranscriptKaraoke
+              cues={filtered.cues}
+              progressiveUrl={progressiveUrl || undefined}
+              startSec={range.startSec}
+              endSec={range.endSec || totalSec}
+              title={videoTitle}
+              resumeKey={lank || activeSavedId || undefined}
+              onMediaError={() => {
+                if (lank) void refreshProgressiveUrl(lank, activeSavedId)
+              }}
+            />
+          ) : (
+            <textarea
+              className="transcript-box"
+              readOnly
+              value={showTimed ? filtered.timedText : filtered.transcript}
+              rows={14}
+              placeholder="Nessun testo in questo intervallo…"
+            />
+          )}
+
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
+            <button
+              className="btn"
+              type="button"
+              disabled={Boolean(busy) || !filtered.transcript.trim()}
+              onClick={() => void createGuide()}
+            >
+              <span className="row" style={{ gap: 6 }}>
+                <NotebookPen size={16} />
+                {busy === 'guide' ? 'Creo la guida…' : 'Crea guida di studio'}
+              </span>
+            </button>
+          </div>
+          <details className="step-altro" style={{ marginTop: '0.5rem' }}>
+            <summary>Altro: intervallo, vista, modifica e salvataggi</summary>
+            <div className="step-altro-body">
           <div className="range-picker">
             <div className="field">
               <label htmlFor="from-min">Da (minuti o m:ss)</label>
@@ -739,39 +820,9 @@ export function VideoStudioView() {
             )}
           </div>
 
-          {editingTranscript ? (
-            <textarea
-              className="transcript-box"
-              value={draftTranscript}
-              onChange={(e) => setDraftTranscript(e.target.value)}
-              rows={14}
-              placeholder="Modifica la trascrizione…"
-            />
-          ) : showKaraoke ? (
-            <TranscriptKaraoke
-              cues={filtered.cues}
-              progressiveUrl={progressiveUrl || undefined}
-              startSec={range.startSec}
-              endSec={range.endSec || totalSec}
-              title={videoTitle}
-              resumeKey={lank || activeSavedId || undefined}
-              onMediaError={() => {
-                if (lank) void refreshProgressiveUrl(lank, activeSavedId)
-              }}
-            />
-          ) : (
-            <textarea
-              className="transcript-box"
-              readOnly
-              value={showTimed ? filtered.timedText : filtered.transcript}
-              rows={14}
-              placeholder="Nessun testo in questo intervallo…"
-            />
-          )}
-
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
             <button
-              className="btn accent"
+              className="btn discreto"
               type="button"
               disabled={!filtered.transcript.trim()}
               onClick={saveCurrentTranscript}
@@ -779,17 +830,6 @@ export function VideoStudioView() {
               <span className="row" style={{ gap: 6 }}>
                 <Save size={16} />
                 {activeSavedId ? 'Aggiorna trascrizione salvata' : 'Salva trascrizione qui'}
-              </span>
-            </button>
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={Boolean(busy) || !filtered.transcript.trim()}
-              onClick={() => void createGuide()}
-            >
-              <span className="row" style={{ gap: 6 }}>
-                <NotebookPen size={16} />
-                {busy === 'guide' ? 'Creo la guida…' : 'Crea guida di studio'}
               </span>
             </button>
             <AltroMenu ariaLabel="Altro: altre azioni per la trascrizione">
@@ -820,6 +860,8 @@ export function VideoStudioView() {
             </button>
             </AltroMenu>
           </div>
+            </div>
+          </details>
           {hint && (
             <p className="muted" style={{ margin: '0.65rem 0 0' }}>
               {hint}
@@ -927,15 +969,25 @@ export function VideoStudioView() {
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '1rem' }}>
             <button className="btn" type="button" onClick={() => saveToNotebook(false)}>
               <span className="row" style={{ gap: 6 }}>
-                <NotebookPen size={16} /> Salva nel Quaderno
-              </span>
-            </button>
-            <button className="btn discreto" type="button" onClick={() => saveToNotebook(true)}>
-              <span className="row" style={{ gap: 6 }}>
-                <PlayCircle size={16} /> Salva e apri Sessione
+                <NotebookPen size={16} /> Salva gli appunti nel Quaderno
               </span>
             </button>
           </div>
+          <details className="step-altro" style={{ marginTop: '0.5rem' }}>
+            <summary>Altro</summary>
+            <div className="step-altro-body">
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <button className="btn discreto" type="button" onClick={() => saveToNotebook(true)}>
+                  <span className="row" style={{ gap: 6 }}>
+                    <PlayCircle size={16} /> Salva e apri Sessione
+                  </span>
+                </button>
+                <button className="btn discreto" type="button" onClick={() => setPhase('transcript')}>
+                  ← Indietro: trascrizione
+                </button>
+              </div>
+            </div>
+          </details>
         </section>
       )}
     </div>

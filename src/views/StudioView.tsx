@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Archive, BookMarked, FileText, PlayCircle, RotateCcw, Trash2 } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { SimpleTabs } from '../components/SimpleFlow'
+import { NOTEBOOK_TABS, notebookTabForHash, type NotebookTab } from '../lib/simpleFlows'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
 import { JwOpenButtons } from '../components/JwOpenButtons'
@@ -52,14 +54,14 @@ export function StudioView() {
   const aiBusy = aiBusyKind !== null
   const [archiveMsg, setArchiveMsg] = useState('')
   const [editingTitle, setEditingTitle] = useState(false)
-  const [notebookTab, setNotebookTab] = useState('notes')
+  // 13 · Quaderno a schede: una alla volta (Obiettivi · Domande · Pratiche + Appunti, Materiali).
+  const [notebookTab, setNotebookTab] = useState<NotebookTab>('obiettivi')
   useEffect(() => {
     function openLinkedPanel() {
       const hash = window.location.hash
-      if (hash === '#notebook-resources') setNotebookTab('resources')
-      else if (hash === '#notebook-practice') setNotebookTab('practice')
-      else if (hash === '#notebook-notes' || hash.startsWith('#notebook-reflection-')) setNotebookTab('notes')
-      else return
+      const linkedTab = notebookTabForHash(hash)
+      if (!linkedTab) return
+      setNotebookTab(linkedTab)
       requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }))
     }
     openLinkedPanel()
@@ -273,17 +275,14 @@ export function StudioView() {
 
   const archivedSection =
     closedList.length > 0 ? (
-      <section className="panel">
-        <div className="section-head">
-          <div>
-            <p className="section-kicker">Archiviati</p>
-            <h3 style={{ margin: 0 }}>Argomenti completati</h3>
-            <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Non occupano il Quaderno attivo: aprili solo se vuoi rivederli o riaprirli.
-            </p>
-          </div>
-          <span className="badge">{closedList.length}</span>
-        </div>
+      <details className="panel decision-fold">
+        <summary className="decision-fold-summary">
+          Argomenti completati ({closedList.length}) · Archiviati
+        </summary>
+        <div className="decision-fold-body">
+        <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+          Non occupano il Quaderno attivo: aprili solo se vuoi rivederli o riaprirli.
+        </p>
         <div className="stack" style={{ marginTop: '0.85rem', gap: '0.65rem' }}>
           {closedList.map((t) => {
             const reading = readingPlans.find((plan) => findReadingNotebook(plan, topics)?.id === t.id)
@@ -426,7 +425,8 @@ export function StudioView() {
             )
           })}
         </div>
-      </section>
+        </div>
+      </details>
     ) : null
 
   if (!topic) {
@@ -494,8 +494,8 @@ export function StudioView() {
               </div>
             )}
             <p className="lede">
-              Qui restano appunti, riflessioni e materiali. Le sessioni guidate alimentano questo
-              quaderno; le sessioni finite le rivedi nel Diario.
+              Una scheda alla volta: Obiettivi, Domande, Pratiche. Appunti e Materiali sono nelle
+              altre schede qui sotto. Le sessioni finite le rivedi nel Diario.
             </p>
           </div>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
@@ -589,13 +589,15 @@ export function StudioView() {
           </p>
         )}
 
-        <nav className="chip-row" aria-label="Vai a una parte del Quaderno">
-          {([['notes', 'Appunti'], ['resources', 'Materiali'], ['practice', 'Da provare']] as const).map(([key, label]) => (
-            <button key={key} type="button" className={`chip ${notebookTab === key ? 'active' : ''}`}
-              aria-pressed={notebookTab === key} onClick={() => setNotebookTab(key)}>{label}</button>
-          ))}
-        </nav>
-        <div className="study-jump notebook-tab-panel" hidden={notebookTab !== 'notes'} id="notebook-notes" style={{ marginTop: '0.85rem' }}>
+        <SimpleTabs
+          tabs={NOTEBOOK_TABS}
+          value={notebookTab}
+          onChange={setNotebookTab}
+          ariaLabel="Schede del Quaderno"
+        />
+        {notebookTab === 'appunti' && (
+        <>
+        <div className="study-jump notebook-tab-panel" id="notebook-notes" style={{ marginTop: '0.85rem' }}>
           <ExpandableField
             label="Perché mi interessa / note"
             value={topic.interest}
@@ -701,10 +703,12 @@ export function StudioView() {
             </div>
           </div>
         )}
+        </>
+        )}
       </section>
 
-      <div className="grid-2">
-        <section className="panel">
+      {notebookTab === 'obiettivi' && (
+        <section className="panel study-jump" id="notebook-obiettivi">
           <div className="section-head">
             <h3>Obiettivi</h3>
           </div>
@@ -751,8 +755,10 @@ export function StudioView() {
             </button>
           </div>
         </section>
+      )}
 
-        <section className="panel study-jump notebook-tab-panel" hidden={notebookTab !== 'resources'} id="notebook-resources">
+      {notebookTab === 'materiali' && (
+        <section className="panel study-jump notebook-tab-panel" id="notebook-resources">
           <div className="section-head">
             <h3>Materiale jw.org</h3>
           </div>
@@ -806,9 +812,11 @@ export function StudioView() {
             />
           </div>
         </section>
-      </div>
+      )}
 
-      <section className="panel notebook-tab-panel" hidden={notebookTab !== 'notes'}>
+      {notebookTab === 'domande' && (
+        <>
+      <section className="panel notebook-tab-panel">
         <div className="section-head">
           <h3>Punti di riflessione</h3>
         </div>
@@ -875,7 +883,7 @@ export function StudioView() {
         </div>
       </section>
 
-      <section className="panel notebook-tab-panel" hidden={notebookTab !== 'notes'}>
+      <section className="panel notebook-tab-panel study-jump" id="notebook-domande">
         <div className="section-head">
           <h3>Domande</h3>
         </div>
@@ -941,7 +949,11 @@ export function StudioView() {
         </div>
       </section>
 
-      <section className="panel study-jump notebook-tab-panel" hidden={notebookTab !== 'practice'} id="notebook-practice">
+        </>
+      )}
+
+      {notebookTab === 'pratiche' && (
+      <section className="panel study-jump notebook-tab-panel" id="notebook-practice">
         <div className="section-head">
           <h3>Cose pratiche da provare</h3>
         </div>
@@ -1020,6 +1032,7 @@ export function StudioView() {
           </button>
         </div>
       </section>
+      )}
 
       {archivedSection}
     </div>

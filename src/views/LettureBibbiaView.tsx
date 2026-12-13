@@ -12,6 +12,7 @@ import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { SectionProgress } from '../components/SectionProgress'
+import { clampReadingIndex, markReadingDone, nextUnreadIndex } from '../lib/simpleFlows'
 import {
   BIBLE_KIND_LABELS,
   BIBLE_READING_SUGGESTIONS,
@@ -56,12 +57,16 @@ export function LettureBibbiaView() {
   const [offlineDownload, setOfflineDownload] = useState<{ id: string; message: string; busy: boolean } | null>(null)
   const [searchVerses, setSearchVerses] = useState<BibleScriptureRef[]>([])
   const [searchResources, setSearchResources] = useState<StudyResource[]>([])
-  const [tab, setTab] = useState<'catalogo' | 'ricerca' | 'piano'>(orderedPlans.length ? 'piano' : 'catalogo')
+  // 15 · Letture pulite: si apre sul capitolo da leggere; piano e catalogo in «Altro».
+  const [tab, setTab] = useState<'lettura' | 'catalogo' | 'ricerca' | 'piano'>(
+    orderedPlans.length ? 'lettura' : 'catalogo',
+  )
+  const [readingPick, setReadingPick] = useState<{ planId: string; index: number } | null>(null)
 
   if (target && target.request !== handledRequest) {
     setHandledRequest(target.request)
     setActiveId(target.id)
-    setTab('piano')
+    setTab('lettura')
     setReflectionDraft('')
   }
 
@@ -82,6 +87,33 @@ export function LettureBibbiaView() {
     }
     useAppStore.setState({ bibleReadingTarget: null })
   }, [target])
+  const readingTexts = guide?.readings.map((reading) => reading.text) || []
+  const completedReadings = active?.studyProgress?.completedReadings || []
+  const firstUnread = nextUnreadIndex(readingTexts, completedReadings)
+  const readingIndex =
+    active && readingPick?.planId === active.id
+      ? clampReadingIndex(readingPick.index, readingTexts.length)
+      : clampReadingIndex(firstUnread === -1 ? readingTexts.length - 1 : firstUnread, readingTexts.length)
+  const currentReading = guide?.readings[readingIndex] || null
+  const finishedCount = readingTexts.filter((text) => completedReadings.includes(text)).length
+  const allReadingsDone = readingTexts.length > 0 && firstUnread === -1
+
+  function pickReading(index: number) {
+    if (!active) return
+    setReadingPick({ planId: active.id, index: clampReadingIndex(index, readingTexts.length) })
+  }
+
+  function finishChapter() {
+    if (!active || !currentReading) return
+    const completed = markReadingDone(completedReadings, currentReading.text)
+    const latest = useAppStore.getState().bibleReadingPlans.find((plan) => plan.id === active.id)
+    updateBiblePlan(active.id, {
+      studyProgress: { ...latest?.studyProgress, completedReadings: completed },
+    })
+    const next = nextUnreadIndex(readingTexts, completed)
+    pickReading(next === -1 ? readingIndex : next)
+  }
+
   const catalog = useMemo(
     () => filterCatalog(kind, catalogFilter),
     [kind, catalogFilter],
@@ -95,7 +127,7 @@ export function LettureBibbiaView() {
     pushBiblePlan(base)
     setActiveId(base.id)
     setQuery(base.query)
-    setTab('piano')
+    setTab('lettura')
     await enrichPlan(base, entry?.query || text)
   }
 
@@ -251,18 +283,39 @@ export function LettureBibbiaView() {
           <div>
             <h2>Letture della Bibbia</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Catalogo ampio per personaggi, racconti, libri e temi. Cerca sempre su jw.org, apri
-              versetti e libri, annota riflessioni e trasformale in un piano di studio.
+              {tab === 'lettura'
+                ? 'Un capitolo alla volta, con calma. Piano completo, catalogo e ricerca sono in «Altro».'
+                : 'Catalogo per personaggi, racconti, libri e temi. Cerca su jw.org e prepara un percorso.'}
             </p>
           </div>
+          {tab === 'lettura' && (
+            <AltroMenu ariaLabel="Altro: altre azioni nelle Letture">
+              <button type="button" onClick={() => setTab('piano')}>
+                Piano di lettura completo
+              </button>
+              <button type="button" onClick={() => setTab('catalogo')}>
+                Catalogo: scegli cosa leggere
+              </button>
+              <button type="button" onClick={() => setTab('ricerca')}>
+                Cerca su jw.org
+              </button>
+              {active && (
+                <button type="button" onClick={savePlanAsStudy}>
+                  <NotebookPen size={14} /> {linkedTopic ? 'Apri nel Quaderno' : 'Salva nel Quaderno'}
+                </button>
+              )}
+            </AltroMenu>
+          )}
         </div>
 
+        {tab !== 'lettura' && (
         <div className="seg-tabs" role="tablist" aria-label="Sezioni letture">
           {(
             [
+              ['lettura', 'Leggi'],
               ['catalogo', 'Catalogo'],
               ['ricerca', 'Cerca su jw.org'],
-              ['piano', 'Il mio percorso'],
+              ['piano', 'Piano completo'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -280,7 +333,10 @@ export function LettureBibbiaView() {
             </button>
           ))}
         </div>
+        )}
 
+        {(tab === 'catalogo' || tab === 'ricerca') && (
+        <>
         <div className="chip-row" style={{ marginBottom: '0.75rem' }}>
           {(Object.keys(BIBLE_KIND_LABELS) as BibleReadingKind[]).map((k) => (
             <button
@@ -343,9 +399,107 @@ export function LettureBibbiaView() {
             )}
           </div>
         </div>
+        </>
+        )}
 
         {error && <p className="muted">{error}</p>}
       </section>
+
+      {tab === 'lettura' && (
+        <section className="panel reading-clean study-jump" id="reading-plan" tabIndex={-1}>
+          {active && guide ? (
+            <>
+              <span className="badge">{BIBLE_KIND_LABELS[active.kind]}</span>
+              <h3 className="reading-clean-title">{active.title}</h3>
+              <p className="reading-clean-progress">
+                {readingTexts.length
+                  ? `Capitolo ${readingIndex + 1} di ${readingTexts.length} · ${finishedCount} finiti`
+                  : 'Nessun capitolo nel percorso'}
+                {status ? ` · ${status.label}` : ''}
+              </p>
+              {readingTexts.length > 0 && (
+                <div className="session-progress" aria-hidden style={{ marginTop: '0.6rem' }}>
+                  <div
+                    className="session-progress-bar"
+                    style={{ width: `${(finishedCount / readingTexts.length) * 100}%` }}
+                  />
+                </div>
+              )}
+              {guide.intro && <p className="muted reading-clean-intro">{guide.intro}</p>}
+              {currentReading ? (
+                <>
+                  <p className="reading-clean-text">{currentReading.text}</p>
+                  {currentReading.scripture && (
+                    <JwOpenButtons
+                      url={currentReading.scripture.url}
+                      bible={currentReading.scripture.bible}
+                      webLabel={currentReading.scripture.label}
+                      language={language}
+                    />
+                  )}
+                  {completedReadings.includes(currentReading.text) && (
+                    <p className="muted">Questo capitolo è già finito. Puoi rileggerlo con calma.</p>
+                  )}
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '1rem' }}>
+                    <button
+                      type="button"
+                      className="btn discreto"
+                      disabled={readingIndex >= readingTexts.length - 1}
+                      onClick={() => pickReading(readingIndex + 1)}
+                    >
+                      Capitolo dopo →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="empty">
+                  Questo percorso non ha capitoli da spuntare. Aprilo dal Piano completo in «Altro».
+                </div>
+              )}
+              {allReadingsDone && (
+                <div className="stack" style={{ marginTop: '1rem' }}>
+                  <p className="muted" style={{ margin: 0 }}>
+                    Hai finito tutti i capitoli. Ora puoi rispondere alle domande nel Piano
+                    completo.
+                  </p>
+                  <button type="button" className="btn secondary" onClick={() => setTab('piano')}>
+                    Vai alle domande
+                  </button>
+                </div>
+              )}
+              {currentReading && (
+                <div className="session-bottom-bar reading-bottom-bar">
+                  <button
+                    type="button"
+                    className="btn discreto reading-prev"
+                    disabled={readingIndex <= 0}
+                    onClick={() => pickReading(readingIndex - 1)}
+                  >
+                    ← Prima
+                  </button>
+                  <button
+                    type="button"
+                    className="btn reading-done"
+                    disabled={allReadingsDone && completedReadings.includes(currentReading.text)}
+                    onClick={finishChapter}
+                  >
+                    {allReadingsDone ? 'Percorso completato ✓' : 'Capitolo finito ✓'}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="empty">
+              Nessun percorso ancora. Scegli cosa leggere dal Catalogo.
+              <div style={{ marginTop: '0.8rem' }}>
+                <button type="button" className="btn" onClick={() => setTab('catalogo')}>
+                  Apri il Catalogo
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {tab === 'catalogo' && (
         <section className="panel">
@@ -483,6 +637,9 @@ export function LettureBibbiaView() {
       {tab === 'piano' && (
         <div className="split split-main-first">
           <section className="panel study-jump" id="reading-plan" tabIndex={-1}>
+            <button type="button" className="btn discreto small" onClick={() => setTab('lettura')}>
+              ← Torna alla lettura pulita
+            </button>
             {active ? (
               <div className="stack">
                 <div className="section-head">
@@ -715,7 +872,7 @@ export function LettureBibbiaView() {
                   onClick={() => {
                     setActiveId(p.id)
                     setReflectionDraft('')
-                    setTab('piano')
+                    setTab('lettura')
                     document.getElementById('reading-plan')?.scrollIntoView({ block: 'start' })
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && setActiveId(p.id)}
