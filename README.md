@@ -19,6 +19,7 @@ App web per programmare lo studio personale, approfondire argomenti, riflettere 
 - **Assistente AI**: motori gratuiti (Gemini, Groq, OpenRouter con chiavi personali facoltative, Pollinations) con fallback locale; chiavi solo sul dispositivo, sincronizzazione facoltativa
 - **Apertura in JW Library**: link di condivisione `finder?srcid=jwlshare` per articoli e video
 - **Backup**: export/import JSON con unione o sostituzione, promemoria se l'ultimo backup è vecchio
+- **Cestino**: argomenti, decisioni, discorsi, materiali e studi eliminati restano ripristinabili per 30 giorni (Impostazioni → Cestino)
 - **Impostazioni**: colori, font, densità, grandezza testo, hero, ordine sezioni, funzionalità on/off; versione dell'app visibile in fondo
 - **PWA**: installabile su iPhone/iPad, avviso di nuova versione, sezioni già aperte disponibili offline
 

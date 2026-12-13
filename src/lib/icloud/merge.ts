@@ -1,4 +1,5 @@
 import type { ICloudSnapshot, SyncMetadata } from './types'
+import { mergeTrash, normalizeTrash } from '../trash'
 
 export const SYNC_COLLECTIONS = [
   'topics', 'decisions', 'aiMessages', 'sessionLogs', 'schedules', 'savedResources',
@@ -90,6 +91,15 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
     discourseNotes,
     activeDiscourseId: discourseNotes.some((item) => item.id === latest.activeDiscourseId) ? latest.activeDiscourseId : null,
     savedVideoTranscripts: merge('savedVideoTranscripts'),
+    trash: mergeTrash(
+      normalizeTrash(local.trash),
+      normalizeTrash(remote.trash),
+      new Set([
+        ...topics.map((item) => item.id),
+        ...decisions.map((item) => item.id),
+        ...discourseNotes.map((item) => item.id),
+      ]),
+    ),
     syncMetadata: { deleted, draftChangedAt },
   }
 }

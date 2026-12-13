@@ -10,6 +10,7 @@ import {
 import { mergeSnapshots, SYNC_COLLECTIONS } from './icloud/merge'
 import { readApiJson } from './apiJson'
 import { createSyncSnapshot } from './syncSnapshot'
+import { normalizeTrash } from './trash'
 import type { ICloudSnapshot } from './icloud/types'
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'ready' | 'error' | 'offline'
@@ -94,6 +95,7 @@ function snapshotFromStore(): ICloudSnapshot {
     discourseNotes: s.discourseNotes,
     activeDiscourseId: s.activeDiscourseId,
     savedVideoTranscripts: s.savedVideoTranscripts,
+    trash: s.trash,
   }
 }
 
@@ -123,6 +125,7 @@ function applySnapshot(snapshot: ICloudSnapshot) {
       discourseNotes: snapshot.discourseNotes || [],
       activeDiscourseId: snapshot.activeDiscourseId ?? null,
       savedVideoTranscripts: snapshot.savedVideoTranscripts || [],
+      trash: normalizeTrash(snapshot.trash),
     })
   } finally {
     applyingRemote = false

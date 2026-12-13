@@ -10,6 +10,16 @@ import {
   buildDecisionConclusion,
 } from '../lib/studyMethod'
 import { uid } from '../lib/id'
+import {
+  normalizeTrash,
+  pruneTrash,
+  trashDecision,
+  trashDiscourse,
+  trashSavedResource,
+  trashSessionLog,
+  trashTopic,
+  type TrashItem,
+} from '../lib/trash'
 import { defaultSections, joinSections, totalMinutes } from '../lib/discourseStructure'
 import { isSectionHeading, normalizeJwItalian, normalizeJwItalianList } from '../lib/jwItalianTerms'
 import type {
@@ -165,6 +175,11 @@ interface AppState {
   savedVideoTranscripts: SavedVideoTranscript[]
   /** Ultima sessione completata: mostra «E adesso?» anche dopo un cambio sezione. */
   lastCompletedSessionId: string | null
+  /** Cestino: elementi eliminati, ripristinabili per 30 giorni. */
+  trash: TrashItem[]
+  restoreTrashItem: (id: string) => void
+  deleteTrashItemForever: (id: string) => void
+  emptyTrash: () => void
   setView: (view: AppView) => void
   clearLastCompletedSession: () => void
   updateSettings: (patch: Partial<AppSettings>) => void
@@ -453,6 +468,7 @@ export const useAppStore = create<AppState>()(
       activeDiscourseId: null,
       savedVideoTranscripts: [],
       lastCompletedSessionId: null,
+      trash: [],
       setView: (view) => set({ view }),
       clearLastCompletedSession: () => set({ lastCompletedSessionId: null }),
       updateSettings: (patch) =>
@@ -490,15 +506,25 @@ export const useAppStore = create<AppState>()(
           }),
         })),
       removeTopic: (id) =>
-        set((s) => ({
-          topics: s.topics.filter((t) => t.id !== id),
-          activeTopicId: s.activeTopicId === id ? null : s.activeTopicId,
-          schedules: s.schedules.filter((ev) => ev.topicId !== id),
-          decisions: s.decisions.map((d) => ({
-            ...d,
-            linkedTopicIds: (d.linkedTopicIds || []).filter((tid) => tid !== id),
-          })),
-        })),
+        set((s) => {
+          const topic = s.topics.find((t) => t.id === id)
+          const removedSchedules = s.schedules.filter((ev) => ev.topicId === id)
+          const linkedDecisionIds = s.decisions
+            .filter((d) => (d.linkedTopicIds || []).includes(id))
+            .map((d) => d.id)
+          return {
+            topics: s.topics.filter((t) => t.id !== id),
+            activeTopicId: s.activeTopicId === id ? null : s.activeTopicId,
+            schedules: s.schedules.filter((ev) => ev.topicId !== id),
+            decisions: s.decisions.map((d) => ({
+              ...d,
+              linkedTopicIds: (d.linkedTopicIds || []).filter((tid) => tid !== id),
+            })),
+            trash: topic
+              ? [trashTopic(topic, removedSchedules, linkedDecisionIds), ...pruneTrash(s.trash)]
+              : s.trash,
+          }
+        }),
       setActiveTopic: (id) => set({ activeTopicId: id, view: id ? 'studio' : get().view }),
       addDecision: (title, scale = 'piccola') => {
         const now = new Date().toISOString()
@@ -549,10 +575,14 @@ export const useAppStore = create<AppState>()(
           }),
         })),
       removeDecision: (id) =>
-        set((s) => ({
-          decisions: s.decisions.filter((d) => d.id !== id),
-          activeDecisionId: s.activeDecisionId === id ? null : s.activeDecisionId,
-        })),
+        set((s) => {
+          const decision = s.decisions.find((d) => d.id === id)
+          return {
+            decisions: s.decisions.filter((d) => d.id !== id),
+            activeDecisionId: s.activeDecisionId === id ? null : s.activeDecisionId,
+            trash: decision ? [trashDecision(decision), ...pruneTrash(s.trash)] : s.trash,
+          }
+        }),
       setActiveDecision: (id) => set({ activeDecisionId: id }),
       recomputeDecisionConclusion: (id) => {
         const decision = get().decisions.find((d) => d.id === id)
@@ -736,7 +766,13 @@ export const useAppStore = create<AppState>()(
           ),
         })),
       removeSessionLog: (id) =>
-        set((s) => ({ sessionLogs: s.sessionLogs.filter((log) => log.id !== id) })),
+        set((s) => {
+          const log = s.sessionLogs.find((entry) => entry.id === id)
+          return {
+            sessionLogs: s.sessionLogs.filter((entry) => entry.id !== id),
+            trash: log ? [trashSessionLog(log), ...pruneTrash(s.trash)] : s.trash,
+          }
+        }),
       linkSessionToTopic: (sessionId, topicId) => {
         const topic = get().topics.find((t) => t.id === topicId)
         const log = get().sessionLogs.find((l) => l.id === sessionId)
@@ -793,7 +829,13 @@ export const useAppStore = create<AppState>()(
         return saved
       },
       removeSavedResource: (id) =>
-        set((s) => ({ savedResources: s.savedResources.filter((r) => r.id !== id) })),
+        set((s) => {
+          const resource = s.savedResources.find((r) => r.id === id)
+          return {
+            savedResources: s.savedResources.filter((r) => r.id !== id),
+            trash: resource ? [trashSavedResource(resource), ...pruneTrash(s.trash)] : s.trash,
+          }
+        }),
       setSavedResourceStudied: (id, studied) =>
         set((s) => ({ savedResources: s.savedResources.map((r) => r.id === id ? { ...r, studied } : r) })),
       removeSavedResources: (ids) => {
@@ -801,6 +843,10 @@ export const useAppStore = create<AppState>()(
         const setIds = new Set(ids)
         set((s) => ({
           savedResources: s.savedResources.filter((r) => !setIds.has(r.id)),
+          trash: [
+            ...s.savedResources.filter((r) => setIds.has(r.id)).map((r) => trashSavedResource(r)),
+            ...pruneTrash(s.trash),
+          ],
         }))
       },
       saveSearch: (query, note, resultCount) => {
@@ -912,10 +958,12 @@ export const useAppStore = create<AppState>()(
       removeDiscourseNote: (id) =>
         set((s) => {
           const next = s.discourseNotes.filter((n) => n.id !== id)
+          const note = s.discourseNotes.find((n) => n.id === id)
           return {
             discourseNotes: next,
             activeDiscourseId:
               s.activeDiscourseId === id ? next[0]?.id || null : s.activeDiscourseId,
+            trash: note ? [trashDiscourse(note), ...pruneTrash(s.trash)] : s.trash,
           }
         }),
       setActiveDiscourse: (id) => set({ activeDiscourseId: id, view: 'discorso' }),
@@ -969,6 +1017,72 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           savedVideoTranscripts: s.savedVideoTranscripts.filter((t) => t.id !== id),
         })),
+      restoreTrashItem: (id) =>
+        set((s) => {
+          const entry = s.trash.find((t) => t.id === id)
+          if (!entry) return s
+          const trash = pruneTrash(s.trash.filter((t) => t.id !== id))
+          // Data aggiornata: così la sincronizzazione capisce che il
+          // ripristino è più recente dell'eliminazione e non lo ricancella.
+          const now = new Date().toISOString()
+          switch (entry.kind) {
+            case 'argomento': {
+              if (s.topics.some((t) => t.id === entry.item.id)) return { trash }
+              const schedules = (entry.schedules || []).filter(
+                (ev) => !s.schedules.some((existing) => existing.id === ev.id),
+              )
+              return {
+                trash,
+                topics: [normalizeTopicTerms({ ...entry.item, updatedAt: now }), ...s.topics],
+                schedules: [...schedules, ...s.schedules]
+                  .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+                  .slice(0, 50),
+                decisions: s.decisions.map((d) =>
+                  (entry.linkedDecisionIds || []).includes(d.id) &&
+                  !(d.linkedTopicIds || []).includes(entry.item.id)
+                    ? { ...d, linkedTopicIds: [...(d.linkedTopicIds || []), entry.item.id] }
+                    : d,
+                ),
+              }
+            }
+            case 'decisione':
+              return s.decisions.some((d) => d.id === entry.item.id)
+                ? { trash }
+                : {
+                    trash,
+                    decisions: [
+                      normalizeDecisionTerms({ ...entry.item, updatedAt: now }),
+                      ...s.decisions,
+                    ],
+                  }
+            case 'discorso':
+              return s.discourseNotes.some((n) => n.id === entry.item.id)
+                ? { trash }
+                : {
+                    trash,
+                    discourseNotes: [{ ...entry.item, updatedAt: now }, ...s.discourseNotes].slice(0, 40),
+                  }
+            case 'materiale':
+              return s.savedResources.some((r) => r.id === entry.item.id)
+                ? { trash }
+                : {
+                    trash,
+                    savedResources: [{ ...entry.item, savedAt: now }, ...s.savedResources].slice(0, 200),
+                  }
+            case 'sessione':
+              return s.sessionLogs.some((log) => log.id === entry.item.id)
+                ? { trash }
+                : {
+                    trash,
+                    sessionLogs: [{ ...entry.item, updatedAt: now }, ...s.sessionLogs]
+                      .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+                      .slice(0, 100),
+                  }
+          }
+        }),
+      deleteTrashItemForever: (id) =>
+        set((s) => ({ trash: pruneTrash(s.trash.filter((t) => t.id !== id)) })),
+      emptyTrash: () => set({ trash: [] }),
     })),
     {
       name: 'studio-personale-jw-v1',
@@ -1099,6 +1213,7 @@ export const useAppStore = create<AppState>()(
             ? p.savedVideoTranscripts
             : current.savedVideoTranscripts || [],
           lastCompletedSessionId: p.lastCompletedSessionId ?? null,
+          trash: normalizeTrash(p.trash),
           view: (p.view as AppView | undefined) || current.view || 'home',
           topics: (p.topics || current.topics || []).map(normalizeTopicTerms),
           decisions: (p.decisions || current.decisions || []).map(normalizeDecisionTerms),
@@ -1129,6 +1244,7 @@ export const useAppStore = create<AppState>()(
         activeDiscourseId: s.activeDiscourseId,
         savedVideoTranscripts: s.savedVideoTranscripts,
         lastCompletedSessionId: s.lastCompletedSessionId,
+        trash: s.trash,
       }),
     },
   ),

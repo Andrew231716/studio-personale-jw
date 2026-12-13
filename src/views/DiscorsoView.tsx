@@ -1909,13 +1909,13 @@ export function DiscorsoView() {
                     if (captureSectionId) return
                     const ok = await confirmInApp({
                       title: 'Eliminare questo discorso?',
-                      message: `«${note.title || 'Discorso'}» verrà eliminato. Subito dopo potrai annullare per qualche secondo. Le registrazioni audio non vengono toccate.`,
+                      message: `«${note.title || 'Discorso'}» verrà eliminato. Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni) per 30 giorni. Le registrazioni audio non vengono toccate.`,
                       confirmLabel: 'Elimina',
                       danger: true,
                     })
                     if (!ok) return
                     const before = useAppStore.getState()
-                    const snapshot = { discourseNotes: before.discourseNotes, activeDiscourseId: before.activeDiscourseId }
+                    const snapshot = { discourseNotes: before.discourseNotes, activeDiscourseId: before.activeDiscourseId, trash: before.trash }
                     removeNote(note.id)
                     showUndoToast('Discorso eliminato.', () => useAppStore.setState(snapshot))
                   }}

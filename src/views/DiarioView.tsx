@@ -401,12 +401,12 @@ export function DiarioView() {
                       onClick={async () => {
                         const ok = await confirmInApp({
                           title: 'Eliminare questa sessione?',
-                          message: 'La sessione verrà tolta dal Diario. Subito dopo potrai annullare per qualche secondo.',
+                          message: 'La sessione verrà tolta dal Diario. Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni) per 30 giorni.',
                           confirmLabel: 'Elimina',
                           danger: true,
                         })
                         if (!ok) return
-                        const snapshot = { sessionLogs: useAppStore.getState().sessionLogs }
+                        const snapshot = { sessionLogs: useAppStore.getState().sessionLogs, trash: useAppStore.getState().trash }
                         removeSessionLog(s.id)
                         showUndoToast('Sessione eliminata dal Diario.', () => useAppStore.setState(snapshot))
                       }}

@@ -210,12 +210,12 @@ export function SalvatiView() {
                 onClick={async () => {
                   const ok = await confirmInApp({
                     title: 'Rimuovere i materiali scelti?',
-                    message: `${selected.length} materiali verranno tolti da «Da studiare». Subito dopo potrai annullare per qualche secondo.`,
+                    message: `${selected.length} materiali verranno tolti da «Da studiare». Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni) per 30 giorni.`,
                     confirmLabel: 'Rimuovi',
                     danger: true,
                   })
                   if (!ok) return
-                  const snapshot = { savedResources: useAppStore.getState().savedResources }
+                  const snapshot = { savedResources: useAppStore.getState().savedResources, trash: useAppStore.getState().trash }
                   removeSavedResources(selected)
                   setSelected([])
                   setHint('Materiali rimossi da «Da studiare».')
