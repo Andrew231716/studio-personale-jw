@@ -17,6 +17,7 @@ import { statusLabel } from '../lib/studyFlow'
 import { buildStudySummary, type StudySummary } from '../lib/studySummary'
 import type { SummaryPeriod } from '../types'
 import { useAppStore } from '../store/useAppStore'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 
 export function DiarioView() {
   const sessions = useAppStore((s) => s.sessionLogs)
@@ -397,14 +398,17 @@ export function DiarioView() {
                     <button
                       className="btn danger small"
                       type="button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            'Eliminare questa sessione dal Diario? L’azione non si può annullare.',
-                          )
-                        ) {
-                          removeSessionLog(s.id)
-                        }
+                      onClick={async () => {
+                        const ok = await confirmInApp({
+                          title: 'Eliminare questa sessione?',
+                          message: 'La sessione verrà tolta dal Diario. Subito dopo potrai annullare per qualche secondo.',
+                          confirmLabel: 'Elimina',
+                          danger: true,
+                        })
+                        if (!ok) return
+                        const snapshot = { sessionLogs: useAppStore.getState().sessionLogs }
+                        removeSessionLog(s.id)
+                        showUndoToast('Sessione eliminata dal Diario.', () => useAppStore.setState(snapshot))
                       }}
                     >
                       <Trash2 size={14} /> Elimina

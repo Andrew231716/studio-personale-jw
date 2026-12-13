@@ -407,6 +407,8 @@ export interface ThemeConfig {
   fontDisplay: string
   fontBody: string
   density: 'comoda' | 'media' | 'compatta'
+  /** Grandezza del testo: normale, grande o molto grande. */
+  textScale?: 'normale' | 'grande' | 'molto-grande'
   heroStyle: 'pieno' | 'morbido'
 }
 

@@ -37,6 +37,7 @@ import {
 } from '../lib/vtt'
 import { useAppStore } from '../store/useAppStore'
 import type { SavedVideoTranscript } from '../types'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 
 type Phase = 'pick' | 'transcript' | 'guide'
 
@@ -503,17 +504,19 @@ export function VideoStudioView() {
                       className="btn secondary small"
                       type="button"
                       aria-label={`Elimina trascrizione ${t.title}`}
-                      onClick={() => {
-                        if (
-                          !window.confirm(
-                            `Eliminare la trascrizione salvata «${t.title}» (${rangeTxt})?`,
-                          )
-                        ) {
-                          return
-                        }
+                      onClick={async () => {
+                        const ok = await confirmInApp({
+                          title: 'Eliminare questa trascrizione?',
+                          message: `«${t.title}» (${rangeTxt}) verrà eliminata. Subito dopo potrai annullare per qualche secondo.`,
+                          confirmLabel: 'Elimina',
+                          danger: true,
+                        })
+                        if (!ok) return
+                        const snapshot = { savedVideoTranscripts: useAppStore.getState().savedVideoTranscripts }
                         removeVideoTranscript(t.id)
                         if (activeSavedId === t.id) setActiveSavedId(null)
                         setHint('Trascrizione eliminata da Video → studio.')
+                        showUndoToast('Trascrizione eliminata.', () => useAppStore.setState(snapshot))
                       }}
                     >
                       <Trash2 size={14} />

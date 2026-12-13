@@ -14,6 +14,7 @@ import {
   mergeStudyStructureIntoTopic,
 } from '../lib/studyStructureAi'
 import { useAppStore } from '../store/useAppStore'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 
 export function ArgomentiView() {
   const topics = useAppStore((s) => s.topics)
@@ -33,14 +34,18 @@ export function ArgomentiView() {
   const [renameDraft, setRenameDraft] = useState('')
   const [structureMsg, setStructureMsg] = useState('')
 
-  function confirmRemove(id: string, name: string) {
-    if (
-      window.confirm(
-        `Eliminare l’argomento «${name}»? Quaderno e collegamenti andranno persi. Le sessioni nel Diario restano.`,
-      )
-    ) {
-      removeTopic(id)
-    }
+  async function confirmRemove(id: string, name: string) {
+    const ok = await confirmInApp({
+      title: 'Eliminare questo argomento?',
+      message: `«${name}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano.`,
+      confirmLabel: 'Elimina',
+      danger: true,
+    })
+    if (!ok) return
+    const before = useAppStore.getState()
+    const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId }
+    removeTopic(id)
+    showUndoToast(`Argomento «${name}» eliminato.`, () => useAppStore.setState(snapshot))
   }
 
   const matchingTopics = topics.filter((topic) =>
@@ -206,6 +211,7 @@ export function ArgomentiView() {
                   <button
                     className="btn danger small"
                     type="button"
+                    aria-label={`Elimina argomento ${t.title}`}
                     onClick={() => confirmRemove(t.id, t.title)}
                   >
                     <Trash2 size={14} />
@@ -247,6 +253,7 @@ export function ArgomentiView() {
                         <button
                           className="btn danger small"
                           type="button"
+                          aria-label={`Elimina argomento ${t.title}`}
                           onClick={() => confirmRemove(t.id, t.title)}
                         >
                           <Trash2 size={14} />

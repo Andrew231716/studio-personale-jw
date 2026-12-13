@@ -110,6 +110,8 @@ function applyTheme(theme: ReturnType<typeof useAppStore.getState>['settings']['
   root.style.setProperty('--font-body', theme.fontBody)
   document.body.classList.remove('density-comoda', 'density-media', 'density-compatta')
   document.body.classList.add(`density-${theme.density}`)
+  const scale = theme.textScale === 'molto-grande' ? '125%' : theme.textScale === 'grande' ? '112.5%' : '100%'
+  root.style.fontSize = scale
 }
 
 export default function App() {

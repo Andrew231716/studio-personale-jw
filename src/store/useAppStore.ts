@@ -45,6 +45,7 @@ const defaultTheme: ThemeConfig = {
   fontDisplay: '"Fraunces", Georgia, serif',
   fontBody: '"Manrope", "Segoe UI", sans-serif',
   density: 'media',
+  textScale: 'normale',
   heroStyle: 'pieno',
 }
 
