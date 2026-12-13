@@ -2843,3 +2843,77 @@ img {
   .discourse-comparison[data-compare="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .discourse-comparison[data-compare="true"] > [data-paired="true"] { display: grid; }
 }
+
+/* ——— Conferme in-app e avviso annulla ——— */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: end center;
+  padding: 1rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  background: rgba(10, 30, 28, 0.45);
+}
+@media (min-width: 640px) {
+  .confirm-backdrop { place-items: center; }
+}
+.confirm-dialog {
+  width: min(100%, 26rem);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  animation: rise 0.25s ease both;
+}
+.confirm-dialog h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.confirm-dialog p { margin: 0; line-height: 1.55; }
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+.confirm-actions .btn { min-height: 48px; }
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  z-index: 91;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(calc(100% - 2rem), 30rem);
+  background: var(--primary);
+  color: #f7fbf8;
+  border-radius: var(--radius);
+  padding: 0.6rem 0.6rem 0.6rem 1rem;
+  box-shadow: var(--shadow);
+  animation: rise 0.25s ease both;
+}
+.undo-toast span { flex: 1; line-height: 1.4; }
+.undo-toast .btn { min-height: 44px; white-space: nowrap; }
+.backup-reminder {
+  display: grid;
+  gap: 0.6rem;
+}
+.backup-reminder .row { flex-wrap: wrap; gap: 8px; }
+
+/* Tocchi comodi: pulsanti e chip principali almeno 44px */
+.btn { min-height: 44px; }
+.btn.small { min-height: 44px; }
+.chip { min-height: 44px; }
+
+/* Movimento ridotto: niente animazioni per chi lo chiede al telefono */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

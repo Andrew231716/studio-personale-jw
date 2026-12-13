@@ -16,6 +16,7 @@ import {
 import { bibleOpenUrl, parseScriptureLabel } from '../lib/bibleRefs'
 import { pickFocusTopic, topicHasUpcomingSchedule } from '../lib/studyFlow'
 import { useAppStore } from '../store/useAppStore'
+import { confirmInApp } from '../components/confirmInApp'
 
 export function SessioneView() {
   const topics = useAppStore((s) => s.topics)
@@ -517,8 +518,14 @@ export function SessioneView() {
         <button
           className="btn secondary small"
           type="button"
-          onClick={() => {
-            if (window.confirm('Vuoi sostituire la bozza in corso? I suoi appunti verranno eliminati.')) abandonSession()
+          onClick={async () => {
+            const ok = await confirmInApp({
+              title: 'Iniziare una nuova sessione?',
+              message: 'La bozza in corso verrà sostituita e i suoi appunti eliminati.',
+              confirmLabel: 'Sì, ricomincia',
+              danger: true,
+            })
+            if (ok) abandonSession()
           }}
         >
           Inizia una nuova sessione

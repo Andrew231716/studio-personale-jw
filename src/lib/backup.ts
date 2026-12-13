@@ -1,3 +1,4 @@
+import { backupReminderDue } from './backupReminder'
 import { repairBiblePlanTitle } from './biblePlanTitle'
 import { trackSyncChanges } from './icloud/merge'
 import {
@@ -77,20 +78,81 @@ export function buildBackup(): StudioBackup {
   }
 }
 
-export function downloadBackup(): string {
+export { backupReminderDue }
+export const LAST_BACKUP_KEY = 'jw-last-local-backup'
+
+export function getLastBackupAt(): string {
+  try {
+    return localStorage.getItem(LAST_BACKUP_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function markBackupExported(when = new Date()): string {
+  const iso = when.toISOString()
+  try {
+    localStorage.setItem(LAST_BACKUP_KEY, iso)
+  } catch {
+    /* La data resta valida per questa sessione. */
+  }
+  return iso
+}
+
+
+function backupBlob(): { blob: Blob; filename: string } {
   const backup = buildBackup()
   const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: 'application/json;charset=utf-8',
   })
   const stamp = new Date().toISOString().slice(0, 10)
-  const filename = `studio-personale-jw-backup-${stamp}.json`
+  return { blob, filename: `studio-personale-jw-backup-${stamp}.json` }
+}
+
+export function downloadBackup(): string {
+  const { blob, filename } = backupBlob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+  markBackupExported()
   return filename
+}
+
+/**
+ * Salva il backup con il foglio di condivisione di iPhone quando è possibile
+ * (così Andrea sceglie dove metterlo, es. File), altrimenti lo scarica.
+ * Restituisce come è andata, per spiegarlo in italiano semplice.
+ */
+export async function shareOrDownloadBackup(): Promise<{
+  filename: string
+  shared: boolean
+  cancelled: boolean
+}> {
+  const { blob, filename } = backupBlob()
+  const nav = navigator as Navigator & {
+    canShare?: (data: { files: File[] }) => boolean
+    share?: (data: { files: File[]; title?: string }) => Promise<void>
+  }
+  if (typeof File !== 'undefined' && nav.share && nav.canShare) {
+    const file = new File([blob], filename, { type: 'application/json' })
+    if (nav.canShare({ files: [file] })) {
+      try {
+        await nav.share({ files: [file], title: 'Backup Studio Personale JW' })
+        markBackupExported()
+        return { filename, shared: true, cancelled: false }
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') {
+          return { filename, shared: false, cancelled: true }
+        }
+        // Condivisione non riuscita: si passa al download normale.
+      }
+    }
+  }
+  const name = downloadBackup()
+  return { filename: name, shared: false, cancelled: false }
 }
 
 export function parseBackup(raw: string): StudioBackup {

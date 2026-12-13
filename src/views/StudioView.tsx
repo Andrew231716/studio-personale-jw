@@ -26,6 +26,7 @@ import {
 import { buildTopicOnlySummary } from '../lib/studySummary'
 import { useAppStore } from '../store/useAppStore'
 import type { StudyResource, StudyTopic } from '../types'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 
 export function StudioView() {
   const topics = useAppStore((s) => s.topics)
@@ -99,16 +100,19 @@ export function StudioView() {
     useAppStore.setState({ notebookArchiveTarget: null })
   }, [archiveTarget])
 
-  function deleteTopicById(target: StudyTopic) {
-    if (
-      !window.confirm(
-        `Eliminare l’argomento «${target.title}»? Il Quaderno e i collegamenti andranno persi. Le sessioni nel Diario restano.`,
-      )
-    ) {
-      return
-    }
+  async function deleteTopicById(target: StudyTopic) {
+    const ok = await confirmInApp({
+      title: 'Eliminare questo argomento?',
+      message: `«${target.title}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano.`,
+      confirmLabel: 'Elimina',
+      danger: true,
+    })
+    if (!ok) return
+    const before = useAppStore.getState()
+    const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId }
     const wasActive = topic?.id === target.id
     removeTopic(target.id)
+    showUndoToast(`Argomento «${target.title}» eliminato.`, () => useAppStore.setState(snapshot))
     if (!wasActive) return
     const remainingOpen = activeTopics(useAppStore.getState().topics)
     if (remainingOpen[0]) setActiveTopic(remainingOpen[0].id)

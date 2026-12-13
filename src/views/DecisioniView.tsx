@@ -42,6 +42,7 @@ import {
 import { uid } from '../lib/id'
 import { useAppStore } from '../store/useAppStore'
 import type { JwResult, StudyResource } from '../types'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 
 export function DecisioniView() {
   const decisions = useAppStore((s) => s.decisions)
@@ -483,14 +484,18 @@ export function DecisioniView() {
                       <button
                         className="btn danger small"
                         type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Eliminare la decisione «${decision.title}»? Obiettivi e analisi andranno persi.`,
-                            )
-                          ) {
-                            removeDecision(decision.id)
-                          }
+                        onClick={async () => {
+                          const ok = await confirmInApp({
+                            title: 'Eliminare questa decisione?',
+                            message: `«${decision.title}» verrà eliminata, con obiettivi e analisi.`,
+                            confirmLabel: 'Elimina',
+                            danger: true,
+                          })
+                          if (!ok) return
+                          const before = useAppStore.getState()
+                          const snapshot = { decisions: before.decisions, activeDecisionId: before.activeDecisionId }
+                          removeDecision(decision.id)
+                          showUndoToast('Decisione eliminata.', () => useAppStore.setState(snapshot))
                         }}
                       >
                         Elimina
@@ -627,14 +632,18 @@ export function DecisioniView() {
                   <button
                     className="btn danger"
                     type="button"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Eliminare la decisione «${decision.title}»? Obiettivi e analisi andranno persi.`,
-                        )
-                      ) {
-                        removeDecision(decision.id)
-                      }
+                    onClick={async () => {
+                      const ok = await confirmInApp({
+                        title: 'Eliminare questa decisione?',
+                        message: `«${decision.title}» verrà eliminata, con obiettivi e analisi.`,
+                        confirmLabel: 'Elimina',
+                        danger: true,
+                      })
+                      if (!ok) return
+                      const before = useAppStore.getState()
+                      const snapshot = { decisions: before.decisions, activeDecisionId: before.activeDecisionId }
+                      removeDecision(decision.id)
+                      showUndoToast('Decisione eliminata.', () => useAppStore.setState(snapshot))
                     }}
                   >
                     Elimina

@@ -5,6 +5,7 @@ import { JwSearch } from '../components/JwSearch'
 import { SectionProgress } from '../components/SectionProgress'
 import { useAppStore } from '../store/useAppStore'
 import type { ContentKind, SavedResource } from '../types'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 
 function kindLabel(kind: ContentKind) {
   switch (kind) {
@@ -206,16 +207,19 @@ export function SalvatiView() {
               <button
                 className="btn danger small"
                 type="button"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Rimuovere ${selected.length} materiali salvati?`,
-                    )
-                  ) {
-                    removeSavedResources(selected)
-                    setSelected([])
-                    setHint('Materiali rimossi da «Da studiare».')
-                  }
+                onClick={async () => {
+                  const ok = await confirmInApp({
+                    title: 'Rimuovere i materiali scelti?',
+                    message: `${selected.length} materiali verranno tolti da «Da studiare». Subito dopo potrai annullare per qualche secondo.`,
+                    confirmLabel: 'Rimuovi',
+                    danger: true,
+                  })
+                  if (!ok) return
+                  const snapshot = { savedResources: useAppStore.getState().savedResources }
+                  removeSavedResources(selected)
+                  setSelected([])
+                  setHint('Materiali rimossi da «Da studiare».')
+                  showUndoToast('Materiali rimossi.', () => useAppStore.setState(snapshot))
                 }}
               >
                 <Trash2 size={14} /> Elimina selezionati

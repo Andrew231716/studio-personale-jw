@@ -4,17 +4,28 @@ App web per programmare lo studio personale, approfondire argomenti, riflettere 
 
 ## Funzionalità
 
+- **Home «Oggi»**: il prossimo passo concreto (sessione da riprendere, studio programmato, decisione da rivedere, lettura del giorno) e lo stato dei dati in una frase chiara
 - **Sessione guidata**: 8 passi (preghiera → obiettivo → materiale → meditazione → pratica) con progresso e serie giorni
 - **Calendario Apple**: programma il prossimo studio e scarica un file `.ics` con promemoria
 - **Argomenti**: elenco personale + ricerca live su jw.org con suggerimenti
 - **Quaderno**: obiettivi, punti di riflessione, domande, pratiche, programma
 - **Diario**: tutti gli studi fatti + riepilogo giorno/settimana/mese in PDF, EPUB o pacchetto `.jwlibrary`
-- **Decisioni**: priorità ponderate, pro/contro, materiale jw.org, conclusione automatica dai dati
-- **Assistente AI gratuito**: ricerca jw.org + elaborazione pensieri (Pollinations, con fallback locale)
+- **Letture della Bibbia**: piano di lettura, guida e testo anche offline (download capitoli)
+- **Ministero**: preparazione conversazioni con materiale jw.org e appunti
+- **Discorso**: appunti a sezioni, registrazioni con microfono, trascrizione, prova con karaoke ed export
+- **Video → studio**: trascrizione dei video jw.org con sottotitoli e guida allo studio
+- **PDF/JWPUB**: conversione e lettura di pubblicazioni in EPUB
+- **Decisioni**: priorità ponderate, pro/contro, materiale jw.org, conclusione automatica dai dati, obiettivi e revisioni
+- **Assistente AI**: motori gratuiti (Gemini, Groq, OpenRouter con chiavi personali facoltative, Pollinations) con fallback locale; chiavi solo sul dispositivo, sincronizzazione facoltativa
 - **Apertura in JW Library**: link di condivisione `finder?srcid=jwlshare` per articoli e video
-- **Impostazioni**: colori, font, densità, hero, ordine sezioni, funzionalità on/off
+- **Backup**: export/import JSON con unione o sostituzione, promemoria se l'ultimo backup è vecchio
+- **Impostazioni**: colori, font, densità, grandezza testo, hero, ordine sezioni, funzionalità on/off; versione dell'app visibile in fondo
+- **PWA**: installabile su iPhone/iPad, avviso di nuova versione, sezioni già aperte disponibili offline
 
-L’app salva i dati nel browser. In Impostazioni puoi attivare la sincronizzazione cloud con una chiave per usarli anche su altri dispositivi. L’app non è affiliata a jw.org.
+I dati restano sul dispositivo (IndexedDB, con copia di sicurezza della migrazione).
+In Impostazioni puoi attivare la sincronizzazione cloud con una chiave JWS oppure
+iCloud, per usarli anche su altri dispositivi. L'app non è affiliata a jw.org:
+contenuti e link restano di jw.org, qui ci sono solo i tuoi appunti.
 
 ## Avvio
 
@@ -62,5 +73,5 @@ Oppure con token:
 npx vercel --prod --yes --token "$VERCEL_TOKEN"
 ```
 
-Le route in `api/` fanno da proxy verso jw.org e l’AI gratuita (Pollinations).
+Le route in `api/` fanno da proxy verso jw.org e i motori AI. Gli header di sicurezza (CSP e altri) sono in `vercel.json`.
 

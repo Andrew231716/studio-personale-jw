@@ -57,6 +57,7 @@ import {
 } from '../lib/discourseOfflineQueue'
 import { detectSpokenSectionCue } from '../lib/jwSpeechLexicon'
 import { reviseDiscourseForExport } from '../lib/exportRevise'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import {
   SECTION_KIND_LABEL,
   ensureSections,
@@ -597,9 +598,13 @@ export function DiscorsoView() {
   async function removeRecording(id: string) {
     const recording = recordings.find((item) => item.id === id)
     if (recording?.iCloudRecordName && iCloudAudioAvailable()) {
-      const alsoCloud = window.confirm(
-        'Eliminare anche la copia su iCloud? Annulla per toglierla solo da questo dispositivo.',
-      )
+      const alsoCloud = await confirmInApp({
+        title: 'Eliminare anche la copia su iCloud?',
+        message: 'Se tocchi «Solo questo dispositivo», la copia su iCloud resta e potrai ritrovarla.',
+        confirmLabel: 'Elimina anche da iCloud',
+        cancelLabel: 'Solo questo dispositivo',
+        danger: true,
+      })
       if (alsoCloud) {
         try {
           await deleteICloudDiscourseRecording(recording.iCloudRecordName)
@@ -1899,11 +1904,20 @@ export function DiscorsoView() {
                 <button
                   className="btn danger"
                   type="button"
-                  onClick={() => {
+                  aria-label={`Elimina discorso ${note.title || ''}`}
+                  onClick={async () => {
                     if (captureSectionId) return
-                    if (window.confirm(`Eliminare «${note.title || 'discorso'}»?`)) {
-                      removeNote(note.id)
-                    }
+                    const ok = await confirmInApp({
+                      title: 'Eliminare questo discorso?',
+                      message: `«${note.title || 'Discorso'}» verrà eliminato. Subito dopo potrai annullare per qualche secondo. Le registrazioni audio non vengono toccate.`,
+                      confirmLabel: 'Elimina',
+                      danger: true,
+                    })
+                    if (!ok) return
+                    const before = useAppStore.getState()
+                    const snapshot = { discourseNotes: before.discourseNotes, activeDiscourseId: before.activeDiscourseId }
+                    removeNote(note.id)
+                    showUndoToast('Discorso eliminato.', () => useAppStore.setState(snapshot))
                   }}
                 >
                   <Trash2 size={16} />

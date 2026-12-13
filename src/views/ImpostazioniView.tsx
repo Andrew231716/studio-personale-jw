@@ -4,10 +4,13 @@ import { CloudSyncPanel } from '../components/CloudSyncPanel'
 import { ICloudSyncPanel } from '../components/ICloudSyncPanel'
 import {
   applyBackup,
-  downloadBackup,
+  getLastBackupAt,
   mergeBackup,
   readBackupFile,
+  shareOrDownloadBackup,
 } from '../lib/backup'
+import { APP_VERSION } from '../lib/appVersion'
+import { confirmInApp } from '../components/confirmInApp'
 import {
   TOTAL_BIBLE_CHAPTERS,
   clearOfflineBible,
@@ -64,9 +67,7 @@ export function ImpostazioniView() {
   const resetTheme = useAppStore((s) => s.resetTheme)
   const fileRef = useRef<HTMLInputElement>(null)
   const [backupMsg, setBackupMsg] = useState('')
-  const [lastBackup, setLastBackup] = useState(() => {
-    try { return localStorage.getItem('jw-last-local-backup') || '' } catch { return '' }
-  })
+  const [lastBackup, setLastBackup] = useState(() => getLastBackupAt())
   const [backupBusy, setBackupBusy] = useState(false)
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
   const [notifMsg, setNotifMsg] = useState('')
@@ -124,14 +125,20 @@ export function ImpostazioniView() {
     updateSettings({ navOrder: order })
   }
 
-  function exportBackup() {
+  async function exportBackup() {
     setBackupMsg('')
     try {
-      const name = downloadBackup()
-      setBackupMsg(`Backup scaricato: ${name}`)
-      const date = new Date().toISOString()
-      setLastBackup(date)
-      try { localStorage.setItem('jw-last-local-backup', date) } catch { /* Data disponibile fino alla chiusura. */ }
+      const result = await shareOrDownloadBackup()
+      if (result.cancelled) {
+        setBackupMsg('Salvataggio annullato: nessun file creato.')
+        return
+      }
+      setLastBackup(getLastBackupAt())
+      setBackupMsg(
+        result.shared
+          ? `Backup pronto: ${result.filename}. Lo hai salvato dove hai scelto nel foglio di condivisione (per esempio in File).`
+          : `Backup scaricato: ${result.filename}. Su iPhone lo trovi in File, nella cartella Download.`,
+      )
     } catch (e) {
       setBackupMsg(e instanceof Error ? e.message : 'Esportazione non riuscita')
     }
@@ -147,9 +154,12 @@ export function ImpostazioniView() {
         ? new Date(backup.exportedAt).toLocaleString('it-IT')
         : 'data sconosciuta'
       if (importMode === 'replace') {
-        const ok = window.confirm(
-          `Sostituire tutti i dati locali con il backup del ${when}?\n\nI dati attuali di questo dispositivo verranno cancellati.`,
-        )
+        const ok = await confirmInApp({
+          title: 'Sostituire tutti i dati?',
+          message: `I dati di questo dispositivo verranno cancellati e sostituiti con il backup del ${when}. Questa azione non si può annullare.`,
+          confirmLabel: 'Sostituisci',
+          danger: true,
+        })
         if (!ok) {
           setBackupMsg('Importazione annullata.')
           return
@@ -157,9 +167,11 @@ export function ImpostazioniView() {
         applyBackup(backup)
         setBackupMsg('Backup importato. I dati sono stati sostituiti.')
       } else {
-        const ok = window.confirm(
-          `Unire il backup del ${when} con i dati di questo dispositivo?\n\nGli elementi con lo stesso id restano nella versione più recente; il resto si somma.`,
-        )
+        const ok = await confirmInApp({
+          title: 'Unire il backup ai tuoi dati?',
+          message: `Il backup del ${when} verrà unito ai dati di questo dispositivo. Se un elemento è presente in entrambi, resta la versione più recente.`,
+          confirmLabel: 'Unisci',
+        })
         if (!ok) {
           setBackupMsg('Importazione annullata.')
           return
@@ -218,7 +230,7 @@ export function ImpostazioniView() {
           </select>
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <button className="btn accent" type="button" onClick={exportBackup}>
+          <button className="btn accent" type="button" onClick={() => void exportBackup()}>
             <Download size={16} /> Esporta backup JSON
           </button>
           <button
@@ -415,8 +427,11 @@ export function ImpostazioniView() {
               <span>
                 Sincronizza chiavi AI tra dispositivi (iPhone, iPad, …)
                 <span className="muted" style={{ display: 'block', fontSize: '0.85rem' }}>
-                  Richiede Sync cloud (o iCloud) attivo con la stessa chiave. Le chiavi viaggiano
-                  cifrate nel tuo spazio sync: attiva solo se ti fidi di quel canale.
+                  Di solito le chiavi restano solo su questo dispositivo, dentro il browser.
+                  Se accendi questa opzione, le chiavi viaggiano con la sincronizzazione e
+                  arrivano sugli altri tuoi dispositivi: comodo, ma chi ha la tua chiave di
+                  sincronizzazione o un tuo dispositivo sbloccato potrebbe usarle. Lasciala
+                  spenta se preferisci tenerle solo qui.
                 </span>
               </span>
             </label>
@@ -606,6 +621,19 @@ export function ImpostazioniView() {
                   <option value="comoda">Comoda</option>
                   <option value="media">Media</option>
                   <option value="compatta">Compatta</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Grandezza del testo</label>
+                <select
+                  value={settings.theme.textScale || 'normale'}
+                  onChange={(e) =>
+                    updateTheme({ textScale: e.target.value as NonNullable<typeof settings.theme.textScale> })
+                  }
+                >
+                  <option value="normale">Normale</option>
+                  <option value="grande">Grande</option>
+                  <option value="molto-grande">Molto grande</option>
                 </select>
               </div>
               <div className="field">
@@ -832,14 +860,14 @@ export function ImpostazioniView() {
                 className="btn ghost"
                 type="button"
                 disabled={fullBusy || packBusy || bibleStats.chaptersIndexed === 0}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      'Eliminare la Bibbia offline salvata su questo dispositivo? I popup richiederanno di nuovo la rete.',
-                    )
-                  ) {
-                    return
-                  }
+                onClick={async () => {
+                  const ok = await confirmInApp({
+                    title: 'Eliminare la Bibbia offline?',
+                    message: 'La copia salvata su questo dispositivo verrà eliminata. Per leggere i versetti servirà di nuovo la rete, finché non la scarichi ancora.',
+                    confirmLabel: 'Elimina',
+                    danger: true,
+                  })
+                  if (!ok) return
                   void (async () => {
                     await clearOfflineBible(language)
                     setFullMsg('Bibbia offline eliminata.')
@@ -886,14 +914,14 @@ export function ImpostazioniView() {
             <button
               className="btn danger"
               type="button"
-              onClick={() => {
-                if (
-                  !window.confirm(
-                    'Cancellare tutti i dati locali di questo dispositivo? L’operazione non si può annullare (usa prima un backup JSON se ti serve).',
-                  )
-                ) {
-                  return
-                }
+              onClick={async () => {
+                const ok = await confirmInApp({
+                  title: 'Cancellare tutti i dati locali?',
+                  message: 'Studi, diario, decisioni e impostazioni di questo dispositivo verranno cancellati. Non si può annullare: se ti serve, prima scarica un backup.',
+                  confirmLabel: 'Cancella tutto',
+                  danger: true,
+                })
+                if (!ok) return
                 void (async () => {
                   await clearOfflineBible()
                   await clearAppState('studio-personale-jw-v1')
@@ -916,6 +944,9 @@ export function ImpostazioniView() {
         </div>
       </details>
 
+      <p className="muted" style={{ textAlign: 'center', margin: '0.5rem 0 0' }}>
+        Studio Personale JW · Versione {APP_VERSION}
+      </p>
     </div>
   )
 }

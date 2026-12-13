@@ -20,6 +20,7 @@ import { pickNextStep, syncSentence } from '../lib/todayStep'
 import { getCloudSyncState, subscribeCloudSync } from '../lib/cloudSync'
 import { getICloudSyncState, subscribeICloudSync } from '../lib/icloud/sync'
 import { useAppStore } from '../store/useAppStore'
+import { backupReminderDue, getLastBackupAt, shareOrDownloadBackup } from '../lib/backup'
 
 /** Rimuove residui markdown (es. `**`) dai titoli salvati. */
 function plainText(value: string): string {
@@ -47,6 +48,43 @@ export function HomeView() {
   const startSession = useAppStore((s) => s.startSession)
   const [latest, setLatest] = useState<LatestMediaItem[]>([])
   const [feedError, setFeedError] = useState('')
+  const [backupMsg, setBackupMsg] = useState('')
+  const [backupSnoozed, setBackupSnoozed] = useState(() => {
+    try {
+      const until = Number(localStorage.getItem('jw-backup-reminder-snooze') || 0)
+      return Number.isFinite(until) && until > Date.now()
+    } catch {
+      return false
+    }
+  })
+  const hasData = topics.length > 0 || logs.length > 0 || decisions.length > 0
+  const [now] = useState(() => new Date())
+  const showBackupReminder = !backupSnoozed && backupReminderDue(getLastBackupAt(), now, hasData)
+  async function saveBackupNow() {
+    try {
+      const result = await shareOrDownloadBackup()
+      if (result.cancelled) {
+        setBackupMsg('Salvataggio annullato: nessun file creato.')
+        return
+      }
+      setBackupMsg(
+        result.shared
+          ? `Backup salvato dove hai scelto (${result.filename}).`
+          : `Backup scaricato (${result.filename}). Su iPhone lo trovi in File, nella cartella Download.`,
+      )
+      setBackupSnoozed(true)
+    } catch {
+      setBackupMsg('Non sono riuscito a creare il backup. Riprova da Impostazioni, sezione Backup.')
+    }
+  }
+  function snoozeBackupReminder() {
+    try {
+      localStorage.setItem('jw-backup-reminder-snooze', String(Date.now() + 7 * 24 * 60 * 60 * 1000))
+    } catch {
+      /* Vale solo per questa apertura. */
+    }
+    setBackupSnoozed(true)
+  }
 
   const streak = useMemo(() => computeStreak(logs), [logs])
   const weekCount = useMemo(() => sessionsThisWeek(logs), [logs])
@@ -136,6 +174,35 @@ export function HomeView() {
           <span>{syncText}</span>
         </div>
       </section>
+
+      {(showBackupReminder || backupMsg) && (
+        <section className="section panel backup-reminder" aria-label="Promemoria backup">
+          <p className="section-kicker">Backup</p>
+          {backupMsg ? (
+            <p className="lede">{backupMsg}</p>
+          ) : (
+            <>
+              <h2>È da un po' che non salvi un backup</h2>
+              <p className="lede">
+                Un backup è una copia dei tuoi studi in un file. Se cambi telefono o qualcosa va
+                storto, puoi rimettere tutto a posto da quel file.
+              </p>
+              <div className="row">
+                <button className="btn accent" type="button" onClick={() => void saveBackupNow()}>
+                  Scarica backup
+                </button>
+                <button className="btn secondary" type="button" onClick={snoozeBackupReminder}>
+                  Non ora
+                </button>
+              </div>
+              <p className="muted">
+                Su iPhone si apre il foglio di condivisione: scegli dove salvarlo, per esempio in
+                File. Se parte il download, il file finisce in File, nella cartella Download.
+              </p>
+            </>
+          )}
+        </section>
+      )}
 
       <section className={`hero ${settings.theme.heroStyle === 'morbido' ? 'morbido' : ''}`}>
         <img className="hero-logo" src="/logo.svg" alt="" width={56} height={56} />
