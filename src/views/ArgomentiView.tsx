@@ -39,7 +39,7 @@ export function ArgomentiView() {
   async function confirmRemove(id: string, name: string) {
     const ok = await confirmInApp({
       title: 'Eliminare questo argomento?',
-      message: `«${name}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarlo.`,
+      message: `«${name}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano. Resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni: puoi ripristinarlo.`,
       confirmLabel: 'Elimina',
       danger: true,
     })

@@ -76,7 +76,7 @@ export function HomeView() {
       )
       setBackupSnoozed(true)
     } catch {
-      setBackupMsg('Non sono riuscito a creare il backup. Riprova da Impostazioni, sezione Backup.')
+      setBackupMsg('Non sono riuscito a creare il backup. Riprova da Impostazioni → I tuoi dati → Backup.')
     }
   }
   function snoozeBackupReminder() {
@@ -156,19 +156,19 @@ export function HomeView() {
   }, [settings.language, settings.features.recentJwFeed])
 
   return (
-    <div className="stack">
-      <section className="section panel today-step" aria-label="Oggi">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <p className="section-kicker" style={{ margin: 0 }}>Oggi</p>
-          <AltroMenu ariaLabel="Altro: altre azioni in Home">
-            <button type="button" onClick={() => void saveBackupNow()}>Scarica backup</button>
-            <button type="button" onClick={() => setView('diario')}>Apri Diario</button>
-            {settings.features.argomenti && (
-              <button type="button" onClick={() => setView('argomenti')}>Scegli un argomento</button>
-            )}
-            <button type="button" onClick={() => setView('impostazioni')}>Impostazioni</button>
-          </AltroMenu>
-        </div>
+    <div className="stack home-simple">
+      <div className="page-head">
+        <h1 className="page-title">Oggi</h1>
+        <AltroMenu ariaLabel="Altro: altre azioni in Home">
+          <button type="button" onClick={() => void saveBackupNow()}>Scarica backup</button>
+          <button type="button" onClick={() => setView('diario')}>Apri Diario</button>
+          {settings.features.argomenti && (
+            <button type="button" onClick={() => setView('argomenti')}>Scegli un argomento</button>
+          )}
+          <button type="button" onClick={() => setView('impostazioni')}>Impostazioni</button>
+        </AltroMenu>
+      </div>
+      <section className="section panel today-step" aria-label="Il prossimo passo di oggi">
         <h2>{nextStep.title}</h2>
         <p className="lede">{nextStep.detail}</p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -187,40 +187,32 @@ export function HomeView() {
         </div>
       </section>
 
-      <ReviewPanel />
-
       {(showBackupReminder || backupMsg) && (
-        <section className="section panel backup-reminder" aria-label="Promemoria backup">
-          <p className="section-kicker">Backup</p>
+        <p className="backup-line" role="status">
           {backupMsg ? (
-            <p className="lede">{backupMsg}</p>
+            <span>{backupMsg}</span>
           ) : (
             <>
-              <h2>È da un po' che non salvi un backup</h2>
-              <p className="lede">
-                Un backup è una copia dei tuoi studi in un file. Se cambi telefono o qualcosa va
-                storto, puoi rimettere tutto a posto da quel file.
-              </p>
-              <div className="row">
-                <button className="btn secondary" type="button" onClick={() => void saveBackupNow()}>
-                  Scarica backup
-                </button>
-                <button className="btn discreto" type="button" onClick={snoozeBackupReminder}>
-                  Non ora
-                </button>
-              </div>
-              <p className="muted">
-                Su iPhone si apre il foglio di condivisione: scegli dove salvarlo, per esempio in
-                File. Se parte il download, il file finisce in File, nella cartella Download.
-              </p>
+              <span>È da un po' che non salvi un backup, la copia dei tuoi studi in un file.</span>
+              <button className="btn discreto" type="button" onClick={() => void saveBackupNow()}>
+                Scarica backup
+              </button>
+              <button className="btn discreto" type="button" onClick={snoozeBackupReminder}>
+                Non ora
+              </button>
             </>
           )}
-        </section>
+        </p>
       )}
 
+      <ReviewPanel />
+
+      <details className="home-more">
+        <summary>Altro</summary>
+        <div className="stack home-more-body">
       <section className={`hero ${settings.theme.heroStyle === 'morbido' ? 'morbido' : ''}`}>
         <img className="hero-logo" src="/logo.svg" alt="" width={56} height={56} />
-        <h1>{settings.brandName}</h1>
+        <p className="hero-brand">{settings.brandName}</p>
         <p>{settings.tagline}</p>
         {(canResumeSession || readingPlan) && <h2 className="home-resume-title">Continua da dove eri</h2>}
         <div className="hero-actions study-actions">
@@ -344,37 +336,6 @@ export function HomeView() {
         )}
       </section>
 
-      <details className="section panel study-options">
-        <summary>Strumenti di studio</summary>
-        <div className="chip-row" style={{ marginTop: '0.35rem' }}>
-          {(
-            [
-              ['lettureBibbia', 'Letture Bibbia', settings.features.lettureBibbia !== false],
-              ['ministero', 'Ministero', settings.features.ministero !== false],
-              ['discorso', 'Discorso', settings.features.discorso !== false],
-              ['decisioni', 'Decisioni', settings.features.decisioni],
-              [
-                'obiettiviDecisioni',
-                'Obiettivi',
-                settings.features.obiettiviDecisioni !== false,
-              ],
-              ['videoStudio', 'Video → studio', settings.features.videoStudio !== false],
-              ['salvati', 'Da studiare', settings.features.salvati !== false],
-            ] as const
-          )
-            .filter(([, , on]) => on)
-            .map(([view, label]) => (
-              <button
-                key={view}
-                type="button"
-                className="chip"
-                onClick={() => setView(view)}
-              >
-                {label}
-              </button>
-            ))}
-        </div>
-      </details>
       <SectionProgress section="home" />
       <CloudSyncPanel compact />
 
@@ -455,6 +416,9 @@ export function HomeView() {
           </div>
         </section>
       )}
+
+        </div>
+      </details>
 
       <p className="footnote">
         App non affiliata a jw.org. I contenuti collegati appartengono a{' '}

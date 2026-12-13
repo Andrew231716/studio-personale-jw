@@ -96,7 +96,7 @@ export function MinistryCardsPanel() {
     if (!selected) return
     const ok = await confirmInApp({
       title: 'Eliminare questa scheda?',
-      message: `«${selected.title}» va nel cestino per 30 giorni. Puoi ripristinarla da Impostazioni, sezione Cestino.`,
+      message: `«${selected.title}» va nel cestino per 30 giorni. Puoi ripristinarla da Impostazioni → I tuoi dati → Cestino.`,
       confirmLabel: 'Elimina scheda',
       danger: true,
     })

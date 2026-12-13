@@ -33,6 +33,7 @@ export function AssistenteView() {
   const language = useAppStore((s) => s.settings.language)
   const saveResource = useAppStore((s) => s.saveResource)
   const saveSearch = useAppStore((s) => s.saveSearch)
+  const setView = useAppStore((s) => s.setView)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [sections, setSections] = useState<JwResultSection[]>([])
@@ -149,16 +150,16 @@ export function AssistenteView() {
   }
 
   return (
-    <div className="stack">
-      <SectionProgress section="assistente" />
-      <div className="split split-main-first">
-      <section className="panel">
+    <div className="stack assistant-simple">
+      <div className="page-head">
+        <h1 className="page-title">Assistente</h1>
+      </div>
+      <section className="panel assistant-chat">
         <div className="section-head">
           <div>
-            <h2>Assistente AI</h2>
-            <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Ogni risposta mostra le fonti jw.org usate, con i link per verificare. Se non trova
-              materiale, te lo dice chiaro: mai insegnamenti inventati.
+            <p className="muted" style={{ margin: 0 }}>
+              Chiedi pure. Ogni risposta mostra in piccolo le fonti jw.org usate, così puoi
+              verificare. Se non trova materiale, te lo dice chiaro.
             </p>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni nell’Assistente">
@@ -173,7 +174,7 @@ export function AssistenteView() {
                   reflections: [
                     {
                       id: uid('ref'),
-                      prompt: 'Dall’assistente AI',
+                      prompt: 'Dall’assistente',
                       response: lastAssistant.content.slice(0, 4000),
                     },
                     ...topic.reflections,
@@ -194,7 +195,7 @@ export function AssistenteView() {
                 const q = queriesUsed[0] || input
                 if (!q.trim()) return
                 saveSearch(q)
-                setSaveHint(`Ricerca salvata in Da studiare: «${q}»`)
+                setSaveHint(`Ricerca salvata in Da leggere: «${q}»`)
               }}
             >
               <span className="row" style={{ gap: 6 }}>
@@ -202,6 +203,9 @@ export function AssistenteView() {
               </span>
             </button>
             )}
+          <button type="button" onClick={() => setView('impostazioni')}>
+            Motore e chiavi (Impostazioni → Avanzate)
+          </button>
           <button
             type="button" className="danger"
             onClick={() => {
@@ -254,8 +258,15 @@ export function AssistenteView() {
 
         <div className="chat">
           {messages.length === 0 && (
-            <div className="empty">
-              Scrivi una richiesta oppure usa un suggerimento rapido.
+            <div className="assistant-examples">
+              <p className="muted" style={{ margin: 0 }}>
+                Scrivi la tua domanda qui sotto, oppure tocca un esempio:
+              </p>
+              {QUICK.map((q) => (
+                <button key={q} className="chip assistant-example" type="button" onClick={() => void send(q)}>
+                  {q}
+                </button>
+              ))}
             </div>
           )}
           {messages.map((m) => (
@@ -270,8 +281,8 @@ export function AssistenteView() {
                   </div>
                   {normalizeJwItalian(m.content)}
                   {m.sources && m.sources.length > 0 && (
-                    <div style={{ marginTop: '0.7rem' }}>
-                      <strong>Fonti usate su jw.org</strong>
+                    <div className="assistant-sources">
+                      <strong>Fonti jw.org</strong>
                       <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>
                         {m.sources.map((src) => (
                           <li key={src.url}>
@@ -297,15 +308,6 @@ export function AssistenteView() {
           ))}
         </div>
 
-        {messages.length === 0 && (
-        <div className="chip-row" style={{ marginTop: '0.8rem' }}>
-          {QUICK.map((q) => (
-            <button key={q} className="chip" type="button" onClick={() => void send(q)}>
-              {q.slice(0, 48)}…
-            </button>
-          ))}
-        </div>
-        )}
 
         {searchError && (
           <p className="muted" style={{ margin: '0.65rem 0 0' }}>
@@ -316,12 +318,14 @@ export function AssistenteView() {
         <div className="field" style={{ marginTop: '0.9rem' }}>
           {failedPrompt && <button type="button" className="btn secondary small" disabled={busy}
             onClick={() => void send(failedPrompt, true)}>Riprova l’ultima domanda</button>}
-          <label htmlFor="ai-input">Il tuo messaggio</label>
+          <label htmlFor="ai-input">La tua domanda</label>
           <textarea
+            className="assistant-input"
+            rows={4}
             id="ai-input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Es. Aiutami a elaborare cosa sto imparando sulla pazienza… (Invio invia · Maiusc+Invio va a capo)"
+            placeholder="Scrivi qui la tua domanda… (Invio invia · Maiusc+Invio va a capo)"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
@@ -343,6 +347,9 @@ export function AssistenteView() {
         )}
       </section>
 
+      <details className="home-more">
+        <summary>Collegamenti jw.org trovati</summary>
+        <div className="stack home-more-body">
       <section className="panel">
         <h3>Collegamenti per sezione</h3>
         <p className="muted">
@@ -401,7 +408,7 @@ export function AssistenteView() {
                         setSaveHint(
                           saved
                             ? `Salvato per dopo: ${l.title}`
-                            : 'Già presente in Da studiare',
+                            : 'Già presente in Da leggere',
                         )
                       }}
                     >
@@ -422,7 +429,9 @@ export function AssistenteView() {
           Contesto attuale: studio “{topic?.title || 'nessuno'}”, decisione “{decision?.title || 'nessuna'}”.
         </div>
       </section>
-      </div>
+      <SectionProgress section="assistente" />
+        </div>
+      </details>
     </div>
   )
 }

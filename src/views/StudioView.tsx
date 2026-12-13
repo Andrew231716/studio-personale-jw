@@ -104,7 +104,7 @@ export function StudioView() {
   async function deleteTopicById(target: StudyTopic) {
     const ok = await confirmInApp({
       title: 'Eliminare questo argomento?',
-      message: `«${target.title}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarlo.`,
+      message: `«${target.title}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano. Resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni: puoi ripristinarlo.`,
       confirmLabel: 'Elimina',
       danger: true,
     })

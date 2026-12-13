@@ -2008,7 +2008,7 @@ export function DiscorsoView() {
                     if (captureSectionId) return
                     const ok = await confirmInApp({
                       title: 'Eliminare questo discorso?',
-                      message: `«${note.title || 'Discorso'}» verrà eliminato. Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni) per 30 giorni. Le registrazioni audio non vengono toccate.`,
+                      message: `«${note.title || 'Discorso'}» verrà eliminato. Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni. Le registrazioni audio non vengono toccate.`,
                       confirmLabel: 'Elimina',
                       danger: true,
                     })

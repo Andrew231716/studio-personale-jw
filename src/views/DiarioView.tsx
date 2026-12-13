@@ -54,6 +54,7 @@ export function DiarioView() {
   const [shareMessage, setShareMessage] = useState('')
   const [showShare, setShowShare] = useState(false)
   const [showExport, setShowExport] = useState(false)
+  const [showStats, setShowStats] = useState(false)
   const stats = useMemo(
     () => computeGentleStats({ sessions, topics, decisions, biblePlans }),
     [sessions, topics, decisions, biblePlans],
@@ -207,60 +208,18 @@ export function DiarioView() {
 
   return (
     <div className="stack">
-      <StudyFlowGuide current="diario" />
-      <SectionProgress section="diario" />
-
-      <section className="panel" aria-label="La tua costanza">
-        <h3>La tua costanza</h3>
-        <p className="muted">{stats.encouragement}</p>
-        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
-          {stats.months.map((m) => (
-            <span key={m.label}><strong>{m.count}</strong> studi · {m.label}</span>
-          ))}
-        </div>
-        {stats.topTopics.length > 0 && (
-          <p className="muted">Argomenti più approfonditi: {stats.topTopics.map((t) => `${t.title} (${t.count})`).join(' · ')}</p>
-        )}
-        <p className="muted">
-          Decisioni riviste: {stats.decisionsReviewed} · Letture completate: {stats.readingsCompleted} · Sessioni totali: {stats.totalSessions}
-        </p>
-      </section>
-      {showShare && (
-      <section className="panel" aria-label="Condividi una scheda">
-        <h3>Condividi una scheda</h3>
-        <p className="muted">Un PDF pulito di una sola scheda, senza i tuoi appunti privati. Su iPhone scegli tu dove inviarlo.</p>
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="share-kind">Tipo di scheda</label>
-            <select id="share-kind" value={shareKind} onChange={(e) => { setShareKind(e.target.value as typeof shareKind); setShareId('') }}>
-              <option value="studio">Argomento di studio</option>
-              <option value="decisione">Decisione</option>
-              <option value="discorso">Discorso</option>
-              <option value="ministero">Scheda conversazione</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="share-item">Scheda</label>
-            <select id="share-item" value={shareId} onChange={(e) => setShareId(e.target.value)}>
-              <option value="">Prima scheda</option>
-              {shareItems.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
-            </select>
-          </div>
-        </div>
-        <button className="btn secondary" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
-          {shareBusy ? 'Preparo il PDF…' : 'Condividi come PDF'}
-        </button>
-        {shareItems.length === 0 && <p className="muted">Non hai ancora schede di questo tipo.</p>}
-        {shareMessage && <p className="muted" role="status">{shareMessage}</p>}
-      </section>
-      )}
+      <div className="page-head">
+        <h1 className="page-title">Diario</h1>
+      </div>
       <section className="panel">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <div>
-            <p className="section-kicker">4 · Diario</p>
             <h2>Sessioni già fatte</h2>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni nel Diario">
+            <button type="button" onClick={() => setShowStats((value) => !value)}>
+              {showStats ? 'Nascondi la tua costanza' : 'La tua costanza'}
+            </button>
             <button type="button" onClick={() => setShowShare((value) => !value)}>
               {showShare ? 'Nascondi condivisione scheda' : 'Condividi una scheda (PDF)'}
             </button>
@@ -487,7 +446,7 @@ export function DiarioView() {
                       onClick={async () => {
                         const ok = await confirmInApp({
                           title: 'Eliminare questa sessione?',
-                          message: 'La sessione verrà tolta dal Diario. Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni) per 30 giorni.',
+                          message: 'La sessione verrà tolta dal Diario. Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni.',
                           confirmLabel: 'Elimina',
                           danger: true,
                         })
@@ -509,6 +468,55 @@ export function DiarioView() {
         )}
       </section>
 
+      {showStats && (
+      <>
+      <section className="panel" aria-label="La tua costanza">
+        <h3>La tua costanza</h3>
+        <p className="muted">{stats.encouragement}</p>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
+          {stats.months.map((m) => (
+            <span key={m.label}><strong>{m.count}</strong> studi · {m.label}</span>
+          ))}
+        </div>
+        {stats.topTopics.length > 0 && (
+          <p className="muted">Argomenti più approfonditi: {stats.topTopics.map((t) => `${t.title} (${t.count})`).join(' · ')}</p>
+        )}
+        <p className="muted">
+          Decisioni riviste: {stats.decisionsReviewed} · Letture completate: {stats.readingsCompleted} · Sessioni totali: {stats.totalSessions}
+        </p>
+      </section>
+      <SectionProgress section="diario" />
+      </>
+      )}
+      {showShare && (
+      <section className="panel" aria-label="Condividi una scheda">
+        <h3>Condividi una scheda</h3>
+        <p className="muted">Un PDF pulito di una sola scheda, senza i tuoi appunti privati. Su iPhone scegli tu dove inviarlo.</p>
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="share-kind">Tipo di scheda</label>
+            <select id="share-kind" value={shareKind} onChange={(e) => { setShareKind(e.target.value as typeof shareKind); setShareId('') }}>
+              <option value="studio">Argomento di studio</option>
+              <option value="decisione">Decisione</option>
+              <option value="discorso">Discorso</option>
+              <option value="ministero">Scheda conversazione</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="share-item">Scheda</label>
+            <select id="share-item" value={shareId} onChange={(e) => setShareId(e.target.value)}>
+              <option value="">Prima scheda</option>
+              {shareItems.map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
+            </select>
+          </div>
+        </div>
+        <button className="btn secondary" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
+          {shareBusy ? 'Preparo il PDF…' : 'Condividi come PDF'}
+        </button>
+        {shareItems.length === 0 && <p className="muted">Non hai ancora schede di questo tipo.</p>}
+        {shareMessage && <p className="muted" role="status">{shareMessage}</p>}
+      </section>
+      )}
       {showExport && (
       <section className="panel">
         <p className="section-kicker">Esporta</p>
@@ -576,6 +584,12 @@ export function DiarioView() {
         {message && <p className="muted">{message}</p>}
       </section>
       )}
+      <details className="home-more">
+        <summary>Percorso di studio</summary>
+        <div className="home-more-body">
+          <StudyFlowGuide current="diario" />
+        </div>
+      </details>
     </div>
   )
 }

@@ -495,7 +495,7 @@ export function DecisioniView() {
                         onClick={async () => {
                           const ok = await confirmInApp({
                             title: 'Eliminare questa decisione?',
-                            message: `«${decision.title}» verrà eliminata, con obiettivi e analisi. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarla.`,
+                            message: `«${decision.title}» verrà eliminata, con obiettivi e analisi. Resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni: puoi ripristinarla.`,
                             confirmLabel: 'Elimina',
                             danger: true,
                           })
@@ -642,7 +642,7 @@ export function DecisioniView() {
                     onClick={async () => {
                       const ok = await confirmInApp({
                         title: 'Eliminare questa decisione?',
-                        message: `«${decision.title}» verrà eliminata, con obiettivi e analisi. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarla.`,
+                        message: `«${decision.title}» verrà eliminata, con obiettivi e analisi. Resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni: puoi ripristinarla.`,
                         confirmLabel: 'Elimina',
                         danger: true,
                       })

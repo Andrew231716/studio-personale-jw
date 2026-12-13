@@ -70,6 +70,7 @@ export function ImpostazioniView() {
   const updateTheme = useAppStore((s) => s.updateTheme)
   const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
+  const [section, setSection] = useState<null | 'aspetto' | 'dati' | 'sync' | 'avanzate'>(null)
   const [backupMsg, setBackupMsg] = useState('')
   const [lastBackup, setLastBackup] = useState(() => getLastBackupAt())
   const [backupBusy, setBackupBusy] = useState(false)
@@ -207,22 +208,193 @@ export function ImpostazioniView() {
   }
 
   return (
-    <div className="stack">
-      <nav className="chip-row" aria-label="Categorie delle impostazioni">
-        <a className="chip" href="#settings-data">Backup e dati</a>
-        <a className="chip" href="#settings-ai">AI e voce</a>
-        <a className="chip" href="#settings-look">Aspetto</a>
-        <a className="chip" href="#settings-notifications">Notifiche</a>
-        <a className="chip" href="#settings-offline">Offline</a>
-      </nav>
-      <HowItWorks
-        steps={[
-          'Qui cambi solo come si comporta l’app. I tuoi studi non si toccano.',
-          'Ogni scelta si salva da sola su questo dispositivo.',
-          'Se qualcosa non ti convince, puoi sempre tornare indietro da qui.',
-        ]}
-      />
-      <SyncSimplePanel />
+    <div className="stack settings-simple">
+      <div className="page-head">
+        <h1 className="page-title">Impostazioni</h1>
+      </div>
+      {section === null ? (
+        <>
+          <nav className="settings-list" aria-label="Categorie delle impostazioni">
+            <button type="button" className="settings-entry" onClick={() => setSection('aspetto')}>
+              <span>
+                <strong>Aspetto</strong>
+                <span className="muted">Tema, grandezza del testo, lettura serale</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="settings-entry" onClick={() => setSection('dati')}>
+              <span>
+                <strong>I tuoi dati</strong>
+                <span className="muted">Backup, Cestino, versioni salvate</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="settings-entry" onClick={() => setSection('sync')}>
+              <span>
+                <strong>Sincronizzazione</strong>
+                <span className="muted">I tuoi dati su tutti i dispositivi</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="settings-entry" onClick={() => setSection('avanzate')}>
+              <span>
+                <strong>Avanzate</strong>
+                <span className="muted">Motore AI e chiavi, funzioni, ordine del menu</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </nav>
+          <HowItWorks
+            steps={[
+              'Qui cambi solo come si comporta l’app. I tuoi studi non si toccano.',
+              'Ogni scelta si salva da sola su questo dispositivo.',
+              'Se qualcosa non ti convince, puoi sempre tornare indietro da qui.',
+            ]}
+          />
+        </>
+      ) : (
+        <>
+          <div>
+            <button type="button" className="btn discreto settings-back" onClick={() => setSection(null)}>
+              ‹ Tutte le impostazioni
+            </button>
+            <h2 className="settings-section-title">
+              {section === 'aspetto'
+                ? 'Aspetto'
+                : section === 'dati'
+                  ? 'I tuoi dati'
+                  : section === 'sync'
+                    ? 'Sincronizzazione'
+                    : 'Avanzate'}
+            </h2>
+          </div>
+          {section === 'aspetto' && (
+            <section className="panel">
+          <section className="study-settings-section">
+            <div className="section-head">
+              <div>
+                <h2 id="settings-look">Tema</h2>
+                <p className="muted">Tre temi curati, sempre leggibili. Tocca per provare.</p>
+              </div>
+            </div>
+            <div className="theme-cards" role="radiogroup" aria-label="Tema">
+              {CALM_THEMES.map((theme) => {
+                const active = resolveCalmThemeId(settings.theme) === theme.id
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`theme-card${active ? ' active' : ''}`}
+                    onClick={() =>
+                      updateTheme({
+                        preset: theme.id,
+                        primary: theme.palette.primary,
+                        secondary: theme.palette.secondary,
+                        accent: theme.palette.accent,
+                        background: theme.palette.background,
+                        surface: theme.palette.surface,
+                        text: theme.palette.text,
+                        muted: theme.palette.muted,
+                      })
+                    }
+                  >
+                    <span
+                      className="theme-preview"
+                      style={{ background: theme.palette.background }}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="theme-preview-card"
+                        style={{ background: theme.palette.surface }}
+                      >
+                        <span
+                          className="theme-preview-line"
+                          style={{ background: theme.palette.text }}
+                        />
+                        <span
+                          className="theme-preview-line short"
+                          style={{ background: theme.palette.muted }}
+                        />
+                        <span
+                          className="theme-preview-btn"
+                          style={{
+                            background: theme.palette.accent,
+                            color: theme.palette.onAccent,
+                          }}
+                        >
+                          Avanti
+                        </span>
+                      </span>
+                    </span>
+                    <span className="theme-card-name">
+                      {theme.label}
+                      {active ? ' · attivo' : ''}
+                    </span>
+                    <span className="theme-card-desc">{theme.description}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="grid-3" style={{ marginTop: '0.5rem' }}>
+              <div className="field">
+                <label>Spazio tra le schede</label>
+                <select
+                  value={settings.theme.density}
+                  onChange={(e) =>
+                    updateTheme({ density: e.target.value as typeof settings.theme.density })
+                  }
+                >
+                  <option value="comoda">Tanto spazio</option>
+                  <option value="media">Normale</option>
+                  <option value="compatta">Poco spazio</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Grandezza del testo</label>
+                <select
+                  value={settings.theme.textScale || 'normale'}
+                  onChange={(e) =>
+                    updateTheme({ textScale: e.target.value as NonNullable<typeof settings.theme.textScale> })
+                  }
+                >
+                  <option value="normale">Normale</option>
+                  <option value="grande">Grande</option>
+                  <option value="molto-grande">Molto grande</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Lettura serale</label>
+                <select
+                  value={settings.theme.eveningMode || 'automatico'}
+                  onChange={(e) =>
+                    updateTheme({
+                      eveningMode: e.target.value as NonNullable<typeof settings.theme.eveningMode>,
+                    })
+                  }
+                >
+                  <option value="automatico">Automatico (dalle 20:00)</option>
+                  <option value="mai">Mai</option>
+                  <option value="sempre">Sempre</option>
+                </select>
+                <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
+                  {eveningLabel(
+                    settings.theme.eveningMode,
+                    resolveEvening(settings.theme.eveningMode, now),
+                  )}{' '}
+                  Colori scuri e caldi, testo più grande e sessione senza distrazioni.
+                </p>
+              </div>
+            </div>
+          </section>
+            </section>
+          )}
+          {section === 'dati' && (
+            <>
+      <details className="panel study-options settings-sub">
+        <summary>Backup</summary>
+        <div className="stack settings-sub-body">
       <section className="panel">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <h2 id="settings-data">Backup degli studi</h2>
@@ -272,53 +444,223 @@ export function ImpostazioniView() {
         )}
       </section>
 
-      <TrashPanel />
-
-      <details className="panel study-options">
-        <summary>Personalizzazione</summary>
-        <div className="stack">
-          <section className="study-settings-section">
-            <h2>Identità dell’app</h2>
-            <div className="grid-2">
-              <div className="field">
-                <label>Nome brand</label>
-                <input
-                  value={settings.brandName}
-                  onChange={(e) => updateSettings({ brandName: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>Lingua jw.org</label>
-                <select
-                  value={settings.language}
-                  onChange={(e) => updateSettings({ language: e.target.value as 'I' | 'E' })}
-                >
-                  <option value="I">Italiano</option>
-                  <option value="E">English</option>
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label>Tagline</label>
-              <input
-                value={settings.tagline}
-                onChange={(e) => updateSettings({ tagline: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Note sul metodo di studio</label>
-              <textarea
-                value={settings.studyMethodNotes}
-                onChange={(e) => updateSettings({ studyMethodNotes: e.target.value })}
-              />
-            </div>
-          </section>
-
         </div>
       </details>
-
-      <details className="panel study-options">
-        <summary>Motore AI e voce narrativa</summary>
+      <details className="panel study-options settings-sub">
+        <summary>Cestino</summary>
+        <div className="stack settings-sub-body">
+      <TrashPanel />
+        </div>
+      </details>
+      <details className="panel study-options settings-sub">
+        <summary>Versioni salvate</summary>
+        <div className="stack settings-sub-body">
+      <SyncSimplePanel part="versions" />
+        </div>
+      </details>
+      <details className="panel study-options settings-sub">
+        <summary>Bibbia offline</summary>
+        <div className="stack settings-sub-body">
+          <section className="study-settings-section">
+            <h2 id="settings-offline">Bibbia offline</h2>
+            <p className="lede">
+              Scarica la Bibbia su questo dispositivo.
+              Così i versetti si aprono anche senza rete.
+              Puoi scaricarla tutta, oppure solo i libri più usati.
+            </p>
+            <p className="muted">
+              Salvati: {bibleStats.chaptersIndexed} / {bibleStats.totalChapters} capitoli
+              {bibleStats.complete ? ' · completa' : ''} · cache rapida {getCachedChapterCount()} cap. ·{' '}
+              {getCachedVerseCount()} versetti aperti di recente.
+            </p>
+            {fullBusy && (
+              <div className="bible-download-progress" aria-live="polite">
+                <div className="bible-download-bar">
+                  <span style={{ width: `${Math.round(fullProgress * 100)}%` }} />
+                </div>
+                <p className="muted" style={{ margin: '0.45rem 0 0' }}>
+                  {fullMsg || 'Scarico…'}
+                </p>
+              </div>
+            )}
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
+              <button
+                className="btn accent"
+                type="button"
+                disabled={fullBusy || packBusy || !navigator.onLine}
+                onClick={() => {
+                  void (async () => {
+                    const ctrl = new AbortController()
+                    fullAbortRef.current = ctrl
+                    setFullBusy(true)
+                    setFullProgress(0)
+                    setFullMsg('Collegamento a wol.jw.org…')
+                    try {
+                      const result = await downloadFullOfflineBible({
+                        language,
+                        concurrency: 2,
+                        signal: ctrl.signal,
+                        onProgress: (info) => {
+                          setFullProgress(info.ratio)
+                          setFullMsg(
+                            `${Math.round(info.ratio * 100)}% · ${info.done}/${info.total} · ${info.label}`,
+                          )
+                        },
+                      })
+                      await refreshBibleStats()
+                      if (ctrl.signal.aborted) {
+                        setFullMsg(
+                          `Interrotto: ${result.chapters} nuovi, ${result.skipped} già presenti, ${result.failed} errori.`,
+                        )
+                      } else {
+                        setFullMsg(
+                          `Bibbia salvata: ${result.chapters} nuovi capitoli · ${result.skipped} già presenti · ${result.failed} errori · obiettivo ${TOTAL_BIBLE_CHAPTERS} capitoli.`,
+                        )
+                      }
+                    } catch (e) {
+                      setFullMsg(e instanceof Error ? e.message : 'Download non riuscito')
+                    } finally {
+                      fullAbortRef.current = null
+                      setFullBusy(false)
+                      void refreshBibleStats()
+                    }
+                  })()
+                }}
+              >
+                <Download size={16} />{' '}
+                {fullBusy
+                  ? 'Scarico tutta la Bibbia…'
+                  : bibleStats.complete
+                    ? 'Aggiorna tutta la Bibbia'
+                    : 'Scarica tutta la Bibbia'}
+              </button>
+              {fullBusy && (
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => fullAbortRef.current?.abort()}
+                >
+                  <Square size={16} /> Interrompi
+                </button>
+              )}
+              <button
+                className="btn secondary"
+                type="button"
+                disabled={packBusy || fullBusy || !navigator.onLine}
+                onClick={() => {
+                  void (async () => {
+                    setPackBusy(true)
+                    setPackMsg('Scarico…')
+                    try {
+                      const { chapters } = await downloadOfflineBiblePack({
+                        language,
+                        maxChaptersPerBook: 8,
+                        onProgress: (r, label) =>
+                          setPackMsg(`${Math.round(r * 100)}% · ${label}`),
+                      })
+                      setPackMsg(`Pacchetto frequente: ${chapters} capitoli salvati.`)
+                      await refreshBibleStats()
+                    } catch (e) {
+                      setPackMsg(e instanceof Error ? e.message : 'Download non riuscito')
+                    } finally {
+                      setPackBusy(false)
+                    }
+                  })()
+                }}
+              >
+                <BookOpen size={16} /> {packBusy ? 'Scarico…' : 'Solo pacchetto frequente'}
+              </button>
+              <button
+                className="btn ghost"
+                type="button"
+                disabled={fullBusy || packBusy || bibleStats.chaptersIndexed === 0}
+                onClick={async () => {
+                  const ok = await confirmInApp({
+                    title: 'Eliminare la Bibbia offline?',
+                    message: 'La copia salvata su questo dispositivo verrà eliminata. Per leggere i versetti servirà di nuovo la rete, finché non la scarichi ancora.',
+                    confirmLabel: 'Elimina',
+                    danger: true,
+                  })
+                  if (!ok) return
+                  void (async () => {
+                    await clearOfflineBible(language)
+                    setFullMsg('Bibbia offline eliminata.')
+                    setPackMsg('')
+                    await refreshBibleStats()
+                  })()
+                }}
+              >
+                Elimina Bibbia offline
+              </button>
+            </div>
+            {!navigator.onLine && (
+              <p className="network-need-hint" style={{ marginTop: '0.65rem' }}>
+                Serve connessione per scaricare da wol.jw.org / jw.org.
+              </p>
+            )}
+            {!fullBusy && fullMsg && (
+              <p className="muted" style={{ margin: '0.65rem 0 0' }}>
+                {fullMsg}
+              </p>
+            )}
+            {packMsg && (
+              <p className="muted" style={{ margin: '0.65rem 0 0' }}>
+                {packMsg}
+              </p>
+            )}
+            <p className="muted" style={{ margin: '0.75rem 0 0', fontSize: '0.85rem' }}>
+              Fonte: wol.jw.org (Traduzione del Nuovo Mondo, edizione per lo studio). Circa{' '}
+              {TOTAL_BIBLE_CHAPTERS} capitoli; il download completo può richiedere alcuni minuti.
+            </p>
+          </section>
+        </div>
+      </details>
+      <details className="panel study-options settings-sub">
+        <summary>Dati locali</summary>
+        <div className="stack settings-sub-body">
+          <section className="study-settings-section">
+            <h2>Dati locali</h2>
+            <p className="muted">
+              I tuoi dati restano su questo dispositivo, in uno spazio grande e sicuro. Non serve nessun account.
+            </p>
+            <button
+              className="btn danger"
+              type="button"
+              onClick={async () => {
+                const ok = await confirmInApp({
+                  title: 'Cancellare tutti i dati locali?',
+                  message: 'Studi, diario, decisioni e impostazioni di questo dispositivo verranno cancellati. Non si può annullare: se ti serve, prima scarica un backup.',
+                  confirmLabel: 'Cancella tutto',
+                  danger: true,
+                })
+                if (!ok) return
+                void (async () => {
+                  await clearOfflineBible()
+                  await clearAppState('studio-personale-jw-v1')
+                  localStorage.removeItem('jw-studio-bible-verse-cache-v2')
+                  localStorage.removeItem('jw-studio-bible-chapter-cache-v1')
+                  for (const key of Object.keys(localStorage)) {
+                    if (key.startsWith('jw-studio-bible-')) localStorage.removeItem(key)
+                  }
+                  window.location.reload()
+                })()
+              }}
+            >
+              Cancella tutti i dati locali
+            </button>
+            <p className="muted" style={{ margin: '0.55rem 0 0' }}>
+              Cancella anche la Bibbia scaricata e le copie salvate su questo dispositivo.
+            </p>
+          </section>
+        </div>
+      </details>
+            </>
+          )}
+          {section === 'sync' && <SyncSimplePanel part="sync" />}
+          {section === 'avanzate' && (
+            <>
+      <details className="panel study-options settings-sub">
+        <summary>Motore AI, chiavi e voce</summary>
         <div className="stack">
           <section className="study-settings-section">
             <h2 id="settings-ai">Motore AI</h2>
@@ -577,128 +919,9 @@ export function ImpostazioniView() {
         </div>
       </details>
 
-      <details className="panel study-options">
-        <summary>Aspetto e navigazione</summary>
-        <div className="stack">
-          <section className="study-settings-section">
-            <div className="section-head">
-              <div>
-                <h2 id="settings-look">Tema</h2>
-                <p className="muted">Tre temi curati, sempre leggibili. Tocca per provare.</p>
-              </div>
-            </div>
-            <div className="theme-cards" role="radiogroup" aria-label="Tema">
-              {CALM_THEMES.map((theme) => {
-                const active = resolveCalmThemeId(settings.theme) === theme.id
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`theme-card${active ? ' active' : ''}`}
-                    onClick={() =>
-                      updateTheme({
-                        preset: theme.id,
-                        primary: theme.palette.primary,
-                        secondary: theme.palette.secondary,
-                        accent: theme.palette.accent,
-                        background: theme.palette.background,
-                        surface: theme.palette.surface,
-                        text: theme.palette.text,
-                        muted: theme.palette.muted,
-                      })
-                    }
-                  >
-                    <span
-                      className="theme-preview"
-                      style={{ background: theme.palette.background }}
-                      aria-hidden="true"
-                    >
-                      <span
-                        className="theme-preview-card"
-                        style={{ background: theme.palette.surface }}
-                      >
-                        <span
-                          className="theme-preview-line"
-                          style={{ background: theme.palette.text }}
-                        />
-                        <span
-                          className="theme-preview-line short"
-                          style={{ background: theme.palette.muted }}
-                        />
-                        <span
-                          className="theme-preview-btn"
-                          style={{
-                            background: theme.palette.accent,
-                            color: theme.palette.onAccent,
-                          }}
-                        >
-                          Avanti
-                        </span>
-                      </span>
-                    </span>
-                    <span className="theme-card-name">
-                      {theme.label}
-                      {active ? ' · attivo' : ''}
-                    </span>
-                    <span className="theme-card-desc">{theme.description}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="grid-3" style={{ marginTop: '0.5rem' }}>
-              <div className="field">
-                <label>Spazio tra le schede</label>
-                <select
-                  value={settings.theme.density}
-                  onChange={(e) =>
-                    updateTheme({ density: e.target.value as typeof settings.theme.density })
-                  }
-                >
-                  <option value="comoda">Tanto spazio</option>
-                  <option value="media">Normale</option>
-                  <option value="compatta">Poco spazio</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>Grandezza del testo</label>
-                <select
-                  value={settings.theme.textScale || 'normale'}
-                  onChange={(e) =>
-                    updateTheme({ textScale: e.target.value as NonNullable<typeof settings.theme.textScale> })
-                  }
-                >
-                  <option value="normale">Normale</option>
-                  <option value="grande">Grande</option>
-                  <option value="molto-grande">Molto grande</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>Lettura serale</label>
-                <select
-                  value={settings.theme.eveningMode || 'automatico'}
-                  onChange={(e) =>
-                    updateTheme({
-                      eveningMode: e.target.value as NonNullable<typeof settings.theme.eveningMode>,
-                    })
-                  }
-                >
-                  <option value="automatico">Automatico (dalle 20:00)</option>
-                  <option value="mai">Mai</option>
-                  <option value="sempre">Sempre</option>
-                </select>
-                <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
-                  {eveningLabel(
-                    settings.theme.eveningMode,
-                    resolveEvening(settings.theme.eveningMode, now),
-                  )}{' '}
-                  Colori scuri e caldi, testo più grande e sessione senza distrazioni.
-                </p>
-              </div>
-            </div>
-          </section>
-
+      <details className="panel study-options settings-sub">
+        <summary>Funzioni attive</summary>
+        <div className="stack settings-sub-body">
           <section className="study-settings-section">
             <h2>Funzionalità attive</h2>
             <div className="grid-2">
@@ -727,7 +950,11 @@ export function ImpostazioniView() {
               ))}
             </div>
           </section>
-
+        </div>
+      </details>
+      <details className="panel study-options settings-sub">
+        <summary>Ordine del menu</summary>
+        <div className="stack settings-sub-body">
           <section className="study-settings-section">
             <h2>Ordine delle sezioni</h2>
             <p className="muted">Il menu ha 5 voci uguali ovunque: Oggi, Studia, Quaderno, Prepara e Altro. L’ordine vale all’interno dei gruppi.</p>
@@ -748,13 +975,52 @@ export function ImpostazioniView() {
               ))}
             </div>
           </section>
-
         </div>
       </details>
-
-      <details className="panel study-options">
-        <summary>Promemoria e Bibbia offline</summary>
-        <div className="stack">
+      <details className="panel study-options settings-sub">
+        <summary>Personalizzazione</summary>
+        <div className="stack settings-sub-body">
+          <section className="study-settings-section">
+            <h2>Identità dell’app</h2>
+            <div className="grid-2">
+              <div className="field">
+                <label>Nome brand</label>
+                <input
+                  value={settings.brandName}
+                  onChange={(e) => updateSettings({ brandName: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>Lingua jw.org</label>
+                <select
+                  value={settings.language}
+                  onChange={(e) => updateSettings({ language: e.target.value as 'I' | 'E' })}
+                >
+                  <option value="I">Italiano</option>
+                  <option value="E">English</option>
+                </select>
+              </div>
+            </div>
+            <div className="field">
+              <label>Tagline</label>
+              <input
+                value={settings.tagline}
+                onChange={(e) => updateSettings({ tagline: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>Note sul metodo di studio</label>
+              <textarea
+                value={settings.studyMethodNotes}
+                onChange={(e) => updateSettings({ studyMethodNotes: e.target.value })}
+              />
+            </div>
+          </section>
+        </div>
+      </details>
+      <details className="panel study-options settings-sub">
+        <summary>Promemoria</summary>
+        <div className="stack settings-sub-body">
           <section className="study-settings-section">
             <h2 id="settings-notifications">Promemoria</h2>
             <p className="lede">
@@ -779,204 +1045,12 @@ export function ImpostazioniView() {
               </p>
             )}
           </section>
-
-          <section className="study-settings-section">
-            <h2 id="settings-offline">Bibbia offline</h2>
-            <p className="lede">
-              Scarica la Bibbia su questo dispositivo.
-              Così i versetti si aprono anche senza rete.
-              Puoi scaricarla tutta, oppure solo i libri più usati.
-            </p>
-            <p className="muted">
-              Salvati: {bibleStats.chaptersIndexed} / {bibleStats.totalChapters} capitoli
-              {bibleStats.complete ? ' · completa' : ''} · cache rapida {getCachedChapterCount()} cap. ·{' '}
-              {getCachedVerseCount()} versetti aperti di recente.
-            </p>
-            {fullBusy && (
-              <div className="bible-download-progress" aria-live="polite">
-                <div className="bible-download-bar">
-                  <span style={{ width: `${Math.round(fullProgress * 100)}%` }} />
-                </div>
-                <p className="muted" style={{ margin: '0.45rem 0 0' }}>
-                  {fullMsg || 'Scarico…'}
-                </p>
-              </div>
-            )}
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
-              <button
-                className="btn accent"
-                type="button"
-                disabled={fullBusy || packBusy || !navigator.onLine}
-                onClick={() => {
-                  void (async () => {
-                    const ctrl = new AbortController()
-                    fullAbortRef.current = ctrl
-                    setFullBusy(true)
-                    setFullProgress(0)
-                    setFullMsg('Collegamento a wol.jw.org…')
-                    try {
-                      const result = await downloadFullOfflineBible({
-                        language,
-                        concurrency: 2,
-                        signal: ctrl.signal,
-                        onProgress: (info) => {
-                          setFullProgress(info.ratio)
-                          setFullMsg(
-                            `${Math.round(info.ratio * 100)}% · ${info.done}/${info.total} · ${info.label}`,
-                          )
-                        },
-                      })
-                      await refreshBibleStats()
-                      if (ctrl.signal.aborted) {
-                        setFullMsg(
-                          `Interrotto: ${result.chapters} nuovi, ${result.skipped} già presenti, ${result.failed} errori.`,
-                        )
-                      } else {
-                        setFullMsg(
-                          `Bibbia salvata: ${result.chapters} nuovi capitoli · ${result.skipped} già presenti · ${result.failed} errori · obiettivo ${TOTAL_BIBLE_CHAPTERS} capitoli.`,
-                        )
-                      }
-                    } catch (e) {
-                      setFullMsg(e instanceof Error ? e.message : 'Download non riuscito')
-                    } finally {
-                      fullAbortRef.current = null
-                      setFullBusy(false)
-                      void refreshBibleStats()
-                    }
-                  })()
-                }}
-              >
-                <Download size={16} />{' '}
-                {fullBusy
-                  ? 'Scarico tutta la Bibbia…'
-                  : bibleStats.complete
-                    ? 'Aggiorna tutta la Bibbia'
-                    : 'Scarica tutta la Bibbia'}
-              </button>
-              {fullBusy && (
-                <button
-                  className="btn secondary"
-                  type="button"
-                  onClick={() => fullAbortRef.current?.abort()}
-                >
-                  <Square size={16} /> Interrompi
-                </button>
-              )}
-              <button
-                className="btn secondary"
-                type="button"
-                disabled={packBusy || fullBusy || !navigator.onLine}
-                onClick={() => {
-                  void (async () => {
-                    setPackBusy(true)
-                    setPackMsg('Scarico…')
-                    try {
-                      const { chapters } = await downloadOfflineBiblePack({
-                        language,
-                        maxChaptersPerBook: 8,
-                        onProgress: (r, label) =>
-                          setPackMsg(`${Math.round(r * 100)}% · ${label}`),
-                      })
-                      setPackMsg(`Pacchetto frequente: ${chapters} capitoli salvati.`)
-                      await refreshBibleStats()
-                    } catch (e) {
-                      setPackMsg(e instanceof Error ? e.message : 'Download non riuscito')
-                    } finally {
-                      setPackBusy(false)
-                    }
-                  })()
-                }}
-              >
-                <BookOpen size={16} /> {packBusy ? 'Scarico…' : 'Solo pacchetto frequente'}
-              </button>
-              <button
-                className="btn ghost"
-                type="button"
-                disabled={fullBusy || packBusy || bibleStats.chaptersIndexed === 0}
-                onClick={async () => {
-                  const ok = await confirmInApp({
-                    title: 'Eliminare la Bibbia offline?',
-                    message: 'La copia salvata su questo dispositivo verrà eliminata. Per leggere i versetti servirà di nuovo la rete, finché non la scarichi ancora.',
-                    confirmLabel: 'Elimina',
-                    danger: true,
-                  })
-                  if (!ok) return
-                  void (async () => {
-                    await clearOfflineBible(language)
-                    setFullMsg('Bibbia offline eliminata.')
-                    setPackMsg('')
-                    await refreshBibleStats()
-                  })()
-                }}
-              >
-                Elimina Bibbia offline
-              </button>
-            </div>
-            {!navigator.onLine && (
-              <p className="network-need-hint" style={{ marginTop: '0.65rem' }}>
-                Serve connessione per scaricare da wol.jw.org / jw.org.
-              </p>
-            )}
-            {!fullBusy && fullMsg && (
-              <p className="muted" style={{ margin: '0.65rem 0 0' }}>
-                {fullMsg}
-              </p>
-            )}
-            {packMsg && (
-              <p className="muted" style={{ margin: '0.65rem 0 0' }}>
-                {packMsg}
-              </p>
-            )}
-            <p className="muted" style={{ margin: '0.75rem 0 0', fontSize: '0.85rem' }}>
-              Fonte: wol.jw.org (Traduzione del Nuovo Mondo, edizione per lo studio). Circa{' '}
-              {TOTAL_BIBLE_CHAPTERS} capitoli; il download completo può richiedere alcuni minuti.
-            </p>
-          </section>
-
         </div>
       </details>
-
-      <details className="panel study-options">
-        <summary>Altre opzioni per i dati</summary>
-        <div className="stack">
-          <section className="study-settings-section">
-            <h2>Dati locali</h2>
-            <p className="muted">
-              I tuoi dati restano su questo dispositivo, in uno spazio grande e sicuro. Non serve nessun account.
-            </p>
-            <button
-              className="btn danger"
-              type="button"
-              onClick={async () => {
-                const ok = await confirmInApp({
-                  title: 'Cancellare tutti i dati locali?',
-                  message: 'Studi, diario, decisioni e impostazioni di questo dispositivo verranno cancellati. Non si può annullare: se ti serve, prima scarica un backup.',
-                  confirmLabel: 'Cancella tutto',
-                  danger: true,
-                })
-                if (!ok) return
-                void (async () => {
-                  await clearOfflineBible()
-                  await clearAppState('studio-personale-jw-v1')
-                  localStorage.removeItem('jw-studio-bible-verse-cache-v2')
-                  localStorage.removeItem('jw-studio-bible-chapter-cache-v1')
-                  for (const key of Object.keys(localStorage)) {
-                    if (key.startsWith('jw-studio-bible-')) localStorage.removeItem(key)
-                  }
-                  window.location.reload()
-                })()
-              }}
-            >
-              Cancella tutti i dati locali
-            </button>
-            <p className="muted" style={{ margin: '0.55rem 0 0' }}>
-              Cancella anche la Bibbia scaricata e le copie salvate su questo dispositivo.
-            </p>
-          </section>
-
-        </div>
-      </details>
-
+            </>
+          )}
+        </>
+      )}
       <p className="muted" style={{ textAlign: 'center', margin: '0.5rem 0 0' }}>
         Studio Personale JW · Versione {APP_VERSION}
       </p>
@@ -1001,7 +1075,7 @@ function featureLabel(key: keyof FeatureFlags) {
     case 'videoStudio':
       return 'Video → studio (trascrizione)'
     case 'salvati':
-      return 'Da studiare (salvati)'
+      return 'Da leggere'
     case 'lettureBibbia':
       return 'Letture della Bibbia'
     case 'ministero':
@@ -1013,7 +1087,7 @@ function featureLabel(key: keyof FeatureFlags) {
     case 'obiettiviDecisioni':
       return 'Obiettivi decisioni'
     case 'assistente':
-      return 'Assistente AI'
+      return 'Assistente'
     case 'impostazioni':
       return 'Impostazioni'
     case 'recentJwFeed':

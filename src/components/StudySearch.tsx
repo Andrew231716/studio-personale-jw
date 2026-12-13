@@ -7,7 +7,7 @@ const LABELS: Record<StudySearchKind, string> = {
   lettura: 'Percorso biblico',
   quaderno: 'Argomento del Quaderno',
   sessione: 'Sessione del Diario',
-  materiale: 'Materiale da studiare',
+  materiale: 'Materiale da leggere',
   ricerca: 'Ricerca salvata',
 }
 const PAGE_SIZE = 30

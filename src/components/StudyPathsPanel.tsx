@@ -47,7 +47,7 @@ export function StudyPathsPanel() {
     if (!selected) return
     const ok = await confirmInApp({
       title: 'Eliminare questo percorso?',
-      message: `«${selected.title}» resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarlo.`,
+      message: `«${selected.title}» resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni: puoi ripristinarlo.`,
       confirmLabel: 'Elimina', danger: true,
     })
     if (!ok) return
