@@ -21,7 +21,7 @@
   --bg: #e8f0ec;
   --surface: #f7fbf8;
   --text: #16302c;
-  --muted: #5b736c;
+  --muted: #47635a;
   --radius: 16px;
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-body: "Manrope", "Segoe UI", system-ui, sans-serif;
@@ -3002,4 +3002,38 @@ body.evening-mode select { background: var(--surface); color: var(--text); }
   .ministry-print-only h4 { font-size: 13pt; margin-top: 14pt; }
   .ministry-print-only .muted { color: #444; }
   .no-print { display: none !important; }
+}
+
+
+/* Accessibilità: focus sempre visibile, salta al contenuto, tocchi comodi. */
+:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1rem;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+.skip-link:focus-visible {
+  left: 0.5rem;
+  top: 0.5rem;
+}
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.voice-session .btn {
+  min-height: 44px;
+}
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
 }

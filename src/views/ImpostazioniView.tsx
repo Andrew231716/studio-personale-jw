@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, BookOpen, Download, Square, Upload } from 'lucide-react'
-import { CloudSyncPanel } from '../components/CloudSyncPanel'
+import { SyncSimplePanel } from '../components/SyncSimplePanel'
 import { TrashPanel } from '../components/TrashPanel'
-import { ICloudSyncPanel } from '../components/ICloudSyncPanel'
 import {
   applyBackup,
   getLastBackupAt,
@@ -222,7 +221,7 @@ export function ImpostazioniView() {
           'Se qualcosa non ti convince, puoi sempre tornare indietro da qui.',
         ]}
       />
-      <CloudSyncPanel />
+      <SyncSimplePanel />
       <section className="panel">
         <h2 id="settings-data">Backup degli studi</h2>
         {lastBackup && <p className="muted">Ultima copia salvata · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
@@ -274,11 +273,6 @@ export function ImpostazioniView() {
       </section>
 
       <TrashPanel />
-
-      <details className="panel study-options">
-        <summary>Sincronizzazione iCloud</summary>
-        <ICloudSyncPanel />
-      </details>
 
       <details className="panel study-options">
         <summary>Personalizzazione</summary>
