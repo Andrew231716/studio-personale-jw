@@ -3,7 +3,8 @@ import { mergeTrash, normalizeTrash } from '../trash'
 
 export const SYNC_COLLECTIONS = [
   'topics', 'decisions', 'aiMessages', 'sessionLogs', 'schedules', 'savedResources',
-  'savedSearches', 'bibleReadingPlans', 'ministryNotes', 'discourseNotes', 'savedVideoTranscripts',
+  'savedSearches', 'bibleReadingPlans', 'ministryNotes', 'ministryCards', 'reviewProgress',
+  'discourseNotes', 'savedVideoTranscripts',
 ] as const
 
 type Collection = typeof SYNC_COLLECTIONS[number]
@@ -68,6 +69,9 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
   const topics = merge('topics')
   const decisions = merge('decisions')
   const discourseNotes = merge('discourseNotes')
+  const ministryCards = merge('ministryCards')
+  const savedResources = merge('savedResources')
+  const sessionLogs = merge('sessionLogs')
   const latest = remote.updatedAt > local.updatedAt ? remote : local
   const sessionDraft = newerDraft(local, remote)
   return {
@@ -82,12 +86,14 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
     sessionDraft: sessionDraft?.topicId && !topics.some((item) => item.id === sessionDraft.topicId)
       ? { ...sessionDraft, topicId: null }
       : sessionDraft,
-    sessionLogs: merge('sessionLogs'),
+    sessionLogs,
     schedules: merge('schedules'),
-    savedResources: merge('savedResources'),
+    savedResources,
     savedSearches: merge('savedSearches'),
     bibleReadingPlans: merge('bibleReadingPlans'),
     ministryNotes: merge('ministryNotes'),
+    ministryCards,
+    reviewProgress: merge('reviewProgress'),
     discourseNotes,
     activeDiscourseId: discourseNotes.some((item) => item.id === latest.activeDiscourseId) ? latest.activeDiscourseId : null,
     savedVideoTranscripts: merge('savedVideoTranscripts'),
@@ -98,6 +104,9 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
         ...topics.map((item) => item.id),
         ...decisions.map((item) => item.id),
         ...discourseNotes.map((item) => item.id),
+        ...ministryCards.map((item) => item.id),
+        ...savedResources.map((item) => item.id),
+        ...sessionLogs.map((item) => item.id),
       ]),
     ),
     syncMetadata: { deleted, draftChangedAt },

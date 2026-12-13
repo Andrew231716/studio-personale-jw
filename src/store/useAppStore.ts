@@ -10,11 +10,14 @@ import {
   buildDecisionConclusion,
 } from '../lib/studyMethod'
 import { uid } from '../lib/id'
+import { normalizeMinistryCards } from '../lib/ministryCards'
+import { normalizeReviewProgress } from '../lib/review'
 import {
   normalizeTrash,
   pruneTrash,
   trashDecision,
   trashDiscourse,
+  trashMinistryCard,
   trashSavedResource,
   trashSessionLog,
   trashTopic,
@@ -30,6 +33,8 @@ import type {
   DecisionItem,
   DiscourseNote,
   MinistryAssistNote,
+  MinistryConversationCard,
+  ReviewProgress,
   SavedResource,
   SavedSearch,
   SavedVideoTranscript,
@@ -170,6 +175,10 @@ interface AppState {
   savedSearches: SavedSearch[]
   bibleReadingPlans: BibleReadingPlan[]
   ministryNotes: MinistryAssistNote[]
+  /** Schede conversazione per il ministero, scritte da Andrea. */
+  ministryCards: MinistryConversationCard[]
+  /** A che punto è il ripasso gentile di punti chiave e versetti. */
+  reviewProgress: ReviewProgress[]
   discourseNotes: DiscourseNote[]
   activeDiscourseId: string | null
   /** Trascrizioni salvate in Video → studio. */
@@ -226,6 +235,11 @@ interface AppState {
   pushMinistryNote: (note: MinistryAssistNote) => void
   updateMinistryNote: (id: string, patch: Partial<MinistryAssistNote>) => void
   removeMinistryNote: (id: string) => void
+  addMinistryCard: (card: MinistryConversationCard) => string
+  updateMinistryCard: (id: string, patch: Partial<MinistryConversationCard>) => void
+  removeMinistryCard: (id: string) => void
+  /** Salva l'esito di un ripasso («Lo ricordo» / «Da rivedere»). */
+  saveReviewProgress: (progress: ReviewProgress) => void
   addDiscourseNote: (
     title?: string,
     opts?: { body?: string; sourceMinistryNoteId?: string },
@@ -465,6 +479,8 @@ export const useAppStore = create<AppState>()(
       savedSearches: [],
       bibleReadingPlans: [],
       ministryNotes: [],
+      ministryCards: [],
+      reviewProgress: [],
       discourseNotes: [],
       activeDiscourseId: null,
       savedVideoTranscripts: [],
@@ -917,6 +933,41 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           ministryNotes: s.ministryNotes.filter((n) => n.id !== id),
         })),
+      addMinistryCard: (card) => {
+        const clean = normalizeMinistryCards([card])[0] || card
+        set((s) => ({
+          ministryCards: [
+            clean,
+            ...s.ministryCards.filter((c) => c.id !== clean.id),
+          ].slice(0, 100),
+        }))
+        return clean.id
+      },
+      updateMinistryCard: (id, patch) =>
+        set((s) => ({
+          ministryCards: normalizeMinistryCards(
+            s.ministryCards.map((c) =>
+              c.id === id
+                ? { ...c, ...patch, id: c.id, updatedAt: new Date().toISOString() }
+                : c,
+            ),
+          ),
+        })),
+      removeMinistryCard: (id) =>
+        set((s) => {
+          const card = s.ministryCards.find((c) => c.id === id)
+          return {
+            ministryCards: s.ministryCards.filter((c) => c.id !== id),
+            trash: card ? [trashMinistryCard(card), ...pruneTrash(s.trash)] : s.trash,
+          }
+        }),
+      saveReviewProgress: (progress) =>
+        set((s) => ({
+          reviewProgress: normalizeReviewProgress([
+            progress,
+            ...s.reviewProgress.filter((entry) => entry.id !== progress.id),
+          ]),
+        })),
       addDiscourseNote: (title = 'Nuovo discorso', opts) => {
         const now = new Date().toISOString()
         const sections = defaultSections(opts?.body || '')
@@ -1079,6 +1130,16 @@ export const useAppStore = create<AppState>()(
                       .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
                       .slice(0, 100),
                   }
+            case 'scheda-ministero':
+              return s.ministryCards.some((c) => c.id === entry.item.id)
+                ? { trash }
+                : {
+                    trash,
+                    ministryCards: normalizeMinistryCards([
+                      { ...entry.item, updatedAt: now },
+                      ...s.ministryCards,
+                    ]),
+                  }
           }
         }),
       deleteTrashItemForever: (id) =>
@@ -1208,6 +1269,8 @@ export const useAppStore = create<AppState>()(
           savedSearches: p.savedSearches || [],
           bibleReadingPlans: (p.bibleReadingPlans || []).map(repairBiblePlanTitle),
           ministryNotes: p.ministryNotes || [],
+          ministryCards: normalizeMinistryCards(p.ministryCards),
+          reviewProgress: normalizeReviewProgress(p.reviewProgress),
           discourseNotes: p.discourseNotes || [],
           activeDiscourseId: p.activeDiscourseId ?? null,
           savedVideoTranscripts: Array.isArray(p.savedVideoTranscripts)
@@ -1241,6 +1304,8 @@ export const useAppStore = create<AppState>()(
         savedSearches: s.savedSearches,
         bibleReadingPlans: s.bibleReadingPlans,
         ministryNotes: s.ministryNotes,
+        ministryCards: s.ministryCards,
+        reviewProgress: s.reviewProgress,
         discourseNotes: s.discourseNotes,
         activeDiscourseId: s.activeDiscourseId,
         savedVideoTranscripts: s.savedVideoTranscripts,

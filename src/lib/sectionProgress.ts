@@ -4,6 +4,7 @@ import type {
   DecisionItem,
   DiscourseNote,
   MinistryAssistNote,
+  MinistryConversationCard,
   SavedResource,
   SavedSearch,
   StudySessionLog,
@@ -29,6 +30,7 @@ type StoreSlice = {
   savedSearches: SavedSearch[]
   bibleReadingPlans: BibleReadingPlan[]
   ministryNotes: MinistryAssistNote[]
+  ministryCards?: MinistryConversationCard[]
   discourseNotes?: DiscourseNote[]
   aiMessages: { role: string }[]
 }
@@ -49,6 +51,7 @@ export function getSectionProgress(
     savedSearches,
     bibleReadingPlans,
     ministryNotes,
+    ministryCards = [],
     discourseNotes = [],
     aiMessages,
   } = store
@@ -161,6 +164,7 @@ export function getSectionProgress(
         title: 'Schede già preparate',
         items: [
           { label: 'Schede', value: String(ministryNotes.length) },
+          { label: 'Conversazioni', value: String(ministryCards.length) },
           {
             label: 'Schema',
             value: String(countBy(ministryNotes, (n) => n.kind === 'schema')),
@@ -170,9 +174,10 @@ export function getSectionProgress(
             value: String(countBy(ministryNotes, (n) => n.kind === 'riassunto')),
           },
         ],
-        hint: ministryNotes.length
-          ? 'Le schede salvate sono sotto, nella scheda Prepara.'
-          : 'Prepara il primo schema da un tema o un articolo.',
+        hint:
+          ministryNotes.length || ministryCards.length
+            ? 'Le schede conversazione sono nella scheda Conversazioni.'
+            : 'Prepara una scheda o parti da un esempio di conversazione.',
       }
     case 'discorso':
       return {

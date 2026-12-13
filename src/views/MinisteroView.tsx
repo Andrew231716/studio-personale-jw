@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { JwOpenButtons } from '../components/JwOpenButtons'
+import { MinistryCardsPanel } from '../components/MinistryCardsPanel'
 import { NarrateButton } from '../components/NarrateButton'
 import { SectionProgress } from '../components/SectionProgress'
 import {
@@ -33,7 +34,7 @@ import {
 import { useAppStore } from '../store/useAppStore'
 import type { JwResult, MinistryAssistKind } from '../types'
 
-type Tab = 'aiuto' | 'articoli' | 'video'
+type Tab = 'aiuto' | 'conversazioni' | 'articoli' | 'video'
 
 export function MinisteroView() {
   const language = useAppStore((s) => s.settings.language)
@@ -254,6 +255,7 @@ export function MinisteroView() {
           {(
             [
               ['aiuto', 'Scheda'],
+              ['conversazioni', 'Conversazioni'],
               ['articoli', 'Articoli'],
               ['video', 'Video'],
             ] as const
@@ -285,6 +287,8 @@ export function MinisteroView() {
           </div>
         )}
 
+        {tab !== 'conversazioni' && (
+          <>
         <div className="field">
           <label htmlFor="min-topic">
             {tab === 'articoli'
@@ -358,6 +362,9 @@ export function MinisteroView() {
           </div>
         </div>
 
+          </>
+        )}
+
         {tab === 'aiuto' && (
           <div className="field" style={{ marginBottom: 0 }}>
             <label>Temi rapidi</label>
@@ -391,6 +398,8 @@ export function MinisteroView() {
           </p>
         )}
       </section>
+
+      {tab === 'conversazioni' && <MinistryCardsPanel />}
 
       {tab === 'aiuto' && (
         <div className="stack">

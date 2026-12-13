@@ -306,6 +306,43 @@ export interface BibleReadingPlan {
   updatedAt?: string
 }
 
+/**
+ * Ripasso gentile: a che punto è il ripasso di un punto chiave o di
+ * un versetto di uno studio passato. Il contenuto resta nello studio
+ * (sessionLogs): qui c'è solo quando riproporlo.
+ */
+export interface ReviewProgress {
+  /** Id stabile: `sessionLogId:punto` oppure `sessionLogId:versetto`. */
+  id: string
+  sessionLogId: string
+  kind: 'punto' | 'versetto'
+  /** 0 = dopo 1 giorno, 1 = dopo una settimana, 2 = dopo un mese, 3 = finito. */
+  stage: 0 | 1 | 2 | 3
+  /** Quando riproporlo (ISO). Vuoto se il ripasso è finito. */
+  dueAt: string
+  lastReviewedAt?: string
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * Scheda conversazione per il ministero: domande frequenti, versetti
+ * collegati (solo riferimenti, con link di ricerca su jw.org) e
+ * appunti per la visita. Tutto scritto da Andrea, tutto locale.
+ */
+export interface MinistryConversationCard {
+  id: string
+  title: string
+  /** Domande frequenti, una per riga. */
+  questions: string
+  /** Riferimenti biblici, uno per riga (es. «Matteo 6:9, 10»). */
+  verses: string
+  /** Appunti per la visita: cosa dire, cosa portare, cosa ricordare. */
+  visitNotes: string
+  createdAt: string
+  updatedAt: string
+}
+
 export type MinistryAssistKind = 'riassunto' | 'schema' | 'spunto' | 'scritture' | 'presentazione'
 
 export interface MinistryAssistNote {
