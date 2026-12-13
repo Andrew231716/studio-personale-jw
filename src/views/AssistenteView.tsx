@@ -8,6 +8,7 @@ import { searchJwDeep } from '../lib/jwApi'
 import { uid } from '../lib/id'
 import { normalizeJwItalian } from '../lib/jwItalianTerms'
 import { SECTION_LABELS } from '../lib/jwSections'
+import { cleanSources, withSourceWarning } from '../lib/assistantSources'
 import { useAppStore } from '../store/useAppStore'
 import type { JwResultSection } from '../types'
 
@@ -125,7 +126,13 @@ export function AssistenteView() {
         context,
         allowedUrls: flat.map((r) => r.url),
       })
-      pushAiMessage(createMessage('assistant', answer))
+      const sources = cleanSources(flat)
+      pushAiMessage(
+        createMessage('assistant', withSourceWarning(answer, sources), {
+          sources,
+          noSources: sources.length === 0,
+        }),
+      )
     } catch (e) {
       setFailedPrompt(prompt)
       pushAiMessage(
@@ -148,9 +155,8 @@ export function AssistenteView() {
           <div>
             <h2>Assistente AI</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Ricerca approfondita su jw.org per tema e contesto, con risultati divisi per sezione
-              (libri, opuscoli, articoli, video, guida alle ricerche…). Motore AI gratuito di
-              default (Impostazioni → Motore AI).
+              Ogni risposta mostra le fonti jw.org usate, con i link per verificare. Se non trova
+              materiale, te lo dice chiaro: mai insegnamenti inventati.
             </p>
           </div>
           <button
@@ -217,6 +223,26 @@ export function AssistenteView() {
                     <NarrateButton text={normalizeJwItalian(m.content)} compact />
                   </div>
                   {normalizeJwItalian(m.content)}
+                  {m.sources && m.sources.length > 0 && (
+                    <div style={{ marginTop: '0.7rem' }}>
+                      <strong>Fonti usate su jw.org</strong>
+                      <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>
+                        {m.sources.map((src) => (
+                          <li key={src.url}>
+                            <a href={src.url} target="_blank" rel="noreferrer">{src.title}</a>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+                        Apri le fonti per verificare: la risposta è un aiuto, le fonti sono la base.
+                      </p>
+                    </div>
+                  )}
+                  {m.noSources && (
+                    <p className="muted" style={{ margin: '0.7rem 0 0' }}>
+                      Nessuna fonte jw.org trovata per questa risposta: cerca su jw.org prima di usarla.
+                    </p>
+                  )}
                 </>
               ) : (
                 m.content
