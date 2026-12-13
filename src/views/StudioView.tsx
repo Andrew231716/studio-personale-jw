@@ -103,13 +103,13 @@ export function StudioView() {
   async function deleteTopicById(target: StudyTopic) {
     const ok = await confirmInApp({
       title: 'Eliminare questo argomento?',
-      message: `«${target.title}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano.`,
+      message: `«${target.title}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarlo.`,
       confirmLabel: 'Elimina',
       danger: true,
     })
     if (!ok) return
     const before = useAppStore.getState()
-    const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId }
+    const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId, schedules: before.schedules, decisions: before.decisions, trash: before.trash }
     const wasActive = topic?.id === target.id
     removeTopic(target.id)
     showUndoToast(`Argomento «${target.title}» eliminato.`, () => useAppStore.setState(snapshot))

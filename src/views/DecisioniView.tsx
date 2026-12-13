@@ -487,13 +487,13 @@ export function DecisioniView() {
                         onClick={async () => {
                           const ok = await confirmInApp({
                             title: 'Eliminare questa decisione?',
-                            message: `«${decision.title}» verrà eliminata, con obiettivi e analisi.`,
+                            message: `«${decision.title}» verrà eliminata, con obiettivi e analisi. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarla.`,
                             confirmLabel: 'Elimina',
                             danger: true,
                           })
                           if (!ok) return
                           const before = useAppStore.getState()
-                          const snapshot = { decisions: before.decisions, activeDecisionId: before.activeDecisionId }
+                          const snapshot = { decisions: before.decisions, activeDecisionId: before.activeDecisionId, trash: before.trash }
                           removeDecision(decision.id)
                           showUndoToast('Decisione eliminata.', () => useAppStore.setState(snapshot))
                         }}
@@ -635,13 +635,13 @@ export function DecisioniView() {
                     onClick={async () => {
                       const ok = await confirmInApp({
                         title: 'Eliminare questa decisione?',
-                        message: `«${decision.title}» verrà eliminata, con obiettivi e analisi.`,
+                        message: `«${decision.title}» verrà eliminata, con obiettivi e analisi. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarla.`,
                         confirmLabel: 'Elimina',
                         danger: true,
                       })
                       if (!ok) return
                       const before = useAppStore.getState()
-                      const snapshot = { decisions: before.decisions, activeDecisionId: before.activeDecisionId }
+                      const snapshot = { decisions: before.decisions, activeDecisionId: before.activeDecisionId, trash: before.trash }
                       removeDecision(decision.id)
                       showUndoToast('Decisione eliminata.', () => useAppStore.setState(snapshot))
                     }}

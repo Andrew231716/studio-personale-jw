@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, BookOpen, Download, Square, Upload } from 'lucide-react'
 import { CloudSyncPanel } from '../components/CloudSyncPanel'
+import { TrashPanel } from '../components/TrashPanel'
 import { ICloudSyncPanel } from '../components/ICloudSyncPanel'
 import {
   applyBackup,
@@ -260,6 +261,8 @@ export function ImpostazioniView() {
           </p>
         )}
       </section>
+
+      <TrashPanel />
 
       <details className="panel study-options">
         <summary>Sincronizzazione iCloud</summary>

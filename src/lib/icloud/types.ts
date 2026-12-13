@@ -1,3 +1,4 @@
+import type { TrashItem } from '../trash'
 import type {
   AiMessage,
   AppSettings,
@@ -40,6 +41,8 @@ export interface ICloudSnapshot {
   discourseNotes?: DiscourseNote[]
   activeDiscourseId?: string | null
   savedVideoTranscripts?: SavedVideoTranscript[]
+  /** Cestino (30 giorni). Assente nei vecchi snapshot: si parte vuoti. */
+  trash?: TrashItem[]
 }
 
 export interface ICloudConfig {

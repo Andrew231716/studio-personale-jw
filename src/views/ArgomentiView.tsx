@@ -37,13 +37,13 @@ export function ArgomentiView() {
   async function confirmRemove(id: string, name: string) {
     const ok = await confirmInApp({
       title: 'Eliminare questo argomento?',
-      message: `«${name}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano.`,
+      message: `«${name}» verrà eliminato, con il Quaderno e i collegamenti. Le sessioni nel Diario restano. Resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarlo.`,
       confirmLabel: 'Elimina',
       danger: true,
     })
     if (!ok) return
     const before = useAppStore.getState()
-    const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId }
+    const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId, schedules: before.schedules, decisions: before.decisions, trash: before.trash }
     removeTopic(id)
     showUndoToast(`Argomento «${name}» eliminato.`, () => useAppStore.setState(snapshot))
   }

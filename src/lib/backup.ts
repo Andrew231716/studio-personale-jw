@@ -1,4 +1,5 @@
 import { backupReminderDue } from './backupReminder'
+import { mergeTrash, normalizeTrash, type TrashItem } from './trash'
 import { repairBiblePlanTitle } from './biblePlanTitle'
 import { trackSyncChanges } from './icloud/merge'
 import {
@@ -48,6 +49,8 @@ export interface StudioBackup {
     discourseNotes?: DiscourseNote[]
     activeDiscourseId?: string | null
     savedVideoTranscripts?: SavedVideoTranscript[]
+    /** Cestino. Assente nei vecchi backup: si parte vuoti. */
+    trash?: TrashItem[]
   }
 }
 
@@ -74,6 +77,7 @@ export function buildBackup(): StudioBackup {
       discourseNotes: s.discourseNotes,
       activeDiscourseId: s.activeDiscourseId,
       savedVideoTranscripts: s.savedVideoTranscripts,
+      trash: s.trash,
     },
   }
 }
@@ -204,6 +208,7 @@ export function applyBackup(backup: StudioBackup): void {
     savedVideoTranscripts: Array.isArray(d.savedVideoTranscripts)
       ? d.savedVideoTranscripts
       : [],
+    trash: normalizeTrash(d.trash),
   }
   useAppStore.setState({ ...patch, syncMetadata: trackSyncChanges(cur, patch) })
 }
@@ -301,6 +306,17 @@ export function mergeBackup(backup: StudioBackup): void {
     ministryNotes,
     discourseNotes,
     savedVideoTranscripts,
+    trash: mergeTrash(
+      cur.trash,
+      normalizeTrash(d.trash),
+      new Set([
+        ...topics.map((item) => item.id),
+        ...decisions.map((item) => item.id),
+        ...discourseNotes.map((item) => item.id),
+        ...savedResources.map((item) => item.id),
+        ...sessionLogs.map((item) => item.id),
+      ]),
+    ),
     aiMessages,
     activeTopicId: cur.activeTopicId || d.activeTopicId || null,
     activeDecisionId: cur.activeDecisionId || d.activeDecisionId || null,

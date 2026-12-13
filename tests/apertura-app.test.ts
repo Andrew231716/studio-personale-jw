@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { before, after } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { build } from 'vite'
+import react from '@vitejs/plugin-react'
+
+/**
+ * Test di apertura veri (proposta 19): l'app viene compilata e aperta
+ * in una pagina con schermo da iPhone (390×844), con dati campione,
+ * e guidata toccando i pulsanti veri. Gira dentro `npm test`, quindi
+ * anche nella CI esistente, senza scaricare browser.
+ */
+
+const root = join(import.meta.dirname, '..')
+let bundle = ''
+let outDir = ''
+
+before(async () => {
+  outDir = mkdtempSync(join(tmpdir(), 'jw-studio-e2e-'))
+  await build({
+    configFile: false,
+    root,
+    logLevel: 'error',
+    plugins: [react()],
+    define: { 'process.env.NODE_ENV': '"production"' },
+    build: {
+      outDir,
+      emptyOutDir: true,
+      minify: false,
+      lib: {
+        entry: join(root, 'tests/e2e-entry.tsx'),
+        formats: ['iife'],
+        name: 'JwStudioTest',
+        fileName: () => 'app.js',
+      },
+      rollupOptions: { output: { inlineDynamicImports: true } },
+    },
+  })
+  bundle = readFileSync(join(outDir, 'app.js'), 'utf8')
+})
+
+after(() => {
+  if (outDir) rmSync(outDir, { recursive: true, force: true })
+})
+
+const topic = {
+  id: 'topic-e2e',
+  title: 'La preghiera',
+  interest: 'Pregare con fiducia',
+  status: 'in_corso',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-12T10:00:00.000Z',
+  objectives: ['Capire come pregare con fiducia'],
+  reflections: [],
+  questions: [{ id: 'q1', question: 'Cosa imparo su Geova?', answer: '' }],
+  practices: [{ id: 'p1', action: 'Pregare ogni mattina', tried: false, outcome: '' }],
+  resources: [],
+  schedule: { days: ['lun'], minutesPerSession: 25, notes: '' },
+}
+
+function openApp() {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: 'https://jw-studio.example/',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+  })
+  const { window } = dom
+  // Schermo iPhone
+  Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+  Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true })
+  window.matchMedia =
+    window.matchMedia ||
+    ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }) as MediaQueryList)
+  window.scrollTo = () => {}
+  window.fetch = () =>
+    Promise.resolve(
+      new window.Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+  if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test'
+  if (!window.URL.revokeObjectURL) window.URL.revokeObjectURL = () => {}
+  class ObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  ;(window as unknown as Record<string, unknown>).ResizeObserver = ObserverStub
+  ;(window as unknown as Record<string, unknown>).IntersectionObserver = ObserverStub
+
+  // Dati campione salvati, come sul telefono di Andrea.
+  window.localStorage.setItem(
+    'studio-personale-jw-v1',
+    JSON.stringify({
+      state: { view: 'home', topics: [topic], activeTopicId: topic.id, trash: [] },
+      version: 0,
+    }),
+  )
+  window.eval(bundle)
+  return dom
+}
+
+async function waitFor(window: Window, check: () => boolean, what: string) {
+  for (let i = 0; i < 100; i++) {
+    if (check()) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(
+    `Non trovato: ${what}. Pagina: ${window.document.body.textContent?.slice(0, 600)}`,
+  )
+}
+
+function text(window: Window) {
+  return window.document.body.textContent || ''
+}
+
+async function clickButton(window: Window, label: string) {
+  let button: HTMLButtonElement | undefined
+  await waitFor(
+    window,
+    () => {
+      button = [...window.document.querySelectorAll('button')].find((b) =>
+        (b.textContent || '').trim().includes(label),
+      ) as HTMLButtonElement | undefined
+      return Boolean(button && !button.disabled)
+    },
+    `pulsante «${label}»`,
+  )
+  button!.click()
+}
+
+type JwTest = {
+  store: {
+    getState: () => Record<string, unknown> & {
+      topics: Array<{ id: string; title: string }>
+      sessionLogs: unknown[]
+      trash: unknown[]
+      removeTopic: (id: string) => void
+    }
+    setState: (patch: Record<string, unknown>) => void
+  }
+  buildBackup: () => unknown
+  parseBackup: (raw: string) => unknown
+  applyBackup: (backup: unknown) => void
+}
+
+test('apertura su iPhone: Home Oggi, sessione guidata, Diario, cestino, backup', async () => {
+  const dom = openApp()
+  const { window } = dom
+  try {
+    // 1. Apertura: Home con scheda «Oggi», niente schermata d'errore.
+    await waitFor(window, () => text(window).includes('Oggi'), 'scheda Oggi in Home')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'), 'niente ErrorBoundary')
+    assert.equal(window.innerWidth, 390)
+
+    const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
+    assert.ok(jw, 'app montata')
+    await waitFor(
+      window,
+      () => jw.store.getState().topics.some((t) => t.id === topic.id),
+      'dati campione caricati',
+    )
+
+    // 2. Sessione guidata: avvio rapido e completamento dai pulsanti veri.
+    await clickButton(window, 'Sessione')
+    await clickButton(window, 'Sessione rapida')
+    for (let i = 0; i < 6; i++) {
+      if (text(window).includes('Completa sessione')) break
+      await clickButton(window, 'Avanti')
+    }
+    await clickButton(window, 'Completa sessione')
+    await waitFor(
+      window,
+      () => jw.store.getState().sessionLogs.length === 1,
+      'sessione salvata nel Diario',
+    )
+
+    // 3. Diario: lo studio completato si vede.
+    await clickButton(window, 'Diario')
+    await waitFor(window, () => text(window).includes('La preghiera'), 'studio nel Diario')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'))
+
+    // 4. Cestino: elimino l'argomento, lo ritrovo in Impostazioni e lo ripristino.
+    jw.store.getState().removeTopic(topic.id)
+    assert.equal(jw.store.getState().topics.length, 0)
+    assert.equal(jw.store.getState().trash.length, 1)
+    await clickButton(window, 'Impostazioni')
+    await waitFor(window, () => text(window).includes('Cestino'), 'sezione Cestino')
+    await waitFor(window, () => text(window).includes('La preghiera'), 'argomento nel cestino')
+    await clickButton(window, 'Ripristina')
+    await waitFor(
+      window,
+      () => jw.store.getState().topics.some((t) => t.id === topic.id),
+      'argomento ripristinato',
+    )
+    assert.equal(jw.store.getState().trash.length, 0)
+
+    // 5. Backup e ripristino: esporto, svuoto, reimporto.
+    const backupJson = JSON.stringify(jw.buildBackup())
+    jw.store.setState({ topics: [], sessionLogs: [] })
+    assert.equal(jw.store.getState().topics.length, 0)
+    jw.applyBackup(jw.parseBackup(backupJson))
+    assert.ok(
+      jw.store.getState().topics.some((t) => t.id === topic.id),
+      'argomento tornato dal backup',
+    )
+    assert.equal(jw.store.getState().sessionLogs.length, 1, 'Diario tornato dal backup')
+
+    // 6. Tutte le sezioni toccate dal cestino si aprono senza errori.
+    for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'home']) {
+      jw.store.setState({ view })
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      assert.ok(
+        !text(window).includes('Qualcosa è andato storto'),
+        `sezione ${view} senza schermata d'errore`,
+      )
+      assert.ok(text(window).trim().length > 50, `sezione ${view} con contenuto`)
+    }
+  } finally {
+    window.close()
+  }
+})

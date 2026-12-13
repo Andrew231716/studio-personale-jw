@@ -18,6 +18,7 @@ import {
 } from './cloudkit'
 import { mergeSnapshots } from './merge'
 import { createSyncSnapshot } from '../syncSnapshot'
+import { normalizeTrash } from '../trash'
 import type { CloudKitUserIdentity, ICloudConfig, ICloudSnapshot, ICloudSyncStatus } from './types'
 
 type Listener = () => void
@@ -101,6 +102,7 @@ function snapshotFromStore(): ICloudSnapshot {
     discourseNotes: s.discourseNotes,
     activeDiscourseId: s.activeDiscourseId,
     savedVideoTranscripts: s.savedVideoTranscripts,
+    trash: s.trash,
   }
 }
 
@@ -134,6 +136,7 @@ function applySnapshot(snapshot: ICloudSnapshot) {
       discourseNotes: snapshot.discourseNotes || [],
       activeDiscourseId: snapshot.activeDiscourseId ?? null,
       savedVideoTranscripts: snapshot.savedVideoTranscripts || [],
+      trash: normalizeTrash(snapshot.trash),
     })
   } finally {
     queueMicrotask(() => {
