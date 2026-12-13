@@ -36,6 +36,8 @@ import { resolveEvening } from './lib/eveningMode'
 import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes'
 import { navGroupForView, visibleNavGroups, type NavGroup, type NavGroupId } from './lib/navGroups'
 import { normalizeDisplayMode } from './lib/displayMode'
+import { WelcomeGuide } from './components/WelcomeGuide'
+import { hasUserData, shouldShowWelcomeGuide } from './lib/onboarding'
 
 // Le sezioni diverse dalla Home si caricano solo quando servono: l'apertura
 // dell'app su iPhone scarica molto meno. Dopo la prima visita online il
@@ -137,6 +139,26 @@ export default function App() {
   const view = useAppStore((s) => s.view)
   const setView = useAppStore((s) => s.setView)
   const settings = useAppStore((s) => s.settings)
+  const welcomeGuideForced = useAppStore((s) => s.welcomeGuideForced)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const hasData = useAppStore((s) =>
+    hasUserData({
+      topics: s.topics.length,
+      decisions: s.decisions.length,
+      sessionLogs: s.sessionLogs.length,
+      schedules: s.schedules.length,
+      savedResources: s.savedResources.length,
+      bibleReadingPlans: s.bibleReadingPlans.length,
+      ministryNotes: s.ministryNotes.length,
+      ministryCards: s.ministryCards.length,
+      studyPaths: s.studyPaths.length,
+      discourseNotes: s.discourseNotes.length,
+      savedVideoTranscripts: s.savedVideoTranscripts.length,
+      aiMessages: s.aiMessages.length,
+      hasSessionDraft: s.sessionDraft !== null,
+    }),
+  )
+  const [hydrated, setHydrated] = useState(() => useAppStore.persist.hasHydrated())
   const [openGroup, setOpenGroup] = useState<NavGroupId | null>(null)
   const openBibleReadingPlan = useAppStore((s) => s.openBibleReadingPlan)
   const [searchTarget, setSearchTarget] = useState<{ id: string; view: AppView } | null>(null)
@@ -222,6 +244,28 @@ export default function App() {
     if (persistor.hasHydrated()) boot()
     else return persistor.onFinishHydration(boot)
   }, [])
+
+  // Guida di benvenuto: si decide solo dopo il caricamento dei dati,
+  // così chi ha già studi non la vede mai comparire per sbaglio.
+  useEffect(() => {
+    const persistor = useAppStore.persist
+    if (persistor.hasHydrated()) return
+    return persistor.onFinishHydration(() => setHydrated(true))
+  }, [])
+
+  // Chi ha già dati: la guida conta come vista, in silenzio.
+  useEffect(() => {
+    if (hydrated && hasData && settings.welcomeGuideDone !== true) {
+      updateSettings({ welcomeGuideDone: true })
+    }
+  }, [hydrated, hasData, settings.welcomeGuideDone, updateSettings])
+
+  const showWelcomeGuide = shouldShowWelcomeGuide({
+    done: settings.welcomeGuideDone,
+    hasData,
+    forced: welcomeGuideForced,
+    hydrated,
+  })
 
   useEffect(() => {
     setOpenGroup(null)
@@ -364,6 +408,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {showWelcomeGuide && <WelcomeGuide />}
       <a className="skip-link" href="#contenuto">Salta al contenuto</a>
       <aside className="sidebar">
         <div className="brand">

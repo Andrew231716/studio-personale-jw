@@ -567,6 +567,8 @@ export type NarrationEnginePref = 'neural' | 'device'
 export interface AppSettings {
   /** Semplice (default) nasconde i pannelli avanzati; Completa mostra tutto. */
   displayMode?: 'semplice' | 'completa'
+  /** Guida di benvenuto già vista o saltata: non si mostra più da sola. */
+  welcomeGuideDone?: boolean
   language: 'I' | 'E'
   theme: ThemeConfig
   features: FeatureFlags
