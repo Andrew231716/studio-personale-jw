@@ -34,6 +34,8 @@ import { MinisteroView } from './views/MinisteroView'
 import { DiscorsoView } from './views/DiscorsoView'
 import { DecisioniView } from './views/DecisioniView'
 import { OnlineStatus } from './components/OnlineStatus'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { UpdateNotice } from './components/UpdateNotice'
 import { PwaInstallHint } from './components/PwaInstallHint'
 import { ObiettiviDecisioniView } from './views/ObiettiviDecisioniView'
 import { AssistenteView } from './views/AssistenteView'
@@ -292,11 +294,13 @@ export default function App() {
       <main className="main">
         <div className="main-inner">
           <OnlineStatus />
+          <UpdateNotice />
           <PwaInstallHint />
           <InAppReminders />
           <StudySearch onOpenResult={openStudyResult} />
           <ViewIndex area={view} scope={viewContentRef} />
           <div className="jw-view-content" ref={viewContentRef}>
+          <ErrorBoundary resetKey={view}>
           {view === 'home' && <HomeView />}
           {view === 'argomenti' && <ArgomentiView />}
           {view === 'sessione' && <SessioneView />}
@@ -316,6 +320,7 @@ export default function App() {
           {view === 'obiettiviDecisioni' && <ObiettiviDecisioniView />}
           {view === 'assistente' && <AssistenteView />}
           {view === 'impostazioni' && <ImpostazioniView />}
+          </ErrorBoundary>
           </div>
         </div>
       </main>
