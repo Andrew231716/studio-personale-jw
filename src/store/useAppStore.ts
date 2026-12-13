@@ -2,7 +2,8 @@ import { repairBiblePlanTitle } from '../lib/biblePlanTitle'
 import { trackSyncChanges } from '../lib/icloud/merge'
 import type { SyncMetadata } from '../lib/icloud/types'
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { appStorage } from '../lib/appStorage'
 import {
   DEFAULT_PRACTICE_IDEAS,
   DEFAULT_REFLECTION_PROMPTS,
@@ -970,6 +971,7 @@ export const useAppStore = create<AppState>()(
     })),
     {
       name: 'studio-personale-jw-v1',
+      storage: createJSONStorage(() => appStorage),
       merge: (persisted, current) => {
         const p = (persisted || {}) as Partial<AppState>
         return {

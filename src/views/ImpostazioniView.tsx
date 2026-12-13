@@ -19,6 +19,7 @@ import {
 } from '../lib/bibleText'
 import { AI_PROVIDER_OPTIONS, GEMINI_MODEL_OPTIONS, probeAiEngine, supportedGeminiModel } from '../lib/ai'
 import { parseKeysText } from '../lib/aiKeys'
+import { clearAppState } from '../lib/appStorage'
 import { estimateTranscribeCapacity } from '../lib/transcribeCapacity'
 import { NARRATION_VOICES } from '../lib/speechNarration'
 import type {
@@ -880,7 +881,7 @@ export function ImpostazioniView() {
           <section className="study-settings-section">
             <h2>Dati locali</h2>
             <p className="muted">
-              Tutto resta nel tuo browser (localStorage). Nessun account richiesto.
+              I tuoi dati restano su questo dispositivo, in uno spazio più grande e sicuro (IndexedDB). Nessun account richiesto.
             </p>
             <button
               className="btn danger"
@@ -895,7 +896,7 @@ export function ImpostazioniView() {
                 }
                 void (async () => {
                   await clearOfflineBible()
-                  localStorage.removeItem('studio-personale-jw-v1')
+                  await clearAppState('studio-personale-jw-v1')
                   localStorage.removeItem('jw-studio-bible-verse-cache-v2')
                   localStorage.removeItem('jw-studio-bible-chapter-cache-v1')
                   for (const key of Object.keys(localStorage)) {
