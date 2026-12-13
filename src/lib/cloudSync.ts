@@ -9,6 +9,7 @@ import {
 } from '../store/useAppStore'
 import { mergeSnapshots, SYNC_COLLECTIONS } from './icloud/merge'
 import { readApiJson } from './apiJson'
+import { createSyncSnapshot } from './syncSnapshot'
 import type { ICloudSnapshot } from './icloud/types'
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'ready' | 'error' | 'offline'
@@ -23,7 +24,10 @@ let started = false
 let applyingRemote = false
 const listeners = new Set<Listener>()
 
+const snapshot = createSyncSnapshot(() => ({ status, lastSyncedAt, lastError }))
+
 function emit() {
+  snapshot.refresh()
   listeners.forEach((l) => l())
 }
 
@@ -34,7 +38,7 @@ function setStatus(next: CloudSyncStatus, error: string | null = null) {
 }
 
 export function getCloudSyncState() {
-  return { status, lastSyncedAt, lastError }
+  return snapshot.get()
 }
 
 export function subscribeCloudSync(listener: Listener): () => void {
