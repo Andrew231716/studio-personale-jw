@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { BibleReadingGuide } from '../components/BibleReadingGuide'
+import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { SectionProgress } from '../components/SectionProgress'
@@ -381,7 +382,7 @@ export function LettureBibbiaView() {
                     )}
                   </div>
                   <button
-                    className="btn"
+                    className="btn discreto"
                     type="button"
                     disabled={busy}
                     onClick={() => {
@@ -466,7 +467,7 @@ export function LettureBibbiaView() {
             </div>
             {(searchVerses.length > 0 || searchResources.length > 0) && (
               <button
-                className="btn"
+                className="btn secondary"
                 type="button"
                 style={{ marginTop: '0.75rem' }}
                 disabled={busy}
@@ -495,26 +496,33 @@ export function LettureBibbiaView() {
                     <h3 style={{ margin: '0.4rem 0 0' }}>{active.title}</h3>
                     {active.blurb && <p className="muted">{active.blurb}</p>}
                   </div>
-                </div>
-                {enrichmentError?.id === active.id && (
-                  <p className="muted" role="alert">{enrichmentError.message} Il percorso rimane salvato.</p>
-                )}
-                {!active.aiEnriched && (
-                  <div className="row">
-                    <button
-                      type="button"
-                      className="btn secondary"
-                      disabled={busy}
-                      onClick={() => void enrichPlan(active, active.query, true)}
-                    >
-                      {enrichmentError?.id === active.id ? 'Riprova approfondimento AI' : 'Aggiungi approfondimento AI'}
-                    </button>
+                  <AltroMenu ariaLabel="Altro: altre azioni per il percorso di lettura">
+                    {!active.aiEnriched && (
+                      <button type="button" disabled={busy} onClick={() => void enrichPlan(active, active.query, true)}>
+                        {enrichmentError?.id === active.id ? 'Riprova approfondimento AI' : 'Aggiungi approfondimento AI'}
+                      </button>
+                    )}
                     {enrichmentError?.id === active.id && (
-                      <button type="button" className="btn secondary" onClick={() => setView('impostazioni')}>
+                      <button type="button" onClick={() => setView('impostazioni')}>
                         Impostazioni AI
                       </button>
                     )}
-                  </div>
+                    {active.resources[0] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          for (const r of active.resources.slice(0, 5)) {
+                            saveResource(r, active.query)
+                          }
+                        }}
+                      >
+                        <BookmarkPlus size={14} /> Salva materiali
+                      </button>
+                    )}
+                  </AltroMenu>
+                </div>
+                {enrichmentError?.id === active.id && (
+                  <p className="muted" role="alert">{enrichmentError.message} Il percorso rimane salvato.</p>
                 )}
                 {orderedPlans.length > 1 && (
                   <div className="field">
@@ -619,7 +627,7 @@ export function LettureBibbiaView() {
                   />
                 </div>
                 <button
-                  className="btn secondary"
+                  className="btn discreto"
                   type="button"
                   disabled={!reflectionDraft.trim()}
                   onClick={addReflection}
@@ -634,8 +642,9 @@ export function LettureBibbiaView() {
                       <div className="row" style={{ justifyContent: 'space-between' }}>
                         <p style={{ margin: 0, flex: 1 }}>{r.text}</p>
                         <button
-                          className="btn secondary"
+                          className="btn discreto danger"
                           type="button"
+                          aria-label="Elimina riflessione"
                           onClick={() => removeReflection(r.id)}
                         >
                           <Trash2 size={14} />
@@ -654,21 +663,6 @@ export function LettureBibbiaView() {
                       <NotebookPen size={14} /> {linkedTopic ? 'Apri nel Quaderno' : 'Salva nel Quaderno'}
                     </span>
                   </button>
-                  {active.resources[0] && (
-                    <button
-                      className="btn secondary"
-                      type="button"
-                      onClick={() => {
-                        for (const r of active.resources.slice(0, 5)) {
-                          saveResource(r, active.query)
-                        }
-                      }}
-                    >
-                      <span className="row" style={{ gap: 6 }}>
-                        <BookmarkPlus size={14} /> Salva materiali
-                      </span>
-                    </button>
-                  )}
                 </div>
               </div>
             ) : (
@@ -729,8 +723,9 @@ export function LettureBibbiaView() {
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <strong>{p.title}</strong>
                     <button
-                      className="btn secondary"
+                      className="btn discreto danger"
                       type="button"
+                      aria-label={`Elimina percorso ${p.title}`}
                       onClick={(e) => {
                         e.stopPropagation()
                         removeBiblePlan(p.id)

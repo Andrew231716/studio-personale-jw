@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, Compass, Plus, Trash2 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { SectionProgress } from '../components/SectionProgress'
 import { uid } from '../lib/id'
@@ -59,8 +60,17 @@ export function ObiettiviDecisioniView() {
     <div className="stack">
       <SectionProgress section="obiettiviDecisioni" />
       <section className="panel">
-        <p className="section-kicker">Collegato a Decisioni</p>
-        <h2>Obiettivi delle decisioni</h2>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+          <div>
+            <p className="section-kicker">Collegato a Decisioni</p>
+            <h2>Obiettivi delle decisioni</h2>
+          </div>
+          <AltroMenu ariaLabel="Altro: altre azioni negli Obiettivi">
+            <button type="button" onClick={() => setView('decisioni')}>
+              <Compass size={16} /> Vai a Decisioni
+            </button>
+          </AltroMenu>
+        </div>
         <p className="lede">
           Qui gestisci progresso, modifiche ed eliminazioni degli obiettivi nati dalle decisioni.
           {totalGoals > 0 ? ` ${doneGoals}/${totalGoals} completati.` : ''}
@@ -94,7 +104,7 @@ export function ObiettiviDecisioniView() {
           <div className="empty">
             Nessuna decisione ancora.
             <div style={{ marginTop: '0.75rem' }}>
-              <button className="btn" type="button" onClick={() => setView('decisioni')}>
+              <button className="btn discreto" type="button" onClick={() => setView('decisioni')}>
                 <Compass size={16} /> Vai a Decisioni
               </button>
             </div>
@@ -151,7 +161,7 @@ export function ObiettiviDecisioniView() {
         <section className="panel empty">
           Nessun obiettivo ancora. Aggiungine uno sopra, oppure apri Decisioni e genera i passi.
           <div style={{ marginTop: '0.85rem' }}>
-            <button className="btn" type="button" onClick={() => setView('decisioni')}>
+            <button className="btn discreto" type="button" onClick={() => setView('decisioni')}>
               <Compass size={16} /> Vai a Decisioni
             </button>
           </div>
@@ -181,7 +191,7 @@ export function ObiettiviDecisioniView() {
                   </p>
                 </div>
                 <button
-                  className="btn secondary small"
+                  className="btn discreto small"
                   type="button"
                   onClick={() => {
                     setActiveDecision(decision.id)
@@ -205,7 +215,7 @@ export function ObiettiviDecisioniView() {
                           style={{ flex: 1, minWidth: 140 }}
                         />
                         <button
-                          className="btn accent small"
+                          className="btn secondary small"
                           type="button"
                           disabled={!draftTitle.trim()}
                           onClick={() => addGoal(decision.id, draftTitle)}
@@ -215,7 +225,7 @@ export function ObiettiviDecisioniView() {
                       </div>
                     ) : (
                       <button
-                        className="btn secondary small"
+                        className="btn discreto small"
                         type="button"
                         onClick={() => {
                           setNewGoalFor(decision.id)
@@ -258,18 +268,20 @@ export function ObiettiviDecisioniView() {
                             )}
                           </span>
                         </label>
-                        <button
-                          className="btn secondary small"
-                          type="button"
-                          aria-label={`Elimina obiettivo ${idx + 1}`}
-                          onClick={() =>
-                            updateDecision(decision.id, {
-                              goals: goals.filter((x) => x.id !== g.id),
-                            })
-                          }
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <AltroMenu ariaLabel={`Altro: altre azioni per l’obiettivo ${idx + 1}`}>
+                          <button
+                            type="button"
+                            className="danger"
+                            aria-label={`Elimina obiettivo ${idx + 1}`}
+                            onClick={() =>
+                              updateDecision(decision.id, {
+                                goals: goals.filter((x) => x.id !== g.id),
+                              })
+                            }
+                          >
+                            <Trash2 size={14} /> Elimina obiettivo
+                          </button>
+                        </AltroMenu>
                       </div>
                       <ExpandableField
                         label={`Obiettivo ${idx + 1}`}
@@ -336,7 +348,7 @@ export function ObiettiviDecisioniView() {
                     </div>
                   ))}
                   <button
-                    className="btn secondary"
+                    className="btn discreto"
                     type="button"
                     onClick={() => {
                       setNewGoalFor(decision.id)
@@ -356,7 +368,7 @@ export function ObiettiviDecisioniView() {
                         autoFocus
                       />
                       <button
-                        className="btn accent small"
+                        className="btn secondary small"
                         type="button"
                         disabled={!draftTitle.trim()}
                         onClick={() => addGoal(decision.id, draftTitle)}

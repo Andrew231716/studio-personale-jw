@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BookmarkPlus } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { NarrateButton } from '../components/NarrateButton'
 import { SectionProgress } from '../components/SectionProgress'
@@ -41,6 +42,7 @@ export function AssistenteView() {
   const [ctxDecisionId, setCtxDecisionId] = useState<string>(activeDecisionId || '')
   const [searchError, setSearchError] = useState('')
   const [failedPrompt, setFailedPrompt] = useState('')
+  const [showContext, setShowContext] = useState(false)
 
   useEffect(() => {
     setCtxTopicId(activeTopicId || '')
@@ -159,9 +161,49 @@ export function AssistenteView() {
               materiale, te lo dice chiaro: mai insegnamenti inventati.
             </p>
           </div>
+          <AltroMenu ariaLabel="Altro: altre azioni nell’Assistente">
+            <button type="button" onClick={() => setShowContext((value) => !value)}>
+              {showContext ? 'Nascondi contesto argomento/decisione' : 'Contesto argomento/decisione'}
+            </button>
+          {lastAssistant && topic && (
+            <button
+              type="button"
+              onClick={() => {
+                updateTopic(topic.id, {
+                  reflections: [
+                    {
+                      id: uid('ref'),
+                      prompt: 'Dall’assistente AI',
+                      response: lastAssistant.content.slice(0, 4000),
+                    },
+                    ...topic.reflections,
+                  ],
+                  status: topic.status === 'da_iniziare' ? 'in_corso' : topic.status,
+                })
+                setSaveHint(`Risposta inserita nel Quaderno «${topic.title}».`)
+                setActiveTopic(topic.id)
+              }}
+            >
+              Inserisci nel Quaderno
+            </button>
+          )}
+            {queriesUsed.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const q = queriesUsed[0] || input
+                if (!q.trim()) return
+                saveSearch(q)
+                setSaveHint(`Ricerca salvata in Da studiare: «${q}»`)
+              }}
+            >
+              <span className="row" style={{ gap: 6 }}>
+                <BookmarkPlus size={14} /> Salva ricerca
+              </span>
+            </button>
+            )}
           <button
-            className="btn secondary"
-            type="button"
+            type="button" className="danger"
             onClick={() => {
               clearAi()
               setSections([])
@@ -171,8 +213,11 @@ export function AssistenteView() {
           >
             Pulisci chat
           </button>
+          </AltroMenu>
+
         </div>
 
+        {showContext && (
         <div className="grid-2" style={{ marginBottom: '0.75rem' }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="ai-ctx-topic">Contesto argomento</label>
@@ -205,6 +250,7 @@ export function AssistenteView() {
             </select>
           </div>
         </div>
+        )}
 
         <div className="chat">
           {messages.length === 0 && (
@@ -251,6 +297,7 @@ export function AssistenteView() {
           ))}
         </div>
 
+        {messages.length === 0 && (
         <div className="chip-row" style={{ marginTop: '0.8rem' }}>
           {QUICK.map((q) => (
             <button key={q} className="chip" type="button" onClick={() => void send(q)}>
@@ -258,6 +305,7 @@ export function AssistenteView() {
             </button>
           ))}
         </div>
+        )}
 
         {searchError && (
           <p className="muted" style={{ margin: '0.65rem 0 0' }}>
@@ -286,29 +334,7 @@ export function AssistenteView() {
           <button className="btn" type="button" disabled={busy} onClick={() => void send()}>
             {busy ? 'Sto pensando…' : 'Invia'}
           </button>
-          {lastAssistant && topic && (
-            <button
-              className="btn secondary"
-              type="button"
-              onClick={() => {
-                updateTopic(topic.id, {
-                  reflections: [
-                    {
-                      id: uid('ref'),
-                      prompt: 'Dall’assistente AI',
-                      response: lastAssistant.content.slice(0, 4000),
-                    },
-                    ...topic.reflections,
-                  ],
-                  status: topic.status === 'da_iniziare' ? 'in_corso' : topic.status,
-                })
-                setSaveHint(`Risposta inserita nel Quaderno «${topic.title}».`)
-                setActiveTopic(topic.id)
-              }}
-            >
-              Inserisci nel Quaderno
-            </button>
-          )}
+
         </div>
         {saveHint && (
           <p className="muted" style={{ margin: '0.5rem 0 0' }}>
@@ -327,20 +353,7 @@ export function AssistenteView() {
             <p className="muted search-meta" style={{ margin: 0, flex: 1 }}>
               Ricerche: {queriesUsed.map((q) => `«${q}»`).join(' · ')}
             </p>
-            <button
-              className="btn secondary"
-              type="button"
-              onClick={() => {
-                const q = queriesUsed[0] || input
-                if (!q.trim()) return
-                saveSearch(q)
-                setSaveHint(`Ricerca salvata in Da studiare: «${q}»`)
-              }}
-            >
-              <span className="row" style={{ gap: 6 }}>
-                <BookmarkPlus size={14} /> Salva ricerca
-              </span>
-            </button>
+
           </div>
         )}
         {saveHint && <p className="muted">{saveHint}</p>}
@@ -369,7 +382,7 @@ export function AssistenteView() {
                       compact
                     />
                     <button
-                      className="btn secondary"
+                      className="btn discreto"
                       type="button"
                       onClick={() => {
                         const saved = saveResource(

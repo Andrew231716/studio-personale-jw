@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, BookOpen, Download, Square, Upload } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { SyncSimplePanel } from '../components/SyncSimplePanel'
 import { TrashPanel } from '../components/TrashPanel'
 import {
@@ -223,7 +224,19 @@ export function ImpostazioniView() {
       />
       <SyncSimplePanel />
       <section className="panel">
-        <h2 id="settings-data">Backup degli studi</h2>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+          <h2 id="settings-data">Backup degli studi</h2>
+          <AltroMenu ariaLabel="Altro: altre azioni per il backup">
+            <button type="button" disabled={backupBusy} onClick={() => fileRef.current?.click()}>
+              <Upload size={16} />{' '}
+              {backupBusy
+                ? 'Importo…'
+                : importMode === 'merge'
+                  ? 'Importa e unisci'
+                  : 'Importa e sostituisci'}
+            </button>
+          </AltroMenu>
+        </div>
         {lastBackup && <p className="muted">Ultima copia salvata · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
         <p className="lede">
           Salva una copia di tutto: studi, diario, decisioni e impostazioni.
@@ -243,19 +256,6 @@ export function ImpostazioniView() {
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn accent" type="button" onClick={() => void exportBackup()}>
             <Download size={16} /> Esporta backup JSON
-          </button>
-          <button
-            className="btn secondary"
-            type="button"
-            disabled={backupBusy}
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={16} />{' '}
-            {backupBusy
-              ? 'Importo…'
-              : importMode === 'merge'
-                ? 'Importa e unisci'
-                : 'Importa e sostituisci'}
           </button>
           <input
             ref={fileRef}

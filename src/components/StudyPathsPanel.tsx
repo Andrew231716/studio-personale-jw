@@ -1,3 +1,4 @@
+import { AltroMenu } from './AltroMenu'
 import { useState } from 'react'
 import { Check, ExternalLink, Plus, Route, Trash2 } from 'lucide-react'
 import { confirmInApp, showUndoToast } from './confirmInApp'
@@ -65,6 +66,13 @@ export function StudyPathsPanel() {
           <h2>Un tema, settimana dopo settimana</h2>
           <p className="lede">Crea un percorso con tappe ordinate. Ogni tappa ha un obiettivo semplice e un materiale da cercare su jw.org.</p>
         </div>
+        {selected && (
+          <AltroMenu ariaLabel="Altro: altre azioni per il percorso di studio">
+            <button type="button" className="danger" onClick={remove}>
+              <Trash2 size={16} /> Elimina percorso
+            </button>
+          </AltroMenu>
+        )}
       </div>
 
       <div className="field">
@@ -85,14 +93,14 @@ export function StudyPathsPanel() {
             {[2, 3, 4, 6, 8, 12].map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        <button className="btn accent" type="button" onClick={create}><Route size={16} /> Crea percorso</button>
+        <button className="btn secondary" type="button" onClick={create}><Route size={16} /> Crea percorso</button>
       </div>
       {message && <p className="muted">{message}</p>}
 
       {paths.length > 0 && (
         <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
           {paths.map((p) => (
-            <button key={p.id} type="button" className={`btn small ${selected?.id === p.id ? 'accent' : 'secondary'}`}
+            <button key={p.id} type="button" className={`btn small ${selected?.id === p.id ? '' : 'secondary'}`}
               onClick={() => setSelectedId(p.id)}>
               {p.title} · {pathProgress(p).done}/{pathProgress(p).total}
             </button>
@@ -112,7 +120,7 @@ export function StudyPathsPanel() {
               <div className="list-item" key={step.id}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <strong>{step.done ? '✓ ' : ''}{step.title}</strong>
-                  <button type="button" className={`btn small ${step.done ? 'secondary' : 'accent'}`} onClick={() => toggleStep(step.id)}>
+                  <button type="button" className={`btn small ${step.done ? 'discreto' : 'secondary'}`} onClick={() => toggleStep(step.id)}>
                     <Check size={14} /> {step.done ? 'Segna da fare' : 'Segna fatta'}
                   </button>
                 </div>
@@ -131,7 +139,6 @@ export function StudyPathsPanel() {
               updatePath(selected.id, { steps: [...selected.steps, { id: uid('tappa'), title: newStep.trim(), goal: '', materialTitle: '', materialUrl: '', done: false }] })
               setNewStep('')
             }}><Plus size={16} /> Aggiungi tappa</button>
-            <button type="button" className="btn danger" onClick={remove}><Trash2 size={16} /> Elimina percorso</button>
           </div>
           <div className="field">
             <label htmlFor="path-final">Verifica finale gentile</label>

@@ -103,7 +103,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
             </p>
           </div>
           <button
-            className="btn"
+            className="btn discreto"
             type="button"
             disabled={busy}
             onClick={() => enabled ? void runSync() : useAppStore.getState().setView('impostazioni')}

@@ -294,6 +294,18 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     await clickButton(window, 'Modifica')
     await clickButton(window, 'Salva scheda')
     await waitFor(window, () => text(window).includes('Scheda salvata'), 'scheda salvata')
+    // Stampa sta in «Altro» (semplificazione priorità 4): prima si apre il menu.
+    const altroButton = [...window.document.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') || '').includes('scheda conversazione'),
+    ) as HTMLButtonElement | undefined
+    assert.ok(altroButton, 'pulsante Altro della scheda conversazione')
+    assert.equal(altroButton.getAttribute('aria-expanded'), 'false', 'Altro chiuso di default')
+    altroButton.click()
+    await waitFor(
+      window,
+      () => altroButton.getAttribute('aria-expanded') === 'true',
+      'menu Altro aperto',
+    )
     await clickButton(window, 'Stampa scheda')
     assert.equal(
       (window as unknown as Record<string, unknown>).__printed,

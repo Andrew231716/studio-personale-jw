@@ -1440,7 +1440,7 @@ export function DiscorsoView() {
                   <Save size={16} /> Salva
                 </button>
               )}
-              <button className="btn secondary" type="button" onClick={createNew} disabled={captureSectionId != null}>
+              <button className="btn discreto" type="button" onClick={createNew} disabled={captureSectionId != null}>
                 <Plus size={16} /> Nuovo
               </button>
             </div>

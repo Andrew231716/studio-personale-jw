@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { RotateCcw, Trash2 } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { TRASH_DAYS, TRASH_KIND_LABELS, pruneTrash, trashDaysLeft } from '../lib/trash'
+import { AltroMenu } from './AltroMenu'
 import { confirmInApp } from './confirmInApp'
 
 /**
@@ -19,7 +20,28 @@ export function TrashPanel() {
 
   return (
     <section className="panel" aria-label="Cestino">
-      <h2 id="settings-trash">Cestino</h2>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+        <h2 id="settings-trash">Cestino</h2>
+        {items.length > 0 && (
+          <AltroMenu ariaLabel="Altro: altre azioni per il cestino">
+          <button
+            className="danger"
+              type="button"
+            onClick={async () => {
+              const ok = await confirmInApp({
+                title: 'Svuotare il cestino?',
+                message: `${items.length} ${items.length === 1 ? 'elemento verrà cancellato' : 'elementi verranno cancellati'} per sempre. Non si può annullare.`,
+                confirmLabel: 'Svuota il cestino',
+                danger: true,
+              })
+              if (ok) emptyTrash()
+            }}
+          >
+            <Trash2 size={16} /> Svuota il cestino
+          </button>
+          </AltroMenu>
+        )}
+      </div>
       <p className="lede">
         Ciò che elimini resta qui per {TRASH_DAYS} giorni: puoi ripristinarlo con un tocco.
         Dopo {TRASH_DAYS} giorni viene cancellato da solo.
@@ -70,8 +92,9 @@ export function TrashPanel() {
                     >
                       <RotateCcw size={16} /> Ripristina
                     </button>
+                    <AltroMenu ariaLabel={`Altro: altre azioni per ${entry.title}`}>
                     <button
-                      className="btn danger"
+                      className="danger"
                       type="button"
                       onClick={async () => {
                         const ok = await confirmInApp({
@@ -85,27 +108,13 @@ export function TrashPanel() {
                     >
                       <Trash2 size={16} /> Cancella per sempre
                     </button>
+                    </AltroMenu>
                   </span>
                 </div>
               )
             })}
           </div>
-          <button
-            className="btn danger"
-            type="button"
-            style={{ marginTop: '0.8rem' }}
-            onClick={async () => {
-              const ok = await confirmInApp({
-                title: 'Svuotare il cestino?',
-                message: `${items.length} ${items.length === 1 ? 'elemento verrà cancellato' : 'elementi verranno cancellati'} per sempre. Non si può annullare.`,
-                confirmLabel: 'Svuota il cestino',
-                danger: true,
-              })
-              if (ok) emptyTrash()
-            }}
-          >
-            <Trash2 size={16} /> Svuota il cestino
-          </button>
+
         </>
       )}
     </section>

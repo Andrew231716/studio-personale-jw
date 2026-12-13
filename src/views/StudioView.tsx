@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Archive, BookMarked, FileText, PlayCircle, RotateCcw, Trash2 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
 import { JwOpenButtons } from '../components/JwOpenButtons'
@@ -307,12 +308,12 @@ export function StudioView() {
                 <div className="decision-fold-body archive-topic-body">
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginBottom: '0.75rem' }}>
                     {reading && (
-                      <button className="btn secondary small" type="button" onClick={() => openBibleReadingPlan(reading.id)}>
+                      <button className="btn discreto small" type="button" onClick={() => openBibleReadingPlan(reading.id)}>
                         Torna al percorso biblico
                       </button>
                     )}
                     <button
-                      className="btn accent small"
+                      className="btn secondary small"
                       type="button"
                       onClick={() => {
                         reopenTopic(t.id)
@@ -322,29 +323,17 @@ export function StudioView() {
                     >
                       <RotateCcw size={14} /> Riapri nel Quaderno
                     </button>
-                    <button
-                      className="btn secondary small"
-                      type="button"
-                      disabled={!!exportBusy}
-                      onClick={() => void exportArchivedTopic(t, 'pdf')}
-                    >
-                      <FileText size={14} /> PDF
-                    </button>
-                    <button
-                      className="btn secondary small"
-                      type="button"
-                      disabled={!!exportBusy}
-                      onClick={() => void exportArchivedTopic(t, 'epub')}
-                    >
-                      <BookMarked size={14} /> EPUB
-                    </button>
-                    <button
-                      className="btn danger small"
-                      type="button"
-                      onClick={() => deleteTopicById(t)}
-                    >
-                      <Trash2 size={14} /> Elimina
-                    </button>
+                    <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
+                      <button type="button" disabled={!!exportBusy} onClick={() => void exportArchivedTopic(t, 'pdf')}>
+                        <FileText size={14} /> Esporta PDF
+                      </button>
+                      <button type="button" disabled={!!exportBusy} onClick={() => void exportArchivedTopic(t, 'epub')}>
+                        <BookMarked size={14} /> Esporta EPUB
+                      </button>
+                      <button type="button" className="danger" onClick={() => deleteTopicById(t)}>
+                        <Trash2 size={14} /> Elimina argomento
+                      </button>
+                    </AltroMenu>
                   </div>
                   {t.interest.trim() && (
                     <div className="field">
@@ -502,24 +491,6 @@ export function StudioView() {
             ) : (
               <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <h2 style={{ margin: 0 }}>{topic.title}</h2>
-                <button
-                  className="btn secondary small"
-                  type="button"
-                  onClick={() => {
-                    setTitleDraft(topic.title)
-                    setEditingTitle(true)
-                  }}
-                >
-                  Rinomina
-                </button>
-                <button
-                  className="btn danger small"
-                  type="button"
-                  aria-label={`Elimina argomento ${topic.title}`}
-                  onClick={deleteEntireTopic}
-                >
-                  <Trash2 size={14} /> Elimina tutto
-                </button>
               </div>
             )}
             <p className="lede">
@@ -527,8 +498,59 @@ export function StudioView() {
               quaderno; le sessioni finite le rivedi nel Diario.
             </p>
           </div>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
             <span className="badge">{statusLabel(topic.status)}</span>
+            <AltroMenu ariaLabel="Altro: altre azioni nel Quaderno">
+              <button
+                type="button"
+                onClick={() => {
+                  setTitleDraft(topic.title)
+                  setEditingTitle(true)
+                }}
+              >
+                Rinomina argomento
+              </button>
+              <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('tutto')}>
+                {aiBusyKind === 'tutto' ? 'Elaboro…' : 'AI: struttura sul contenuto'}
+              </button>
+              <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('obiettivi')}>
+                {aiBusyKind === 'obiettivi' ? 'Elaboro…' : 'AI: obiettivi'}
+              </button>
+              <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('riflessione')}>
+                {aiBusyKind === 'riflessione' ? 'Elaboro…' : 'AI: riflessioni'}
+              </button>
+              <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('risposte')}>
+                {aiBusyKind === 'risposte' ? 'Elaboro…' : 'AI: domande'}
+              </button>
+              <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('pratiche')}>
+                {aiBusyKind === 'pratiche' ? 'Elaboro…' : 'AI: pratiche'}
+              </button>
+              <button type="button" onClick={() => setView('diario')}>
+                <BookMarked size={16} /> Diario{topicSessions.length > 0 ? ` (${topicSessions.length})` : ''}
+              </button>
+              <button type="button" disabled={!!exportBusy} onClick={() => void exportTopic('pdf')}>
+                <FileText size={16} /> {exportBusy === 'pdf' ? 'PDF…' : 'Esporta PDF'}
+              </button>
+              <button type="button" disabled={!!exportBusy} onClick={() => void exportTopic('epub')}>
+                <BookMarked size={16} /> {exportBusy === 'epub' ? 'EPUB…' : 'Esporta EPUB'}
+              </button>
+              <button
+                type="button"
+                disabled={hasUpcoming}
+                title={hasUpcoming ? 'Hai altri giorni programmati: togli gli eventi o lascialo attivo' : undefined}
+                onClick={completeAndArchive}
+              >
+                <Archive size={16} /> Completa e archivia
+              </button>
+              <button
+                type="button"
+                className="danger"
+                aria-label={`Elimina argomento ${topic.title}`}
+                onClick={deleteEntireTopic}
+              >
+                <Trash2 size={14} /> Elimina tutto
+              </button>
+            </AltroMenu>
             {openList.length > 1 && (
               <select
                 value={topic.id}
@@ -550,57 +572,11 @@ export function StudioView() {
             <PlayCircle size={16} /> Sessione guidata
           </button>
           {originalReading && (
-            <button className="btn secondary" type="button" onClick={() => openBibleReadingPlan(originalReading.id)}>
+            <button className="btn discreto" type="button" onClick={() => openBibleReadingPlan(originalReading.id)}>
               <BookMarked size={16} /> Torna al percorso biblico
             </button>
           )}
         </div>
-        <details className="study-options">
-          <summary>AI, esportazione e altre azioni</summary>
-          <div className="row study-actions">
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={aiBusy}
-              onClick={() => void helpElaborate('tutto')}
-            >
-              {aiBusyKind === 'tutto' ? 'Elaboro…' : 'AI: struttura sul contenuto'}
-            </button>
-            <button className="btn secondary" type="button" onClick={() => setView('diario')}>
-              <BookMarked size={16} /> Diario
-              {topicSessions.length > 0 ? ` (${topicSessions.length})` : ''}
-            </button>
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={!!exportBusy}
-              onClick={() => void exportTopic('pdf')}
-            >
-              <FileText size={16} /> {exportBusy === 'pdf' ? 'PDF…' : 'Esporta PDF'}
-            </button>
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={!!exportBusy}
-              onClick={() => void exportTopic('epub')}
-            >
-              <BookMarked size={16} /> {exportBusy === 'epub' ? 'EPUB…' : 'Esporta EPUB'}
-            </button>
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={hasUpcoming}
-              title={
-                hasUpcoming
-                  ? 'Hai altri giorni programmati: togli gli eventi o lascialo attivo'
-                  : undefined
-              }
-              onClick={completeAndArchive}
-            >
-              <Archive size={16} /> Completa e archivia
-            </button>
-          </div>
-        </details>
         {hasUpcoming && (
           <p className="muted" style={{ margin: '0.45rem 0 0' }}>
             Hai altri studi programmati per questo argomento: resta attivo finché non li
@@ -731,21 +707,13 @@ export function StudioView() {
         <section className="panel">
           <div className="section-head">
             <h3>Obiettivi</h3>
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={aiBusy}
-              onClick={() => void helpElaborate('obiettivi')}
-            >
-              {aiBusyKind === 'obiettivi' ? 'Elaboro…' : 'AI: obiettivi'}
-            </button>
           </div>
           <div className="stack">
             {topic.objectives.map((obj, idx) => (
               <div key={`obj-${idx}`} className="stack">
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
                   <button
-                    className="btn secondary small"
+                    className="btn discreto danger small"
                     type="button"
                     aria-label={`Elimina obiettivo ${idx + 1}`}
                     onClick={() =>
@@ -771,7 +739,7 @@ export function StudioView() {
               </div>
             ))}
             <button
-              className="btn secondary"
+              className="btn discreto"
               type="button"
               onClick={() =>
                 updateTopic(topic.id, {
@@ -843,14 +811,6 @@ export function StudioView() {
       <section className="panel notebook-tab-panel" hidden={notebookTab !== 'notes'}>
         <div className="section-head">
           <h3>Punti di riflessione</h3>
-          <button
-            className="btn secondary"
-            type="button"
-            disabled={aiBusy}
-            onClick={() => void helpElaborate('riflessione')}
-          >
-            {aiBusyKind === 'riflessione' ? 'Elaboro…' : 'AI: riflessioni'}
-          </button>
         </div>
         <div className="stack">
           {topic.reflections.map((r, idx) => (
@@ -858,7 +818,7 @@ export function StudioView() {
               <a className="chip" href={`#notebook-reflection-${r.id}`}>Riflessione {idx + 1}</a>
               <div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button
-                  className="btn secondary small"
+                  className="btn discreto danger small"
                   type="button"
                   aria-label={`Elimina riflessione ${idx + 1}`}
                   onClick={() =>
@@ -899,7 +859,7 @@ export function StudioView() {
             </div>
           ))}
           <button
-            className="btn secondary"
+            className="btn discreto"
             type="button"
             onClick={() =>
               updateTopic(topic.id, {
@@ -918,21 +878,13 @@ export function StudioView() {
       <section className="panel notebook-tab-panel" hidden={notebookTab !== 'notes'}>
         <div className="section-head">
           <h3>Domande</h3>
-          <button
-            className="btn secondary"
-            type="button"
-            disabled={aiBusy}
-            onClick={() => void helpElaborate('risposte')}
-          >
-            {aiBusyKind === 'risposte' ? 'Elaboro…' : 'AI: domande'}
-          </button>
         </div>
         <div className="stack">
           {topic.questions.map((q, idx) => (
             <div key={q.id} className="stack">
               <div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button
-                  className="btn secondary small"
+                  className="btn discreto danger small"
                   type="button"
                   aria-label={`Elimina domanda ${idx + 1}`}
                   onClick={() =>
@@ -973,7 +925,7 @@ export function StudioView() {
             </div>
           ))}
           <button
-            className="btn secondary"
+            className="btn discreto"
             type="button"
             onClick={() =>
               updateTopic(topic.id, {
@@ -992,14 +944,6 @@ export function StudioView() {
       <section className="panel study-jump notebook-tab-panel" hidden={notebookTab !== 'practice'} id="notebook-practice">
         <div className="section-head">
           <h3>Cose pratiche da provare</h3>
-          <button
-            className="btn secondary"
-            type="button"
-            disabled={aiBusy}
-            onClick={() => void helpElaborate('pratiche')}
-          >
-            {aiBusyKind === 'pratiche' ? 'Elaboro…' : 'AI: pratiche'}
-          </button>
         </div>
         <div className="stack">
           {topic.practices.map((p, idx) => (
@@ -1020,7 +964,7 @@ export function StudioView() {
                   <span className="muted">Provata</span>
                 </label>
                 <button
-                  className="btn secondary small"
+                  className="btn discreto danger small"
                   type="button"
                   aria-label={`Elimina pratica ${idx + 1}`}
                   onClick={() =>
@@ -1061,7 +1005,7 @@ export function StudioView() {
             </div>
           ))}
           <button
-            className="btn secondary"
+            className="btn discreto"
             type="button"
             onClick={() =>
               updateTopic(topic.id, {

@@ -8,6 +8,7 @@ import {
   PlayCircle,
   Trash2,
 } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { SectionProgress } from '../components/SectionProgress'
 import { StudyFlowGuide } from '../components/StudyFlowGuide'
 import { exportSummaryEpub, exportSummaryPdf } from '../lib/exportStudy'
@@ -51,6 +52,8 @@ export function DiarioView() {
   const [shareId, setShareId] = useState('')
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
+  const [showShare, setShowShare] = useState(false)
+  const [showExport, setShowExport] = useState(false)
   const stats = useMemo(
     () => computeGentleStats({ sessions, topics, decisions, biblePlans }),
     [sessions, topics, decisions, biblePlans],
@@ -222,6 +225,7 @@ export function DiarioView() {
           Decisioni riviste: {stats.decisionsReviewed} · Letture completate: {stats.readingsCompleted} · Sessioni totali: {stats.totalSessions}
         </p>
       </section>
+      {showShare && (
       <section className="panel" aria-label="Condividi una scheda">
         <h3>Condividi una scheda</h3>
         <p className="muted">Un PDF pulito di una sola scheda, senza i tuoi appunti privati. Su iPhone scegli tu dove inviarlo.</p>
@@ -243,15 +247,28 @@ export function DiarioView() {
             </select>
           </div>
         </div>
-        <button className="btn" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
+        <button className="btn secondary" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
           {shareBusy ? 'Preparo il PDF…' : 'Condividi come PDF'}
         </button>
         {shareItems.length === 0 && <p className="muted">Non hai ancora schede di questo tipo.</p>}
         {shareMessage && <p className="muted" role="status">{shareMessage}</p>}
       </section>
+      )}
       <section className="panel">
-        <p className="section-kicker">4 · Diario</p>
-        <h2>Sessioni già fatte</h2>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+          <div>
+            <p className="section-kicker">4 · Diario</p>
+            <h2>Sessioni già fatte</h2>
+          </div>
+          <AltroMenu ariaLabel="Altro: altre azioni nel Diario">
+            <button type="button" onClick={() => setShowShare((value) => !value)}>
+              {showShare ? 'Nascondi condivisione scheda' : 'Condividi una scheda (PDF)'}
+            </button>
+            <button type="button" onClick={() => setShowExport((value) => !value)}>
+              {showExport ? 'Nascondi esportazione riepilogo' : 'Esporta riepilogo (EPUB o PDF)'}
+            </button>
+          </AltroMenu>
+        </div>
         <input type="search" aria-label="Cerca nel diario" placeholder="Cerca nel diario"
           value={query} onChange={(event) => setQuery(event.target.value)} />
         <p className="lede">
@@ -415,7 +432,7 @@ export function DiarioView() {
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                     {s.topicId && s.practice?.trim() && !practiced && (
                       <button
-                        className="btn accent small"
+                        className="btn secondary small"
                         type="button"
                         onClick={() => markPracticed(s.topicId!, s.practice!, true)}
                       >
@@ -433,7 +450,7 @@ export function DiarioView() {
                     )}
                     {s.topicId && (
                       <button
-                        className="btn secondary small"
+                        className="btn discreto small"
                         type="button"
                         onClick={() => setActiveTopic(s.topicId)}
                       >
@@ -441,15 +458,15 @@ export function DiarioView() {
                       </button>
                     )}
                     <button
-                      className="btn secondary small"
+                      className="btn discreto small"
                       type="button"
                       onClick={() => startSession(s.topicId)}
                     >
                       <PlayCircle size={14} /> Nuova sessione
                     </button>
+                    <AltroMenu ariaLabel={`Altro: altre azioni per la sessione ${s.topicTitle}`}>
                     {linked && linked.status !== 'completato' && (
                       <button
-                        className="btn secondary small"
                         type="button"
                         onClick={() => archiveTopic(linked.id)}
                       >
@@ -458,7 +475,6 @@ export function DiarioView() {
                     )}
                     {linked && linked.status === 'completato' && (
                       <button
-                        className="btn secondary small"
                         type="button"
                         onClick={() => reopenTopic(linked.id)}
                       >
@@ -466,7 +482,7 @@ export function DiarioView() {
                       </button>
                     )}
                     <button
-                      className="btn danger small"
+                      className="danger"
                       type="button"
                       onClick={async () => {
                         const ok = await confirmInApp({
@@ -481,8 +497,9 @@ export function DiarioView() {
                         showUndoToast('Sessione eliminata dal Diario.', () => useAppStore.setState(snapshot))
                       }}
                     >
-                      <Trash2 size={14} /> Elimina
+                      <Trash2 size={14} /> Elimina sessione
                     </button>
+                    </AltroMenu>
                   </div>
                 </article>
                 </div>
@@ -492,6 +509,7 @@ export function DiarioView() {
         )}
       </section>
 
+      {showExport && (
       <section className="panel">
         <p className="section-kicker">Esporta</p>
         <h2>Riepilogo in un unico file</h2>
@@ -534,7 +552,7 @@ export function DiarioView() {
 
         <div className="row">
           <button
-            className="btn accent"
+            className="btn secondary"
             type="button"
             disabled={!!busy}
             onClick={() => void runExport('epub')}
@@ -542,7 +560,7 @@ export function DiarioView() {
             <BookMarked size={16} /> {busy === 'epub' ? 'Creo EPUB…' : 'Scarica EPUB'}
           </button>
           <button
-            className="btn"
+            className="btn discreto"
             type="button"
             disabled={!!busy}
             onClick={() => void runExport('pdf')}
@@ -557,6 +575,7 @@ export function DiarioView() {
         </p>
         {message && <p className="muted">{message}</p>}
       </section>
+      )}
     </div>
   )
 }

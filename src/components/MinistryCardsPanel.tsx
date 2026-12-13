@@ -1,3 +1,4 @@
+import { AltroMenu } from './AltroMenu'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Copy, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
@@ -218,7 +219,7 @@ export function MinistryCardsPanel() {
               <button
                 key={card.id}
                 type="button"
-                className={`btn ${selected?.id === card.id ? 'accent' : 'secondary'}`}
+                className={`btn ${selected?.id === card.id ? '' : 'secondary'}`}
                 aria-pressed={selected?.id === card.id}
                 onClick={() => {
                   setSelectedId(card.id)
@@ -234,19 +235,21 @@ export function MinistryCardsPanel() {
           {selected && !editing && (
             <>
               {sheet(selected, false)}
-              <div className="row no-print" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <button className="btn" type="button" onClick={startEdit}>
+              <div className="row no-print" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
+                <button className="btn secondary" type="button" onClick={startEdit}>
                   <Pencil size={16} /> Modifica
                 </button>
-                <button className="btn secondary" type="button" onClick={() => window.print()}>
-                  <Printer size={16} /> Stampa scheda
-                </button>
-                <button className="btn secondary" type="button" onClick={duplicate}>
-                  <Copy size={16} /> Duplica
-                </button>
-                <button className="btn danger" type="button" onClick={() => void remove()}>
-                  <Trash2 size={16} /> Elimina
-                </button>
+                <AltroMenu ariaLabel="Altro: altre azioni per la scheda conversazione">
+                  <button type="button" onClick={() => window.print()}>
+                    <Printer size={16} /> Stampa scheda
+                  </button>
+                  <button type="button" onClick={duplicate}>
+                    <Copy size={16} /> Duplica scheda
+                  </button>
+                  <button type="button" className="danger" onClick={() => void remove()}>
+                    <Trash2 size={16} /> Elimina scheda
+                  </button>
+                </AltroMenu>
               </div>
               <p className="muted no-print" style={{ marginBottom: 0 }}>
                 La stampa mostra solo questa scheda, pulita. Su iPhone si apre l’anteprima: da lì
@@ -305,7 +308,7 @@ export function MinistryCardsPanel() {
                   Salva scheda
                 </button>
                 <button
-                  className="btn secondary"
+                  className="btn discreto"
                   type="button"
                   onClick={() => setEditing(false)}
                 >

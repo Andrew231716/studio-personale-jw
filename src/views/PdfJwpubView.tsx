@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { BookOpen, Library, FileUp, NotebookPen } from 'lucide-react'
+import { AltroMenu } from '../components/AltroMenu'
 import { SectionProgress } from '../components/SectionProgress'
 import type { PdfExtractResult } from '../lib/pdfExtract'
 import { useAppStore } from '../store/useAppStore'
@@ -115,12 +116,52 @@ export function PdfJwpubView() {
     }
   }
 
+  function createTopicFromExtract() {
+    if (!extract) return
+
+                const excerpt = extract.pages
+                  .slice(0, 3)
+                  .map((p) => p.text)
+                  .filter(Boolean)
+                  .join('\n\n')
+                  .slice(0, 2500)
+                const id = createTopic(
+                  title || extract.title || 'Studio da PDF',
+                  'Creato da un PDF caricato nell’app',
+                )
+                const topic = useAppStore.getState().topics.find((t) => t.id === id)
+                updateTopic(id, {
+                  status: 'in_corso',
+                  reflections: [
+                    {
+                      id: `pdf-${Date.now()}`,
+                      prompt: 'Estratto dal PDF (prime pagine)',
+                      response: excerpt || '(Nessun testo estratto)',
+                    },
+                    ...(topic?.reflections || []),
+                  ],
+                })
+                setActiveTopic(id)
+                setMessage('Argomento creato nel Quaderno con un estratto del PDF.')
+                }
+
   return (
     <div className="stack">
       <SectionProgress section="pdfJwpub" />
       <section className="panel">
-        <p className="section-kicker">Documenti</p>
-        <h2>PDF → EPUB</h2>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+          <div>
+            <p className="section-kicker">Documenti</p>
+            <h2>PDF → EPUB</h2>
+          </div>
+          {extract && (
+            <AltroMenu ariaLabel="Altro: altre azioni per il PDF">
+              <button type="button" onClick={createTopicFromExtract}>
+                <NotebookPen size={16} /> Crea argomento nel Quaderno
+              </button>
+            </AltroMenu>
+          )}
+        </div>
         <ol className="jw-workflow" aria-label="Passaggi della conversione">
           <li aria-current={!file ? 'step' : undefined}>Scegli il PDF</li>
           <li aria-current={file && !extract ? 'step' : undefined}>Leggi l’anteprima</li>
@@ -189,7 +230,7 @@ export function PdfJwpubView() {
             {busy === 'epub' ? 'Creo EPUB…' : 'Crea EPUB'}
           </button>
           <button
-            className="btn"
+            className="btn discreto"
             type="button"
             disabled={!file || !!busy}
             onClick={() => void runRead()}
@@ -197,40 +238,7 @@ export function PdfJwpubView() {
             <BookOpen size={16} />
             {busy === 'read' ? 'Leggo…' : 'Leggi nell’app'}
           </button>
-          {extract && (
-            <button
-              className="btn secondary"
-              type="button"
-              onClick={() => {
-                const excerpt = extract.pages
-                  .slice(0, 3)
-                  .map((p) => p.text)
-                  .filter(Boolean)
-                  .join('\n\n')
-                  .slice(0, 2500)
-                const id = createTopic(
-                  title || extract.title || 'Studio da PDF',
-                  'Creato da un PDF caricato nell’app',
-                )
-                const topic = useAppStore.getState().topics.find((t) => t.id === id)
-                updateTopic(id, {
-                  status: 'in_corso',
-                  reflections: [
-                    {
-                      id: `pdf-${Date.now()}`,
-                      prompt: 'Estratto dal PDF (prime pagine)',
-                      response: excerpt || '(Nessun testo estratto)',
-                    },
-                    ...(topic?.reflections || []),
-                  ],
-                })
-                setActiveTopic(id)
-                setMessage('Argomento creato nel Quaderno con un estratto del PDF.')
-              }}
-            >
-              <NotebookPen size={16} /> Crea argomento nel Quaderno
-            </button>
-          )}
+
         </div>
 
         {progress && <p className="muted">{progress}</p>}

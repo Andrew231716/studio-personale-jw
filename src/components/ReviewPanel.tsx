@@ -81,11 +81,11 @@ export function ReviewPanel() {
                   {nextReviewLabel(card)}
                 </p>
                 <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  <button className="btn accent" type="button" onClick={() => remember(card)}>
+                  <button className="btn secondary" type="button" onClick={() => remember(card)}>
                     <Check size={16} /> Lo ricordo
                   </button>
                   <button
-                    className="btn secondary"
+                    className="btn discreto"
                     type="button"
                     onClick={() => reviewAgain(card)}
                   >
