@@ -565,6 +565,8 @@ export type NarrationVoicePref =
 export type NarrationEnginePref = 'neural' | 'device'
 
 export interface AppSettings {
+  /** Semplice (default) nasconde i pannelli avanzati; Completa mostra tutto. */
+  displayMode?: 'semplice' | 'completa'
   language: 'I' | 'E'
   theme: ThemeConfig
   features: FeatureFlags

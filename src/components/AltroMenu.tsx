@@ -14,10 +14,13 @@ export function AltroMenu({
   children,
   label = 'Altro',
   ariaLabel,
+  advancedOnly = false,
 }: {
   children: ReactNode
   label?: string
   ariaLabel?: string
+  /** Solo in modalità Completa: in Semplice il menu sparisce. */
+  advancedOnly?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -44,7 +47,7 @@ export function AltroMenu({
   }, [open])
 
   return (
-    <div className="altro-menu" ref={wrapRef}>
+    <div className={`altro-menu${advancedOnly ? ' advanced-only' : ''}`} ref={wrapRef}>
       <button
         ref={buttonRef}
         type="button"

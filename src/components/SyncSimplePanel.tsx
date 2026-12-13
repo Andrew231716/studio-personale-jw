@@ -70,7 +70,7 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
 
       {recommendedPanel}
 
-      <details className="panel study-options">
+      <details className="panel study-options advanced-only">
         <summary>{advancedLabel}</summary>
         <p className="muted">
           Serve solo in casi particolari. Se l’hai già attiva, continua a funzionare: qui non si

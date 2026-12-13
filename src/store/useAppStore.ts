@@ -14,6 +14,7 @@ import { normalizeMinistryCards } from '../lib/ministryCards'
 import { normalizeReviewProgress } from '../lib/review'
 import { normalizeStudyPaths } from '../lib/studyPaths'
 import { normalizeDiscourseTrials } from '../lib/discourseTrials'
+import { normalizeDisplayMode } from '../lib/displayMode'
 import {
   normalizeTrash,
   pruneTrash,
@@ -72,6 +73,7 @@ const defaultTheme: ThemeConfig = {
 }
 
 const defaultSettings: AppSettings = {
+  displayMode: 'semplice',
   language: 'I',
   theme: defaultTheme,
   features: {
@@ -350,6 +352,7 @@ export function mergeAppSettings(
   return {
     ...base,
     ...incoming,
+    displayMode: normalizeDisplayMode(incoming.displayMode ?? base.displayMode),
     features: {
       ...base.features,
       ...(incoming.features || {}),
