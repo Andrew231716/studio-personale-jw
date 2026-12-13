@@ -4,6 +4,7 @@ import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
 import { SectionProgress } from '../components/SectionProgress'
 import { StudyFlowGuide } from '../components/StudyFlowGuide'
+import { StudyPathsPanel } from '../components/StudyPathsPanel'
 import {
   activeTopics,
   archivedTopics,
@@ -66,6 +67,7 @@ export function ArgomentiView() {
     <div className="stack">
       <StudyFlowGuide current="argomenti" />
       <SectionProgress section="argomenti" />
+      <StudyPathsPanel />
       <div className="split">
         <section className="panel">
           <div className="section-head">

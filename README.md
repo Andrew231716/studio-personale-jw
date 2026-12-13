@@ -7,6 +7,7 @@ App web per programmare lo studio personale, approfondire argomenti, riflettere 
 - **Home «Oggi»**: il prossimo passo concreto (sessione da riprendere, studio programmato, decisione da rivedere, lettura del giorno) e lo stato dei dati in una frase chiara
 - **Sessione guidata**: 8 passi (preghiera → obiettivo → materiale → meditazione → pratica) con progresso e serie giorni
 - **Calendario Apple**: programma il prossimo studio e scarica un file `.ics` con promemoria
+- **Percorso di studio**: tema a tappe settimanali con materiale jw.org collegato e verifica finale gentile
 - **Argomenti**: elenco personale + ricerca live su jw.org con suggerimenti
 - **Quaderno**: obiettivi, punti di riflessione, domande, pratiche, programma
 - **Diario**: tutti gli studi fatti + riepilogo giorno/settimana/mese in PDF, EPUB o pacchetto `.jwlibrary`

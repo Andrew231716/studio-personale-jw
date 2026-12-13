@@ -352,6 +352,53 @@ export interface MinistryConversationCard {
   updatedAt: string
 }
 
+export interface StudyPathStep {
+  id: string
+  title: string
+  goal: string
+  materialTitle: string
+  /** Solo link/ricerca jw.org: nessun contenuto copiato. */
+  materialUrl: string
+  done: boolean
+  doneAt?: string
+}
+
+export interface StudyPath {
+  id: string
+  title: string
+  theme: string
+  topicId: string | null
+  weeks: number
+  steps: StudyPathStep[]
+  finalReflection: string
+  completedAt?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface DiscourseTrialSection {
+  sectionId: string
+  title: string
+  targetSeconds: number
+  seconds: number
+  words: number
+}
+
+export interface DiscourseTrial {
+  id: string
+  discourseId: string
+  discourseTitle: string
+  sections: DiscourseTrialSection[]
+  totalSeconds: number
+  targetSeconds: number
+  words: number
+  wordsPerMinute: number
+  pauses: Array<{ atSecond: number; seconds: number }>
+  feedback: string[]
+  createdAt: string
+  updatedAt: string
+}
+
 export type MinistryAssistKind = 'riassunto' | 'schema' | 'spunto' | 'scritture' | 'presentazione'
 
 export interface MinistryAssistNote {

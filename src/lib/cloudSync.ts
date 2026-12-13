@@ -13,6 +13,8 @@ import { createSyncSnapshot } from './syncSnapshot'
 import { normalizeTrash } from './trash'
 import { normalizeMinistryCards } from './ministryCards'
 import { normalizeReviewProgress } from './review'
+import { normalizeStudyPaths } from './studyPaths'
+import { normalizeDiscourseTrials } from './discourseTrials'
 import type { ICloudSnapshot } from './icloud/types'
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'ready' | 'error' | 'offline'
@@ -95,6 +97,8 @@ function snapshotFromStore(): ICloudSnapshot {
     bibleReadingPlans: s.bibleReadingPlans,
     ministryNotes: s.ministryNotes,
     ministryCards: s.ministryCards,
+    studyPaths: s.studyPaths,
+    discourseTrials: s.discourseTrials,
     reviewProgress: s.reviewProgress,
     discourseNotes: s.discourseNotes,
     activeDiscourseId: s.activeDiscourseId,
@@ -127,6 +131,8 @@ function applySnapshot(snapshot: ICloudSnapshot) {
       bibleReadingPlans: (snapshot.bibleReadingPlans || []).map(repairBiblePlanTitle),
       ministryNotes: snapshot.ministryNotes || [],
       ministryCards: normalizeMinistryCards(snapshot.ministryCards),
+      studyPaths: normalizeStudyPaths(snapshot.studyPaths),
+      discourseTrials: normalizeDiscourseTrials(snapshot.discourseTrials),
       reviewProgress: normalizeReviewProgress(snapshot.reviewProgress),
       discourseNotes: snapshot.discourseNotes || [],
       activeDiscourseId: snapshot.activeDiscourseId ?? null,

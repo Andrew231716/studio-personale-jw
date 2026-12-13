@@ -1,0 +1,147 @@
+import { useState } from 'react'
+import { Check, ExternalLink, Plus, Route, Trash2 } from 'lucide-react'
+import { confirmInApp, showUndoToast } from './confirmInApp'
+import { createStudyPath, FINAL_CHECK_QUESTIONS, pathProgress } from '../lib/studyPaths'
+import { uid } from '../lib/id'
+import { useAppStore } from '../store/useAppStore'
+
+/** Piano di studio a percorso: tappe settimanali su un tema (proposta 22). */
+export function StudyPathsPanel() {
+  const topics = useAppStore((s) => s.topics)
+  const paths = useAppStore((s) => s.studyPaths)
+  const addPath = useAppStore((s) => s.addStudyPath)
+  const updatePath = useAppStore((s) => s.updateStudyPath)
+  const removePath = useAppStore((s) => s.removeStudyPath)
+  const [title, setTitle] = useState('')
+  const [topicId, setTopicId] = useState('')
+  const [weeks, setWeeks] = useState(4)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [newStep, setNewStep] = useState('')
+  const [message, setMessage] = useState('')
+
+  const selected = paths.find((p) => p.id === selectedId) || paths[0] || null
+  const progress = selected ? pathProgress(selected) : null
+
+  function create() {
+    const topic = topics.find((t) => t.id === topicId) || null
+    const name = title.trim() || topic?.title || ''
+    if (!name) { setMessage('Scrivi un tema, oppure scegli un argomento già creato.'); return }
+    const path = createStudyPath({ title: name, topic, weeks })
+    addPath(path)
+    setSelectedId(path.id)
+    setTitle('')
+    setMessage(`Percorso «${path.title}» creato: ${path.weeks} tappe, una a settimana.`)
+  }
+
+  function toggleStep(stepId: string) {
+    if (!selected) return
+    const steps = selected.steps.map((s) =>
+      s.id === stepId ? { ...s, done: !s.done, doneAt: !s.done ? new Date().toISOString() : undefined } : s)
+    const allDone = steps.length > 0 && steps.every((s) => s.done)
+    const completedAt = allDone ? selected.completedAt || steps.map((s) => s.doneAt || '').sort().at(-1) : undefined
+    updatePath(selected.id, { steps, completedAt })
+  }
+
+  async function remove() {
+    if (!selected) return
+    const ok = await confirmInApp({
+      title: 'Eliminare questo percorso?',
+      message: `«${selected.title}» resta nel Cestino (Impostazioni) per 30 giorni: puoi ripristinarlo.`,
+      confirmLabel: 'Elimina', danger: true,
+    })
+    if (!ok) return
+    const before = useAppStore.getState()
+    const snapshot = { studyPaths: before.studyPaths, trash: before.trash }
+    removePath(selected.id)
+    setSelectedId(null)
+    showUndoToast(`Percorso «${selected.title}» eliminato.`, () => useAppStore.setState(snapshot))
+  }
+
+  return (
+    <section className="panel" style={{ marginTop: '1rem' }}>
+      <div className="section-head">
+        <div>
+          <p className="section-kicker">Percorso di studio</p>
+          <h2>Un tema, settimana dopo settimana</h2>
+          <p className="lede">Crea un percorso con tappe ordinate. Ogni tappa ha un obiettivo semplice e un materiale da cercare su jw.org.</p>
+        </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="path-title">Tema del percorso</label>
+        <input id="path-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Es. La preghiera" />
+      </div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <label>
+          Da un argomento già creato{' '}
+          <select value={topicId} onChange={(e) => setTopicId(e.target.value)} aria-label="Argomento di partenza">
+            <option value="">Nessuno, tema nuovo</option>
+            {topics.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+          </select>
+        </label>
+        <label>
+          Settimane{' '}
+          <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-label="Numero di settimane">
+            {[2, 3, 4, 6, 8, 12].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <button className="btn accent" type="button" onClick={create}><Route size={16} /> Crea percorso</button>
+      </div>
+      {message && <p className="muted">{message}</p>}
+
+      {paths.length > 0 && (
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
+          {paths.map((p) => (
+            <button key={p.id} type="button" className={`btn small ${selected?.id === p.id ? 'accent' : 'secondary'}`}
+              onClick={() => setSelectedId(p.id)}>
+              {p.title} · {pathProgress(p).done}/{pathProgress(p).total}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selected && progress && (
+        <div className="stack" style={{ marginTop: '1rem' }}>
+          <strong>{selected.title}</strong>
+          <p className="muted" style={{ margin: 0 }}>
+            {progress.done} tappe fatte su {progress.total} ({progress.percent}%).
+            {progress.next ? ` Prossima tappa: ${progress.next.title}.` : ' Tutte le tappe sono fatte: complimenti!'}
+          </p>
+          <div className="list">
+            {selected.steps.map((step) => (
+              <div className="list-item" key={step.id}>
+                <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <strong>{step.done ? '✓ ' : ''}{step.title}</strong>
+                  <button type="button" className={`btn small ${step.done ? 'secondary' : 'accent'}`} onClick={() => toggleStep(step.id)}>
+                    <Check size={14} /> {step.done ? 'Segna da fare' : 'Segna fatta'}
+                  </button>
+                </div>
+                {step.goal && <p className="muted" style={{ margin: '0.25rem 0' }}>{step.goal}</p>}
+                {step.materialUrl && (
+                  <a href={step.materialUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink size={14} /> {step.materialTitle || 'Cerca su jw.org'}
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <input value={newStep} onChange={(e) => setNewStep(e.target.value)} placeholder="Nuova tappa…" aria-label="Nuova tappa" style={{ flex: 1, minWidth: 160 }} />
+            <button type="button" className="btn secondary" disabled={!newStep.trim()} onClick={() => {
+              updatePath(selected.id, { steps: [...selected.steps, { id: uid('tappa'), title: newStep.trim(), goal: '', materialTitle: '', materialUrl: '', done: false }] })
+              setNewStep('')
+            }}><Plus size={16} /> Aggiungi tappa</button>
+            <button type="button" className="btn danger" onClick={remove}><Trash2 size={16} /> Elimina percorso</button>
+          </div>
+          <div className="field">
+            <label htmlFor="path-final">Verifica finale gentile</label>
+            <p className="muted" style={{ margin: '0 0 0.35rem' }}>{FINAL_CHECK_QUESTIONS.join(' ')}</p>
+            <textarea id="path-final" rows={4} value={selected.finalReflection}
+              onChange={(e) => updatePath(selected.id, { finalReflection: e.target.value })}
+              placeholder="Scrivi con calma, senza voti: cosa porti con te da questo percorso?" />
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
