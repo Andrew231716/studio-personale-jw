@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { SimpleTabs } from '../components/SimpleFlow'
+import { MINISTRY_MAIN_TABS, isMinistryMainTab, type MinistryTab } from '../lib/simpleFlows'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { MinistryCardsPanel } from '../components/MinistryCardsPanel'
 import { NarrateButton } from '../components/NarrateButton'
@@ -35,7 +37,6 @@ import {
 import { useAppStore } from '../store/useAppStore'
 import type { JwResult, MinistryAssistKind } from '../types'
 
-type Tab = 'aiuto' | 'conversazioni' | 'articoli' | 'video'
 
 export function MinisteroView() {
   const language = useAppStore((s) => s.settings.language)
@@ -63,7 +64,9 @@ export function MinisteroView() {
   const [editing, setEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
   const [editContent, setEditContent] = useState('')
-  const [tab, setTab] = useState<Tab>('aiuto')
+  // 14 · Ministero a schede: Conversazioni · Visite; il resto sta in «Altro».
+  const [tab, setTab] = useState<MinistryTab>('conversazioni')
+  const [showSources, setShowSources] = useState(false)
   const [videoCat, setVideoCat] = useState<string>(MINISTRY_VIDEO_CATEGORIES[0].key)
   const [videos, setVideos] = useState<LatestMediaItem[]>([])
   const [articles, setArticles] = useState<JwResult[]>([])
@@ -103,7 +106,7 @@ export function MinisteroView() {
     setBusy(true)
     setError('')
     setHint('')
-    setTab('aiuto')
+    setTab('visite')
     try {
       const note = await buildMinistryAssist({
         kind: useKind,
@@ -133,7 +136,7 @@ export function MinisteroView() {
     setBusy(true)
     setError('')
     setHint('')
-    setTab('aiuto')
+    setTab('visite')
     try {
       const focus = await resolveMinistryLink(raw, language)
       const useTopic = ministryDisplayTitle(topic, focus.title)
@@ -212,7 +215,7 @@ export function MinisteroView() {
     setEditing(false)
   }
 
-  function goTab(next: Tab) {
+  function goTab(next: MinistryTab) {
     setError('')
     setHint('')
     setEditing(false)
@@ -227,22 +230,35 @@ export function MinisteroView() {
           <div>
             <h2>Ministero</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Preparazione e analisi sulle <strong>fonti ufficiali</strong> del ministero; la ricerca
-              materiale esplora invece <strong>tutto jw.org</strong>.
+              Due schede: <strong>Conversazioni</strong> per le tue schede per tema,{' '}
+              <strong>Visite</strong> per preparare cosa dire. Articoli, video e fonti sono in
+              «Altro».
             </p>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni nel Ministero">
-            <button type="button" onClick={() => setShowLink((value) => !value)}>
+            <button type="button" onClick={() => goTab('articoli')}>
+              Cerca articoli su jw.org
+            </button>
+            <button type="button" onClick={() => goTab('video')}>
+              Video ministero
+            </button>
+            <button type="button" onClick={() => setShowSources((value) => !value)}>
+              {showSources ? 'Nascondi le fonti' : `Fonti per la preparazione (${MINISTRY_CORE_SOURCES.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowLink((value) => !value)
+                goTab('visite')
+              }}
+            >
               {showLink ? 'Nascondi link jw.org' : 'Crea da link jw.org'}
             </button>
           </AltroMenu>
         </div>
 
-        <details className="decision-fold archive-topic-fold" style={{ marginBottom: '0.85rem' }}>
-          <summary className="decision-fold-summary">
-            Fonti per analisi e preparazione ({MINISTRY_CORE_SOURCES.length})
-          </summary>
-          <div className="decision-fold-body archive-topic-body">
+        {showSources && (
+          <div className="decision-fold-body archive-topic-body" style={{ marginBottom: '0.85rem' }}>
             <p className="muted" style={{ margin: '0 0 0.5rem' }}>
               Usate solo quando prepari o analizzi una scheda. Per trovare materiale apri la scheda
               «Articoli» e cerca su tutto il sito.
@@ -256,31 +272,25 @@ export function MinisteroView() {
               ))}
             </ul>
           </div>
-        </details>
+        )}
 
-        <div className="seg-tabs" role="tablist" aria-label="Sezioni ministero">
-          {(
-            [
-              ['aiuto', 'Scheda'],
-              ['conversazioni', 'Conversazioni'],
-              ['articoli', 'Articoli'],
-              ['video', 'Video'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className={`chip ${tab === id ? 'active' : ''}`}
-              onClick={() => goTab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SimpleTabs
+          tabs={MINISTRY_MAIN_TABS}
+          value={isMinistryMainTab(tab) ? tab : 'visite'}
+          onChange={goTab}
+          ariaLabel="Schede del Ministero"
+        />
+        {!isMinistryMainTab(tab) && (
+          <p className="muted" style={{ margin: '0 0 0.85rem' }}>
+            <button type="button" className="btn discreto small" onClick={() => goTab('visite')}>
+              ← Torna a Visite
+            </button>{' '}
+            Sei in «{tab === 'articoli' ? 'Cerca articoli' : 'Video ministero'}» (da Altro).
+          </p>
+        )}
+        {tab === 'visite' && <p className="section-kicker">Prepara una visita</p>}
 
-        {(tab === 'aiuto' || Boolean(linkPaste.trim())) && (
+        {(tab === 'visite' || Boolean(linkPaste.trim())) && (
           <div className="field" style={{ marginBottom: '0.85rem' }}>
             <label htmlFor="min-kind">Cosa vuoi preparare?</label>
             <select id="min-kind" value={kind} onChange={(event) => setKind(event.target.value as MinistryAssistKind)}>
@@ -294,7 +304,7 @@ export function MinisteroView() {
           </div>
         )}
 
-        {tab !== 'conversazioni' && (
+        {(tab === 'visite' || tab === 'articoli') && (
           <>
         <div className="field">
           <label htmlFor="min-topic">
@@ -312,7 +322,7 @@ export function MinisteroView() {
                 if (e.key === 'Enter') {
                   e.preventDefault()
                   if (tab === 'articoli') void runArticleSearch()
-                  else if (tab === 'aiuto') void generate()
+                  else if (tab === 'visite') void generate()
                 }
               }}
               style={{ flex: 1, minWidth: 160 }}
@@ -327,7 +337,7 @@ export function MinisteroView() {
                 <Search size={16} />
                 {searchBusy ? 'Cerco…' : 'Cerca'}
               </button>
-            ) : tab === 'aiuto' ? (
+            ) : tab === 'visite' ? (
               <button
                 className="btn"
                 type="button"
@@ -342,7 +352,7 @@ export function MinisteroView() {
         </div>
 
         {(showLink || linkPaste.trim()) && (
-        <div className="field" style={{ marginBottom: tab === 'aiuto' ? '0.85rem' : 0 }}>
+        <div className="field" style={{ marginBottom: tab === 'visite' ? '0.85rem' : 0 }}>
           <label htmlFor="min-link">Oppure link jw.org (video / articolo)</label>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             <input
@@ -374,7 +384,7 @@ export function MinisteroView() {
           </>
         )}
 
-        {tab === 'aiuto' && (
+        {tab === 'visite' && (
           <details className="jw-suggested-topics" style={{ marginBottom: 0 }}>
             <summary>Temi rapidi</summary>
             <div className="chip-row">
@@ -410,7 +420,7 @@ export function MinisteroView() {
 
       {tab === 'conversazioni' && <MinistryCardsPanel />}
 
-      {tab === 'aiuto' && (
+      {tab === 'visite' && (
         <div className="stack">
           <section className="panel">
             {busy && (

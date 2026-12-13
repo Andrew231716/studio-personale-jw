@@ -14,6 +14,13 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { StepFlow, StepNav } from '../components/SimpleFlow'
+import {
+  DECISION_FLOW_STEPS,
+  decisionStepAt,
+  decisionStepIndex,
+  type DecisionStep,
+} from '../lib/simpleFlows'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
 import { JwOpenButtons } from '../components/JwOpenButtons'
@@ -74,6 +81,8 @@ export function DecisioniView() {
   const [newTopicTitle, setNewTopicTitle] = useState('')
   const [verseDraft, setVerseDraft] = useState('')
   const [materialFilter, setMaterialFilter] = useState<'tutti' | 'bible' | 'video' | 'article'>('tutti')
+  // 12 · Decisioni a passi: un passo alla volta, tutto raggiungibile dai passi in alto.
+  const [stepPick, setStepPick] = useState<{ decisionId: string; step: DecisionStep } | null>(null)
 
   const decision = useMemo(
     () => decisions.find((d) => d.id === activeDecisionId) || decisions[0] || null,
@@ -216,6 +225,20 @@ export function DecisioniView() {
   }
 
   const isDecided = decision?.status === 'decisa'
+  // Una decisione già presa si apre sulla Conclusione; una nuova dalla Scelta.
+  const step: DecisionStep =
+    decision && stepPick?.decisionId === decision.id
+      ? stepPick.step
+      : isDecided
+        ? 'conclusione'
+        : 'scelta'
+  const stepIndex = decisionStepIndex(step)
+  function goStep(next: DecisionStep) {
+    if (decision) setStepPick({ decisionId: decision.id, step: next })
+    requestAnimationFrame(() =>
+      document.getElementById('decision-step-top')?.scrollIntoView({ block: 'start' }),
+    )
+  }
 
   function linkTopic(topicId: string) {
     if (!decision) return
@@ -341,7 +364,11 @@ export function DecisioniView() {
       <SectionProgress section="decisioni" />
       <div className="split split-aside-main">
       <div className="stack">
-        <section className="panel">
+        <details className="panel decision-fold" open={!decision}>
+          <summary className="decision-fold-summary">
+            Le tue decisioni{decisions.length ? ` (${decisions.length})` : ''} · Nuova decisione
+          </summary>
+          <div className="decision-fold-body stack">
           <h2>Decisioni</h2>
           <p className="muted">
             Scrivi la scelta. Poi guarda pro e contro con calma, con scritture e
@@ -418,10 +445,12 @@ export function DecisioniView() {
             ))}
             {decisions.length === 0 && <div className="empty">Nessuna decisione ancora.</div>}
           </div>
-        </section>
+          </div>
+        </details>
 
-        <section className="panel">
-          <h3>Passi con l’aiuto di jw.org</h3>
+        <details className="panel decision-fold">
+          <summary className="decision-fold-summary">Passi con l’aiuto di jw.org</summary>
+          <div className="decision-fold-body">
           <div className="steps">
             {DECISION_STEPS.map((s, i) => (
               <div className="step" key={s.id}>
@@ -435,7 +464,8 @@ export function DecisioniView() {
               </div>
             ))}
           </div>
-        </section>
+          </div>
+        </details>
       </div>
 
       <div className="stack">
@@ -443,7 +473,19 @@ export function DecisioniView() {
           <div className="panel empty">Seleziona o crea una decisione.</div>
         ) : (
           <>
-            {isDecided && (
+            <div id="decision-step-top" className="study-jump" tabIndex={-1}>
+              <StepFlow
+                steps={DECISION_FLOW_STEPS}
+                current={stepIndex + 1}
+                onSelect={(number) => goStep(decisionStepAt(number - 1))}
+                ariaLabel="Passi della decisione"
+              />
+              <p className="muted step-hint">
+                Passo {stepIndex + 1} di {DECISION_FLOW_STEPS.length} ·{' '}
+                {DECISION_FLOW_STEPS[stepIndex].hint}
+              </p>
+            </div>
+            {isDecided && step === 'conclusione' && (
               <>
                 <section className="panel decision-final-panel">
                   <div className="section-head">
@@ -598,18 +640,7 @@ export function DecisioniView() {
               </>
             )}
 
-            <details
-              className={isDecided ? 'panel decision-fold' : 'decision-fold-passthrough'}
-              open={!isDecided ? true : undefined}
-            >
-              {isDecided && (
-                <summary className="decision-fold-summary">
-                  Tutti i dettagli (cosa conta, materiali, riflessione…)
-                </summary>
-              )}
-              <div className={isDecided ? 'decision-fold-body stack' : 'contents-stack'}>
-
-            {!isDecided && (
+            {!isDecided && step === 'scelta' && (
             <section className="panel" id="dec-contesto">
               <div className="section-head">
                 <h2 style={{ margin: 0 }}>Dettaglio decisione</h2>
@@ -656,32 +687,6 @@ export function DecisioniView() {
                     Elimina decisione
                   </button>
                                 </AltroMenu>
-              </div>
-              <div className="chip-row" style={{ marginBottom: '0.75rem' }}>
-                {(
-                  [
-                    ['dec-contesto', 'Contesto'],
-                    ['dec-argomenti', 'Argomenti'],
-                    ['dec-priorita', 'Priorità'],
-                    ['dec-materiale', 'Materiale'],
-                    ['dec-conclusione', 'Conclusione'],
-                    ['dec-ai', 'AI'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="chip"
-                    onClick={() =>
-                      document.getElementById(id)?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start',
-                      })
-                    }
-                  >
-                    {label}
-                  </button>
-                ))}
               </div>
               <ExpandableField
                 label="Titolo"
@@ -749,7 +754,7 @@ export function DecisioniView() {
             </section>
             )}
 
-            {isDecided && (
+            {isDecided && step === 'scelta' && (
               <section className="panel">
                 <ExpandableField
                   label="Contesto"
@@ -795,7 +800,7 @@ export function DecisioniView() {
               </section>
             )}
 
-            {recap && (
+            {recap && step === 'conclusione' && (
               <section className="panel" id="decision-recap">
                 <div className="section-head">
                   <div>
@@ -830,6 +835,7 @@ export function DecisioniView() {
               </section>
             )}
 
+            {step === 'materiale' && (
             <section className="panel" id="dec-argomenti">
               <div className="section-head">
                 <div>
@@ -926,7 +932,10 @@ export function DecisioniView() {
                 </div>
               </div>
             </section>
+            )}
 
+            {step === 'procontro' && (
+              <>
             <section className="panel" id="dec-priorita">
               <h3>Priorità</h3>
               <div className="stack">
@@ -1020,7 +1029,10 @@ export function DecisioniView() {
                 onChange={(cons) => updateDecision(decision.id, { cons })}
               />
             </div>
+              </>
+            )}
 
+            {step === 'materiale' && (
             <section className="panel" id="dec-materiale">
               <div className="section-head">
                 <div>
@@ -1137,22 +1149,25 @@ export function DecisioniView() {
                 )}
               </div>
             </section>
+            )}
 
+            {step === 'conclusione' && !isDecided && (
             <section className="panel" id="dec-conclusione">
               <div className="section-head">
                 <h3>Conclusione dai dati</h3>
                 <div className="row">
-                  <button className="btn secondary" type="button" onClick={() => recompute(decision.id)}>
+                  <button className="btn discreto" type="button" onClick={() => recompute(decision.id)}>
                     Genera conclusione
                   </button>
-                  <button
-                    className="btn secondary"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void askDecisionAi()}
-                  >
-                    {busy ? 'AI in corso…' : 'AI: elabora decisione'}
-                  </button>
+                  <AltroMenu ariaLabel="Altro: altre azioni per la conclusione">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void askDecisionAi()}
+                    >
+                      {busy ? 'AI in corso…' : 'AI: elabora decisione'}
+                    </button>
+                  </AltroMenu>
                 </div>
               </div>
               <ExpandableField
@@ -1187,12 +1202,14 @@ export function DecisioniView() {
                 </div>
               )}
             </section>
+            )}
 
+            {step === 'conclusione' && (
             <section className="panel" id="dec-ai">
               <div className="section-head">
                 <div>
                   <p className="section-kicker">Guardati dentro con onestà</p>
-                  <h3>La decisione che ho preso</h3>
+                  <h3>{isDecided ? 'Vedere chiaro' : 'La decisione che ho preso'}</h3>
                   <p className="lede">
                     Scrivi con onestà cosa hai scelto e perché. Poi l’analisi usa solo materiali di
                     jw.org per capire se la scelta risulta ragionevole e lucida, senza lasciarsi
@@ -1201,6 +1218,8 @@ export function DecisioniView() {
                 </div>
               </div>
 
+              {!isDecided && (
+              <>
               <ExpandableField
                 label="Decisione presa"
                 value={decision.chosenDecision || ''}
@@ -1231,6 +1250,8 @@ export function DecisioniView() {
                 placeholder="Scrivi perché l’hai scelta, con onestà. Per esempio: paura, desiderio, stanchezza o pressione degli altri."
                 rows={8}
               />
+              </>
+              )}
 
               <div className="row" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: 8 }}>
                 <button
@@ -1351,11 +1372,9 @@ export function DecisioniView() {
                 </div>
               )}
             </section>
+            )}
 
-              </div>
-            </details>
-
-            {!isDecided && (
+            {!isDecided && step === 'conclusione' && (
               <>
                 <section className="panel" id="decision-conclusions">
                   <div className="section-head">
@@ -1436,6 +1455,19 @@ export function DecisioniView() {
                 />
               </>
             )}
+
+            <StepNav
+              canBack={stepIndex > 0}
+              onBack={() => goStep(decisionStepAt(stepIndex - 1))}
+              canNext={stepIndex < DECISION_FLOW_STEPS.length - 1}
+              onNext={() => goStep(decisionStepAt(stepIndex + 1))}
+              backLabel={stepIndex > 0 ? DECISION_FLOW_STEPS[stepIndex - 1].label : 'Indietro'}
+              nextLabel={
+                stepIndex < DECISION_FLOW_STEPS.length - 1
+                  ? `Avanti: ${DECISION_FLOW_STEPS[stepIndex + 1].label}`
+                  : 'Ultimo passo'
+              }
+            />
           </>
         )}
       </div>

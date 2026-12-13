@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { BookOpen, Library, FileUp, NotebookPen } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { StepFlow } from '../components/SimpleFlow'
+import { PDF_STEPS, canOpenPdfStep } from '../lib/simpleFlows'
 import { SectionProgress } from '../components/SectionProgress'
 import type { PdfExtractResult } from '../lib/pdfExtract'
 import { useAppStore } from '../store/useAppStore'
@@ -22,6 +24,8 @@ export function PdfJwpubView() {
   const [error, setError] = useState('')
   const [extract, setExtract] = useState<PdfExtractResult | null>(null)
   const [pageIdx, setPageIdx] = useState(0)
+  // 16 · PDF a 3 passi: 1 scegli il file, 2 aspetta e leggi, 3 salva.
+  const [step, setStep] = useState(1)
 
   const page = useMemo(() => {
     if (!extract?.pages.length) return null
@@ -33,6 +37,7 @@ export function PdfJwpubView() {
     setMessage('')
     setExtract(null)
     setPageIdx(0)
+    setStep(1)
     setFile(next)
     if (!next) {
       setTitle('')
@@ -49,6 +54,7 @@ export function PdfJwpubView() {
       return
     }
     setTitle(next.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim())
+    setStep(2)
   }
 
   async function ensureExtract(): Promise<PdfExtractResult> {
@@ -73,6 +79,7 @@ export function PdfJwpubView() {
     try {
       const result = await ensureExtract()
       setPageIdx(0)
+      setStep(3)
       setProgress('')
       setMessage(
         result.fullText.trim()
@@ -104,9 +111,10 @@ export function PdfJwpubView() {
         title: title.trim() || undefined,
       })
       setExtract(result.extract)
+      setStep(3)
       setProgress('')
       setMessage(
-        `EPUB scaricato (${result.fileName}, ${result.pageCount} pagine). Aprilo con Libri / Apple Books.`,
+        `EPUB scaricato (${result.fileName}, ${result.pageCount} pagine). Su iPhone lo trovi di solito in File → Download: aprilo con Libri / Apple Books.`,
       )
     } catch (e) {
       setProgress('')
@@ -119,31 +127,31 @@ export function PdfJwpubView() {
   function createTopicFromExtract() {
     if (!extract) return
 
-                const excerpt = extract.pages
-                  .slice(0, 3)
-                  .map((p) => p.text)
-                  .filter(Boolean)
-                  .join('\n\n')
-                  .slice(0, 2500)
-                const id = createTopic(
-                  title || extract.title || 'Studio da PDF',
-                  'Creato da un PDF caricato nell’app',
-                )
-                const topic = useAppStore.getState().topics.find((t) => t.id === id)
-                updateTopic(id, {
-                  status: 'in_corso',
-                  reflections: [
-                    {
-                      id: `pdf-${Date.now()}`,
-                      prompt: 'Estratto dal PDF (prime pagine)',
-                      response: excerpt || '(Nessun testo estratto)',
-                    },
-                    ...(topic?.reflections || []),
-                  ],
-                })
-                setActiveTopic(id)
-                setMessage('Argomento creato nel Quaderno con un estratto del PDF.')
-                }
+    const excerpt = extract.pages
+      .slice(0, 3)
+      .map((p) => p.text)
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 2500)
+    const id = createTopic(
+      title || extract.title || 'Studio da PDF',
+      'Creato da un PDF caricato nell’app',
+    )
+    const topic = useAppStore.getState().topics.find((t) => t.id === id)
+    updateTopic(id, {
+      status: 'in_corso',
+      reflections: [
+        {
+          id: `pdf-${Date.now()}`,
+          prompt: 'Estratto dal PDF (prime pagine)',
+          response: excerpt || '(Nessun testo estratto)',
+        },
+        ...(topic?.reflections || []),
+      ],
+    })
+    setActiveTopic(id)
+    setMessage('Argomento creato nel Quaderno con un estratto del PDF.')
+    }
 
   return (
     <div className="stack">
@@ -159,100 +167,172 @@ export function PdfJwpubView() {
               <button type="button" onClick={createTopicFromExtract}>
                 <NotebookPen size={16} /> Crea argomento nel Quaderno
               </button>
+              <button type="button" onClick={() => setStep(1)}>
+                Scegli un altro file
+              </button>
             </AltroMenu>
           )}
         </div>
-        <ol className="jw-workflow" aria-label="Passaggi della conversione">
-          <li aria-current={!file ? 'step' : undefined}>Scegli il PDF</li>
-          <li aria-current={file && !extract ? 'step' : undefined}>Leggi l’anteprima</li>
-          <li aria-current={extract ? 'step' : undefined}>Esporta EPUB</li>
-        </ol>
-        <p className="lede">
-          Carica un PDF con testo, leggilo qui oppure esportalo in EPUB per Libri / Apple Books.
+
+        <StepFlow
+          steps={[...PDF_STEPS]}
+          current={step}
+          onSelect={setStep}
+          canSelect={(next) => canOpenPdfStep(next, Boolean(file), Boolean(extract))}
+          ariaLabel="Passi della conversione PDF"
+        />
+        <p className="muted step-hint">
+          Passo {step} di 3 ·{' '}
+          {step === 1
+            ? 'Scegli un PDF con testo.'
+            : step === 2
+              ? 'Aspetta un attimo: leggo il PDF e ti mostro l’anteprima.'
+              : 'Salva l’EPUB e aprilo con Libri.'}
         </p>
 
-        <div
-          className="dropzone"
-          role="button"
-          tabIndex={0}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              inputRef.current?.click()
-            }
-          }}
-          onDragOver={(e) => {
-            e.preventDefault()
-            e.dataTransfer.dropEffect = 'copy'
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            const f = e.dataTransfer.files?.[0]
-            if (f) onPick(f)
-          }}
-        >
-          <FileUp size={28} strokeWidth={1.8} />
-          <strong>{file ? file.name : 'Trascina qui un PDF oppure tocca per scegliere'}</strong>
-          <span className="muted">
-            {file
-              ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-              : `Massimo ${MAX_MB} MB · testo selezionabile (non solo immagini)`}
-          </span>
-          <input
-            ref={inputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            hidden
-            onChange={(e) => onPick(e.target.files?.[0] ?? null)}
-          />
-        </div>
+        {step === 1 && (
+          <>
+            <div
+              className="dropzone"
+              role="button"
+              tabIndex={0}
+              onClick={() => inputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  inputRef.current?.click()
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                const f = e.dataTransfer.files?.[0]
+                if (f) onPick(f)
+              }}
+            >
+              <FileUp size={28} strokeWidth={1.8} />
+              <strong>{file ? file.name : 'Trascina qui un PDF oppure tocca per scegliere'}</strong>
+              <span className="muted">
+                {file
+                  ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+                  : `Massimo ${MAX_MB} MB · testo selezionabile (non solo immagini)`}
+              </span>
+              <input
+                ref={inputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                hidden
+                onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+              />
+            </div>
+            {file && (
+              <div className="row" style={{ marginTop: '0.85rem' }}>
+                <button className="btn" type="button" onClick={() => setStep(2)}>
+                  Avanti: aspetta e leggi →
+                </button>
+              </div>
+            )}
+          </>
+        )}
 
-        <div className="field" style={{ marginTop: '1rem' }}>
-          <label htmlFor="pdf-title">Titolo</label>
-          <input
-            id="pdf-title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Titolo del documento"
-            disabled={!file || !!busy}
-          />
-        </div>
+        {step >= 2 && file && (
+          <>
+            <p className="muted" style={{ margin: '0 0 0.75rem' }}>
+              File scelto: <strong>{file.name}</strong> · {(file.size / (1024 * 1024)).toFixed(1)} MB
+            </p>
+            <div className="field">
+              <label htmlFor="pdf-title">Titolo</label>
+              <input
+                id="pdf-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Titolo del documento"
+                disabled={!!busy}
+              />
+            </div>
+          </>
+        )}
 
-        <div className="row" style={{ marginTop: '0.85rem', flexWrap: 'wrap', gap: 8 }}>
-          <button
-            className="btn accent"
-            type="button"
-            disabled={!file || !!busy}
-            onClick={() => void runEpub()}
-          >
-            <Library size={16} />
-            {busy === 'epub' ? 'Creo EPUB…' : 'Crea EPUB'}
-          </button>
-          <button
-            className="btn discreto"
-            type="button"
-            disabled={!file || !!busy}
-            onClick={() => void runRead()}
-          >
-            <BookOpen size={16} />
-            {busy === 'read' ? 'Leggo…' : 'Leggi nell’app'}
-          </button>
+        {step === 2 && file && (
+          <>
+            <div className="row" style={{ marginTop: '0.85rem', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                className="btn accent"
+                type="button"
+                disabled={!!busy}
+                onClick={() => void runRead()}
+              >
+                <BookOpen size={16} />
+                {busy === 'read' ? 'Leggo…' : 'Leggi e prepara'}
+              </button>
+            </div>
+            <details className="step-altro" style={{ marginTop: '0.5rem' }}>
+              <summary>Altro</summary>
+              <div className="step-altro-body">
+                <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    className="btn discreto"
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => void runEpub()}
+                  >
+                    <Library size={16} />
+                    {busy === 'epub' ? 'Creo EPUB…' : 'Crea EPUB subito, senza anteprima'}
+                  </button>
+                  <button className="btn discreto" type="button" onClick={() => setStep(1)}>
+                    ← Cambia file
+                  </button>
+                </div>
+              </div>
+            </details>
+          </>
+        )}
 
-        </div>
+        {step === 3 && extract && (
+          <>
+            <div className="row" style={{ marginTop: '0.85rem', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                className="btn accent"
+                type="button"
+                disabled={!file || !!busy}
+                onClick={() => void runEpub()}
+              >
+                <Library size={16} />
+                {busy === 'epub' ? 'Creo EPUB…' : 'Crea e salva EPUB'}
+              </button>
+            </div>
+            <p className="footnote" style={{ marginTop: '0.9rem' }}>
+              Il file EPUB si scarica: su iPhone lo trovi di solito in File → Download, poi lo
+              apri con l’app Libri. Funziona con PDF che contengono testo; se è una scansione
+              solo immagini, prima applica OCR.
+            </p>
+            <details className="step-altro" style={{ marginTop: '0.5rem' }}>
+              <summary>Altro</summary>
+              <div className="step-altro-body">
+                <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <button className="btn discreto" type="button" onClick={createTopicFromExtract}>
+                    <NotebookPen size={16} /> Crea argomento nel Quaderno
+                  </button>
+                  <button className="btn discreto" type="button" onClick={() => setStep(1)}>
+                    Scegli un altro file
+                  </button>
+                </div>
+              </div>
+            </details>
+          </>
+        )}
 
         {progress && <p className="muted">{progress}</p>}
         {error && <p className="error-text">{error}</p>}
         {message && <p className="muted">{message}</p>}
-        <p className="footnote" style={{ marginTop: '0.9rem' }}>
-          L’EPUB si apre con l’app Libri (iPhone/iPad). Funziona con PDF che contengono testo; se è
-          una scansione solo immagini, prima applica OCR.
-        </p>
       </section>
 
-      {page && extract && (
+      {step === 3 && page && extract && (
         <section className="panel">
-          <p className="section-kicker">Lettura</p>
+          <p className="section-kicker">Anteprima</p>
           <h2>{title || extract.title}</h2>
           <p className="lede">
             Pagina {page.pageNumber} di {extract.pageCount}

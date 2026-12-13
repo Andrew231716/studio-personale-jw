@@ -61,6 +61,41 @@ const topic = {
   schedule: { days: ['lun'], minutesPerSession: 25, notes: '' },
 }
 
+const decision = {
+  id: 'decision-e2e',
+  title: 'Accettare un nuovo impegno',
+  context: 'Mi è stato chiesto un impegno in più.',
+  scale: 'piccola',
+  status: 'in_valutazione',
+  priorities: [{ id: 'pri1', label: 'Famiglia', weight: 8, note: '' }],
+  pros: ['Aiuta altri'],
+  cons: ['Meno tempo libero'],
+  linkedTopicIds: [topic.id],
+  relatedResources: [],
+  conclusion: '',
+  prayerNotes: '',
+  chosenDecision: '',
+  honestMotivations: '',
+  conclusionsSummary: '',
+  nextStepsPlan: '',
+  goals: [],
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-12T10:00:00.000Z',
+}
+
+const readingPlan = {
+  id: 'plan-e2e',
+  title: 'La vita di Rut',
+  kind: 'personaggio',
+  query: 'Rut',
+  plan: 'Introduzione\nLa storia di Rut.\nPassi di lettura\n- Rut 1\n- Rut 2\n- Rut 3\nDomande\n- Cosa imparo sulla lealtà?',
+  resources: [],
+  scriptures: [],
+  reflections: [],
+  blurb: 'Lealtà e amore',
+  createdAt: '2026-12-01T10:00:00.000Z',
+}
+
 function openApp() {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'https://jw-studio.example/',
@@ -126,6 +161,9 @@ function openApp() {
         view: 'home',
         topics: [topic],
         activeTopicId: topic.id,
+        decisions: [decision],
+        activeDecisionId: decision.id,
+        bibleReadingPlans: [readingPlan],
         trash: [],
         sessionLogs: [oldLog],
       },
@@ -196,6 +234,11 @@ type JwTest = {
       sessionLogs: unknown[]
       trash: unknown[]
       ministryCards: Array<{ id: string; title: string }>
+      decisions: Array<{ id: string; title: string }>
+      bibleReadingPlans: Array<{
+        id: string
+        studyProgress?: { completedReadings?: string[] }
+      }>
       reviewProgress: Array<{ stage: number }>
       studyPaths: Array<{ id: string; steps: unknown[] }>
       discourseTrials: unknown[]
@@ -288,8 +331,16 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.ok(!text(window).includes('La tua costanza'), 'costanza fuori dalla pagina Diario')
     assert.ok(!text(window).includes('Condividi una scheda'), 'condivisione fuori dalla pagina Diario')
 
-    // 3b. Ministero: scheda conversazione da un esempio, modifica e stampa.
+    // 3b. Ministero a schede: Conversazioni · Visite, una alla volta.
     jw.store.setState({ view: 'ministero' })
+    await waitFor(window, () => text(window).includes('Schede conversazione'), 'scheda Conversazioni')
+    const ministryTabs = [
+      ...window.document.querySelectorAll('.simple-tabs [role="tab"]'),
+    ].map((b) => (b.textContent || '').trim())
+    assert.deepEqual(ministryTabs, ['Conversazioni', 'Visite'], 'due schede nel Ministero')
+    await clickButton(window, 'Visite')
+    await waitFor(window, () => text(window).includes('Prepara una visita'), 'scheda Visite')
+    await waitFor(window, () => !text(window).includes('Schede conversazione'), 'una scheda alla volta')
     await clickButton(window, 'Conversazioni')
     await waitFor(
       window,
@@ -373,6 +424,99 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     await waitFor(window, () => text(window).includes('Prove salvate (1)'), 'storico prove')
     assert.ok(!text(window).includes('Qualcosa è andato storto'))
 
+    // 3d. Semplificazioni medie 12–16, toccando i pulsanti veri su iPhone.
+    // 12 · Decisioni a passi: uno alla volta, Avanti/Indietro chiari.
+    jw.store.setState({ view: 'decisioni' })
+    await waitFor(window, () => text(window).includes('Passo 1 di 4'), 'Decisioni passo 1')
+    assert.ok(text(window).includes('La scelta'), 'passo Scelta')
+    assert.ok(!text(window).includes('Materiali che ti aiutano'), 'materiale non ancora visibile')
+    await clickButton(window, 'Avanti: Pro e contro')
+    await waitFor(window, () => text(window).includes('Passo 2 di 4'), 'Decisioni passo 2')
+    assert.ok(text(window).includes('Priorità'), 'priorità nel passo Pro e contro')
+    await clickButton(window, 'Avanti: Materiale')
+    await waitFor(
+      window,
+      () => text(window).includes('Materiali che ti aiutano a scegliere'),
+      'Decisioni passo Materiale',
+    )
+    await clickButton(window, 'Avanti: Conclusione')
+    await waitFor(window, () => text(window).includes('Passo 4 di 4'), 'Decisioni passo 4')
+    assert.ok(text(window).includes('La decisione che ho preso'), 'conclusione raggiungibile')
+    const decisionSteps = [
+      ...window.document.querySelectorAll('.simple-steps button'),
+    ] as HTMLButtonElement[]
+    assert.equal(decisionSteps.length, 4, 'quattro passi toccabili')
+    decisionSteps[0].click()
+    await waitFor(window, () => text(window).includes('Passo 1 di 4'), 'ritorno alla Scelta')
+
+    // 13 · Quaderno a schede: Obiettivi · Domande · Pratiche (+ Appunti, Materiali).
+    jw.store.setState({ view: 'studio' })
+    await waitFor(window, () => text(window).includes('Obiettivi'), 'Quaderno aperto')
+    const notebookTabButtons = [
+      ...window.document.querySelectorAll('.simple-tabs [role="tab"]'),
+    ] as HTMLButtonElement[]
+    const notebookTabs = notebookTabButtons.map((b) => (b.textContent || '').trim())
+    assert.deepEqual(
+      notebookTabs,
+      ['Obiettivi', 'Domande', 'Pratiche', 'Appunti', 'Materiali'],
+      'schede del Quaderno',
+    )
+    assert.ok(!text(window).includes('Punti di riflessione'), 'una scheda alla volta nel Quaderno')
+    notebookTabButtons[1].click()
+    await waitFor(window, () => text(window).includes('Punti di riflessione'), 'scheda Domande')
+    notebookTabButtons[2].click()
+    await waitFor(
+      window,
+      () => text(window).includes('Cose pratiche da provare'),
+      'scheda Pratiche',
+    )
+    notebookTabButtons[3].click()
+    await waitFor(window, () => text(window).includes('Perché mi interessa'), 'scheda Appunti')
+    notebookTabButtons[4].click()
+    await waitFor(window, () => text(window).includes('Materiale jw.org'), 'scheda Materiali')
+
+    // 15 · Letture pulite: capitolo grande, «Capitolo finito» in basso, piano in Altro.
+    jw.store.setState({ view: 'lettureBibbia' })
+    await waitFor(window, () => text(window).includes('Capitolo finito'), 'lettura pulita')
+    assert.ok(text(window).includes('Capitolo 1 di 3'), 'progresso in una riga')
+    assert.ok(text(window).includes('Rut 1'), 'capitolo corrente grande')
+    assert.ok(
+      !text(window).includes('Piano di lettura (modificabile)'),
+      'piano completo fuori dalla lettura pulita',
+    )
+    await clickButton(window, 'Capitolo finito')
+    await waitFor(
+      window,
+      () =>
+        (jw.store.getState().bibleReadingPlans[0].studyProgress?.completedReadings || [])
+          .length === 1,
+      'capitolo segnato finito e salvato',
+    )
+    await waitFor(window, () => text(window).includes('Capitolo 2 di 3'), 'capitolo dopo')
+    const lettureAltro = [...window.document.querySelectorAll('button')].find((b) =>
+      (b.getAttribute('aria-label') || '').includes('altre azioni nelle Letture'),
+    ) as HTMLButtonElement | undefined
+    assert.ok(lettureAltro, 'pulsante Altro nelle Letture')
+    lettureAltro.click()
+    await clickButton(window, 'Piano di lettura completo')
+    await waitFor(
+      window,
+      () => text(window).includes('Torna alla lettura pulita'),
+      'piano completo da Altro',
+    )
+    assert.ok(text(window).includes('Fonti jw.org'), 'fonti raggiungibili nel piano')
+
+    // 16 · Video e PDF a 3 passi numerati.
+    jw.store.setState({ view: 'videoStudio' })
+    await waitFor(window, () => text(window).includes('Passo 1 di 3'), 'Video passo 1')
+    assert.ok(text(window).includes('Incolla il link'), 'Video: passo 1 numerato')
+    assert.ok(text(window).includes('Salva gli appunti'), 'Video: passo 3 numerato')
+    jw.store.setState({ view: 'pdfJwpub' })
+    await waitFor(window, () => text(window).includes('Trascina qui un PDF'), 'PDF: scelta file')
+    assert.ok(text(window).includes('Passo 1 di 3'), 'PDF passo 1')
+    assert.ok(text(window).includes('Scegli il file'), 'PDF: passo 1 numerato')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'))
+
     // 4. Cestino: elimino l'argomento, lo ritrovo in Impostazioni e lo ripristino.
     jw.store.getState().removeTopic(topic.id)
     assert.equal(jw.store.getState().topics.length, 0)
@@ -410,7 +554,9 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.ok(backupJson.includes('reviewProgress'), 'ripasso nel backup')
     assert.ok(backupJson.includes('studyPaths'), 'percorsi nel backup')
     assert.ok(backupJson.includes('discourseTrials'), 'prove discorso nel backup')
-    jw.store.setState({ topics: [], sessionLogs: [], ministryCards: [], reviewProgress: [], studyPaths: [], discourseTrials: [] })
+    assert.ok(backupJson.includes('decisions'), 'decisioni nel backup')
+    assert.ok(backupJson.includes('bibleReadingPlans'), 'percorsi di lettura nel backup')
+    jw.store.setState({ topics: [], sessionLogs: [], ministryCards: [], reviewProgress: [], studyPaths: [], discourseTrials: [], decisions: [], bibleReadingPlans: [] })
     assert.equal(jw.store.getState().topics.length, 0)
     jw.applyBackup(jw.parseBackup(backupJson))
     assert.ok(
@@ -422,6 +568,13 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.equal(jw.store.getState().reviewProgress.length, 2, 'ripasso tornato dal backup')
     assert.equal(jw.store.getState().studyPaths.length, 1, 'percorso tornato dal backup')
     assert.equal(jw.store.getState().discourseTrials.length, 1, 'prova tornata dal backup')
+    assert.equal(jw.store.getState().decisions.length, 1, 'decisione tornata dal backup')
+    assert.equal(jw.store.getState().bibleReadingPlans.length, 1, 'lettura tornata dal backup')
+    assert.equal(
+      (jw.store.getState().bibleReadingPlans[0].studyProgress?.completedReadings || []).length,
+      1,
+      'capitolo finito tornato dal backup',
+    )
 
     // 6. Tutte le sezioni toccate dal cestino si aprono senza errori.
     // Nomi chiari: «Da leggere», mai più «Da studiare».
@@ -440,7 +593,7 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       'domande esempio a chat vuota',
     )
     assert.ok(!text(window).includes('Motore AI'), 'motore solo in Impostazioni → Avanzate')
-    for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'ministero', 'diario', 'home']) {
+    for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'ministero', 'lettureBibbia', 'videoStudio', 'pdfJwpub', 'diario', 'home']) {
       jw.store.setState({ view })
       await new Promise((resolve) => setTimeout(resolve, 250))
       assert.ok(
