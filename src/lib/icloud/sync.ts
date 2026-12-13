@@ -17,6 +17,7 @@ import {
   setupICloudAuth,
 } from './cloudkit'
 import { mergeSnapshots } from './merge'
+import { createSyncSnapshot } from '../syncSnapshot'
 import type { CloudKitUserIdentity, ICloudConfig, ICloudSnapshot, ICloudSyncStatus } from './types'
 
 type Listener = () => void
@@ -31,7 +32,10 @@ let applyingRemote = false
 let authHooksBound = false
 const listeners = new Set<Listener>()
 
+const snapshot = createSyncSnapshot(() => ({ status, lastSyncedAt, lastError, userLabel }))
+
 function emit() {
+  snapshot.refresh()
   listeners.forEach((l) => l())
 }
 
@@ -42,7 +46,7 @@ function setStatus(next: ICloudSyncStatus, error: string | null = null) {
 }
 
 export function getICloudSyncState() {
-  return { status, lastSyncedAt, lastError, userLabel }
+  return snapshot.get()
 }
 
 export function subscribeICloudSync(listener: Listener): () => void {

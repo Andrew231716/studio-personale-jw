@@ -44,8 +44,21 @@ export interface NextStepInput {
   }
 }
 
-function plain(value: string): string {
+/**
+ * Testo pulito da qualsiasi valore salvato: i dati vecchi o parziali
+ * (null, numeri, campi mancanti) non devono mai far cadere la Home.
+ */
+function plain(value: unknown): string {
+  if (typeof value !== 'string') return ''
   return value.replace(/\*{1,3}/g, '').replace(/_{1,3}/g, '').replace(/\s+/g, ' ').trim()
+}
+
+function asArray<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value.filter((item) => item != null) : []
+}
+
+function finiteNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
 function sameDay(a: Date, b: Date): boolean {
@@ -58,30 +71,31 @@ function timeLabel(date: Date): string {
 
 /** Sceglie il prossimo passo più utile per oggi, in ordine di urgenza. */
 export function pickNextStep(input: NextStepInput): NextStep {
-  const now = input.now ?? new Date()
-  const features = input.features
+  const now = input.now instanceof Date && !Number.isNaN(input.now.getTime()) ? input.now : new Date()
+  const features = input.features ?? {}
+  const topics = asArray(input.topics)
 
   if (input.sessionDraft && features.sessione !== false) {
-    const topic = input.topics.find((t) => t.id === input.sessionDraft?.topicId)
+    const topic = topics.find((t) => t.id === input.sessionDraft?.topicId)
     const name = plain(topic?.title || input.sessionDraft.goal || '') || 'Sessione libera'
     return {
       kind: 'riprendi-sessione',
       title: 'Continua la sessione iniziata',
-      detail: `${name} · passo ${input.sessionDraft.step + 1} di ${input.sessionDraft.stepsTotal}${input.sessionDraft.stepTitle ? ` · ${input.sessionDraft.stepTitle}` : ''}`,
+      detail: `${name} · passo ${finiteNumber(input.sessionDraft.step, 0) + 1} di ${finiteNumber(input.sessionDraft.stepsTotal, 1)}${plain(input.sessionDraft.stepTitle) ? ` · ${plain(input.sessionDraft.stepTitle)}` : ''}`,
       actionLabel: 'Riprendi la sessione',
       topicId: input.sessionDraft.topicId,
     }
   }
 
-  const todaySchedule = [...input.schedules]
-    .filter((s) => sameDay(new Date(s.startsAt), now))
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0]
+  const todaySchedule = asArray(input.schedules)
+    .filter((s) => typeof s.startsAt === 'string' && sameDay(new Date(s.startsAt), now))
+    .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0]
   if (todaySchedule && features.sessione !== false) {
     const when = new Date(todaySchedule.startsAt)
     return {
       kind: 'studio-oggi',
       title: 'Studio programmato oggi',
-      detail: `${plain(todaySchedule.title)} · ore ${timeLabel(when)}`,
+      detail: `${plain(todaySchedule.title) || 'Studio personale'} · ore ${timeLabel(when)}`,
       actionLabel: 'Inizia lo studio',
       topicId: todaySchedule.topicId,
       scheduleId: todaySchedule.id,
@@ -90,9 +104,9 @@ export function pickNextStep(input: NextStepInput): NextStep {
 
   if (features.decisioni) {
     const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    const due = input.decisions
-      .filter((d) => d.status !== 'decisa' && d.reviewDate && d.reviewDate <= todayKey)
-      .sort((a, b) => (a.reviewDate || '').localeCompare(b.reviewDate || ''))[0]
+    const due = asArray(input.decisions)
+      .filter((d) => d.status !== 'decisa' && typeof d.reviewDate === 'string' && d.reviewDate && d.reviewDate <= todayKey)
+      .sort((a, b) => String(a.reviewDate || '').localeCompare(String(b.reviewDate || '')))[0]
     if (due) {
       return {
         kind: 'decisione-da-rivedere',
@@ -108,16 +122,18 @@ export function pickNextStep(input: NextStepInput): NextStep {
     return {
       kind: 'lettura',
       title: 'Lettura del giorno',
-      detail: `${plain(input.readingPlan.title)} · ${input.readingPlan.label}`,
+      detail: [plain(input.readingPlan.title), plain(input.readingPlan.label)].filter(Boolean).join(' · ') || 'Lettura Bibbia',
       actionLabel: 'Riprendi la lettura',
       readingPlanId: input.readingPlan.id,
     }
   }
 
-  const practiceTopic = input.topics.find((t) =>
-    t.practices?.some((p) => !p.tried && plain(p.action)),
+  const practiceTopic = topics.find((t) =>
+    asArray(t.practices).some((p) => !p.tried && plain(p.action)),
   )
-  const practice = practiceTopic?.practices.find((p) => !p.tried && plain(p.action))
+  const practice = practiceTopic
+    ? asArray(practiceTopic.practices).find((p) => !p.tried && plain(p.action))
+    : undefined
   if (practiceTopic && practice) {
     return {
       kind: 'pratica',
@@ -132,7 +148,7 @@ export function pickNextStep(input: NextStepInput): NextStep {
     return {
       kind: 'argomento',
       title: 'Pronto per studiare',
-      detail: plain(input.focusTopic.title),
+      detail: plain(input.focusTopic.title) || 'Il tuo argomento di studio',
       actionLabel: 'Inizia una sessione',
       topicId: input.focusTopic.id,
     }
@@ -162,8 +178,8 @@ function syncedLabel(iso: string, now: Date): string {
 
 /** Stato sincronizzazione in una sola frase chiara, senza gergo. */
 export function syncSentence(input: SyncSentenceInput): string {
-  const now = input.now ?? new Date()
-  const active = [input.cloud, input.icloud].filter((s) => s.enabled)
+  const now = input.now instanceof Date && !Number.isNaN(input.now.getTime()) ? input.now : new Date()
+  const active = [input.cloud, input.icloud].filter((s) => s != null && s.enabled === true)
   if (active.length === 0) return 'Dati salvati su questo telefono. Sincronizzazione non attiva.'
   if (active.some((s) => s.status === 'syncing')) return 'Sincronizzazione in corso…'
   if (active.some((s) => s.status === 'error')) {
@@ -174,7 +190,7 @@ export function syncSentence(input: SyncSentenceInput): string {
   }
   const last = active
     .map((s) => s.lastSyncedAt)
-    .filter((v): v is string => Boolean(v))
+    .filter((v): v is string => typeof v === 'string' && Boolean(v))
     .sort()
     .at(-1)
   if (last) return `${syncedLabel(last, now)}.`
