@@ -3,7 +3,7 @@ import { mergeTrash, normalizeTrash } from '../trash'
 
 export const SYNC_COLLECTIONS = [
   'topics', 'decisions', 'aiMessages', 'sessionLogs', 'schedules', 'savedResources',
-  'savedSearches', 'bibleReadingPlans', 'ministryNotes', 'ministryCards', 'reviewProgress',
+  'savedSearches', 'bibleReadingPlans', 'ministryNotes', 'ministryCards', 'studyPaths', 'discourseTrials', 'reviewProgress',
   'discourseNotes', 'savedVideoTranscripts',
 ] as const
 
@@ -70,6 +70,7 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
   const decisions = merge('decisions')
   const discourseNotes = merge('discourseNotes')
   const ministryCards = merge('ministryCards')
+  const studyPaths = merge('studyPaths')
   const savedResources = merge('savedResources')
   const sessionLogs = merge('sessionLogs')
   const latest = remote.updatedAt > local.updatedAt ? remote : local
@@ -93,6 +94,8 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
     bibleReadingPlans: merge('bibleReadingPlans'),
     ministryNotes: merge('ministryNotes'),
     ministryCards,
+    studyPaths,
+    discourseTrials: merge('discourseTrials'),
     reviewProgress: merge('reviewProgress'),
     discourseNotes,
     activeDiscourseId: discourseNotes.some((item) => item.id === latest.activeDiscourseId) ? latest.activeDiscourseId : null,
@@ -105,6 +108,7 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
         ...decisions.map((item) => item.id),
         ...discourseNotes.map((item) => item.id),
         ...ministryCards.map((item) => item.id),
+        ...studyPaths.map((item) => item.id),
         ...savedResources.map((item) => item.id),
         ...sessionLogs.map((item) => item.id),
       ]),

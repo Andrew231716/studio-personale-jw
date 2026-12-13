@@ -11,12 +11,15 @@ import {
 import { isValidSyncKey } from './cloudSync'
 import { normalizeMinistryCards } from './ministryCards'
 import { normalizeReviewProgress } from './review'
+import { normalizeStudyPaths } from './studyPaths'
+import { normalizeDiscourseTrials } from './discourseTrials'
 import type {
   AiMessage,
   AppSettings,
   BibleReadingPlan,
   DecisionItem,
   DiscourseNote,
+  DiscourseTrial,
   MinistryAssistNote,
   MinistryConversationCard,
   ReviewProgress,
@@ -26,6 +29,7 @@ import type {
   ScheduledStudy,
   StudySessionDraft,
   StudySessionLog,
+  StudyPath,
   StudyTopic,
 } from '../types'
 
@@ -52,6 +56,8 @@ export interface StudioBackup {
     ministryNotes: MinistryAssistNote[]
     /** Schede conversazione. Assenti nei vecchi backup: si parte vuoti. */
     ministryCards?: MinistryConversationCard[]
+    studyPaths?: StudyPath[]
+    discourseTrials?: DiscourseTrial[]
     /** Progressi del ripasso gentile. Assenti nei vecchi backup. */
     reviewProgress?: ReviewProgress[]
     discourseNotes?: DiscourseNote[]
@@ -83,6 +89,8 @@ export function buildBackup(): StudioBackup {
       bibleReadingPlans: s.bibleReadingPlans,
       ministryNotes: s.ministryNotes,
       ministryCards: s.ministryCards,
+      studyPaths: s.studyPaths,
+      discourseTrials: s.discourseTrials,
       reviewProgress: s.reviewProgress,
       discourseNotes: s.discourseNotes,
       activeDiscourseId: s.activeDiscourseId,
@@ -214,6 +222,8 @@ export function applyBackup(backup: StudioBackup): void {
     bibleReadingPlans: Array.isArray(d.bibleReadingPlans) ? d.bibleReadingPlans.map(repairBiblePlanTitle) : [],
     ministryNotes: Array.isArray(d.ministryNotes) ? d.ministryNotes : [],
     ministryCards: normalizeMinistryCards(d.ministryCards),
+    studyPaths: normalizeStudyPaths(d.studyPaths),
+    discourseTrials: normalizeDiscourseTrials(d.discourseTrials),
     reviewProgress: normalizeReviewProgress(d.reviewProgress),
     discourseNotes: Array.isArray(d.discourseNotes) ? d.discourseNotes : [],
     activeDiscourseId: d.activeDiscourseId ?? null,
@@ -297,6 +307,12 @@ export function mergeBackup(backup: StudioBackup): void {
   const reviewProgress = normalizeReviewProgress(
     mergeById(cur.reviewProgress, normalizeReviewProgress(d.reviewProgress)),
   )
+  const studyPaths = normalizeStudyPaths(
+    mergeById(cur.studyPaths, normalizeStudyPaths(d.studyPaths)),
+  )
+  const discourseTrials = normalizeDiscourseTrials(
+    mergeById(cur.discourseTrials, normalizeDiscourseTrials(d.discourseTrials)),
+  )
   const discourseNotes = mergeById(
     cur.discourseNotes,
     Array.isArray(d.discourseNotes) ? d.discourseNotes : [],
@@ -323,6 +339,8 @@ export function mergeBackup(backup: StudioBackup): void {
     bibleReadingPlans,
     ministryNotes,
     ministryCards,
+    studyPaths,
+    discourseTrials,
     reviewProgress,
     discourseNotes,
     savedVideoTranscripts,
@@ -336,6 +354,7 @@ export function mergeBackup(backup: StudioBackup): void {
         ...savedResources.map((item) => item.id),
         ...sessionLogs.map((item) => item.id),
         ...ministryCards.map((item) => item.id),
+        ...studyPaths.map((item) => item.id),
       ]),
     ),
     aiMessages,

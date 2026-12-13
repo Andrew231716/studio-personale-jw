@@ -6,6 +6,7 @@ import type {
   DecisionItem,
   DiscourseNote,
   MinistryAssistNote,
+  DiscourseTrial,
   MinistryConversationCard,
   ReviewProgress,
   SavedResource,
@@ -14,6 +15,7 @@ import type {
   ScheduledStudy,
   StudySessionDraft,
   StudySessionLog,
+  StudyPath,
   StudyTopic,
 } from '../../types'
 
@@ -42,6 +44,8 @@ export interface ICloudSnapshot {
   ministryNotes?: MinistryAssistNote[]
   /** Schede conversazione. Assenti nei vecchi snapshot: si parte vuoti. */
   ministryCards?: MinistryConversationCard[]
+  studyPaths?: StudyPath[]
+  discourseTrials?: DiscourseTrial[]
   /** Progressi del ripasso gentile. Assenti nei vecchi snapshot. */
   reviewProgress?: ReviewProgress[]
   discourseNotes?: DiscourseNote[]

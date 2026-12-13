@@ -6,6 +6,7 @@ import type {
   SavedResource,
   ScheduledStudy,
   StudySessionLog,
+  StudyPath,
   StudyTopic,
 } from '../types'
 
@@ -33,6 +34,7 @@ export type TrashItem =
   | { id: string; kind: 'discorso'; title: string; deletedAt: string; item: DiscourseNote }
   | { id: string; kind: 'materiale'; title: string; deletedAt: string; item: SavedResource }
   | { id: string; kind: 'sessione'; title: string; deletedAt: string; item: StudySessionLog }
+  | { id: string; kind: 'percorso'; title: string; deletedAt: string; item: StudyPath }
   | {
       id: string
       kind: 'scheda-ministero'
@@ -48,6 +50,7 @@ export const TRASH_KIND_LABELS: Record<TrashItem['kind'], string> = {
   materiale: 'Materiale da studiare',
   sessione: 'Studio nel Diario',
   'scheda-ministero': 'Scheda conversazione',
+  percorso: 'Percorso di studio',
 }
 
 function titleOf(value: unknown, fallback: string): string {
@@ -125,6 +128,10 @@ export function trashMinistryCard(
   }
 }
 
+export function trashStudyPath(item: StudyPath, now = new Date()): TrashItem {
+  return { id: uid('trash'), kind: 'percorso', title: titleOf(item.title, 'Percorso di studio'), deletedAt: now.toISOString(), item }
+}
+
 /** Giorni che mancano prima della cancellazione definitiva (0 = oggi). */
 export function trashDaysLeft(deletedAt: string, now = new Date()): number {
   const deleted = Date.parse(deletedAt)
@@ -151,6 +158,7 @@ const KINDS = new Set([
   'materiale',
   'sessione',
   'scheda-ministero',
+  'percorso',
 ])
 
 /**

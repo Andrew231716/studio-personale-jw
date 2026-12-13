@@ -27,6 +27,7 @@ import {
 } from '../components/ScriptureAssist'
 import { DiscourseLivePreview } from '../components/DiscourseLivePreview'
 import { SectionProgress } from '../components/SectionProgress'
+import { DiscourseTrialPanel } from '../components/DiscourseTrialPanel'
 import { HowItWorks } from '../components/HowItWorks'
 import {
   TOTAL_BIBLE_CHAPTERS,
@@ -2023,6 +2024,8 @@ export function DiscorsoView() {
               ))}
             </div>
           </section>
+
+          {note && <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />}
 
           {note && (
             <ScriptureAssist

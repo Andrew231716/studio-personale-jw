@@ -173,6 +173,9 @@ type JwTest = {
       trash: unknown[]
       ministryCards: Array<{ id: string; title: string }>
       reviewProgress: Array<{ stage: number }>
+      studyPaths: Array<{ id: string; steps: unknown[] }>
+      discourseTrials: unknown[]
+      addDiscourseNote: (title?: string) => string
       removeTopic: (id: string) => void
     }
     setState: (patch: Record<string, unknown>) => void
@@ -270,6 +273,27 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     )
     assert.ok(!text(window).includes('Qualcosa è andato storto'))
 
+    // 3c. Percorso di studio da Argomenti e prova discorso con timer.
+    jw.store.setState({ view: 'argomenti' })
+    await waitFor(window, () => text(window).includes('Percorso di studio'), 'pannello percorso')
+    const pathInput = window.document.querySelector('#path-title') as HTMLInputElement
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+    setter?.call(pathInput, 'La preghiera')
+    pathInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+    await clickButton(window, 'Crea percorso')
+    await waitFor(window, () => jw.store.getState().studyPaths.length === 1, 'percorso creato')
+    assert.equal(jw.store.getState().studyPaths[0].steps.length, 4)
+    await clickButton(window, 'Segna fatta')
+    await waitFor(window, () => text(window).includes('1 tappe fatte su 4'), 'prima tappa fatta')
+    jw.store.getState().addDiscourseNote('Discorso di prova')
+    jw.store.setState({ view: 'discorso' })
+    await waitFor(window, () => text(window).includes('Prova con timer'), 'pannello prova discorso')
+    await clickButton(window, 'Inizia la prova')
+    await clickButton(window, 'Finisci e salva')
+    await waitFor(window, () => jw.store.getState().discourseTrials.length === 1, 'prova discorso salvata')
+    await waitFor(window, () => text(window).includes('Prove salvate (1)'), 'storico prove')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'))
+
     // 4. Cestino: elimino l'argomento, lo ritrovo in Impostazioni e lo ripristino.
     jw.store.getState().removeTopic(topic.id)
     assert.equal(jw.store.getState().topics.length, 0)
@@ -289,7 +313,9 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     const backupJson = JSON.stringify(jw.buildBackup())
     assert.ok(backupJson.includes('ministryCards'), 'schede conversazione nel backup')
     assert.ok(backupJson.includes('reviewProgress'), 'ripasso nel backup')
-    jw.store.setState({ topics: [], sessionLogs: [], ministryCards: [], reviewProgress: [] })
+    assert.ok(backupJson.includes('studyPaths'), 'percorsi nel backup')
+    assert.ok(backupJson.includes('discourseTrials'), 'prove discorso nel backup')
+    jw.store.setState({ topics: [], sessionLogs: [], ministryCards: [], reviewProgress: [], studyPaths: [], discourseTrials: [] })
     assert.equal(jw.store.getState().topics.length, 0)
     jw.applyBackup(jw.parseBackup(backupJson))
     assert.ok(
@@ -299,6 +325,8 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.equal(jw.store.getState().sessionLogs.length, 2, 'Diario tornato dal backup')
     assert.equal(jw.store.getState().ministryCards.length, 1, 'scheda tornata dal backup')
     assert.equal(jw.store.getState().reviewProgress.length, 2, 'ripasso tornato dal backup')
+    assert.equal(jw.store.getState().studyPaths.length, 1, 'percorso tornato dal backup')
+    assert.equal(jw.store.getState().discourseTrials.length, 1, 'prova tornata dal backup')
 
     // 6. Tutte le sezioni toccate dal cestino si aprono senza errori.
     for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'ministero', 'diario', 'home']) {

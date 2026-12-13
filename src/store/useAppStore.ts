@@ -12,6 +12,8 @@ import {
 import { uid } from '../lib/id'
 import { normalizeMinistryCards } from '../lib/ministryCards'
 import { normalizeReviewProgress } from '../lib/review'
+import { normalizeStudyPaths } from '../lib/studyPaths'
+import { normalizeDiscourseTrials } from '../lib/discourseTrials'
 import {
   normalizeTrash,
   pruneTrash,
@@ -20,6 +22,7 @@ import {
   trashMinistryCard,
   trashSavedResource,
   trashSessionLog,
+  trashStudyPath,
   trashTopic,
   type TrashItem,
 } from '../lib/trash'
@@ -32,6 +35,7 @@ import type {
   BibleReadingPlan,
   DecisionItem,
   DiscourseNote,
+  DiscourseTrial,
   MinistryAssistNote,
   MinistryConversationCard,
   ReviewProgress,
@@ -42,6 +46,7 @@ import type {
   StudyResource,
   StudySessionDraft,
   StudySessionLog,
+  StudyPath,
   StudyTopic,
   ThemeConfig,
 } from '../types'
@@ -177,6 +182,8 @@ interface AppState {
   ministryNotes: MinistryAssistNote[]
   /** Schede conversazione per il ministero, scritte da Andrea. */
   ministryCards: MinistryConversationCard[]
+  studyPaths: StudyPath[]
+  discourseTrials: DiscourseTrial[]
   /** A che punto è il ripasso gentile di punti chiave e versetti. */
   reviewProgress: ReviewProgress[]
   discourseNotes: DiscourseNote[]
@@ -235,6 +242,11 @@ interface AppState {
   pushMinistryNote: (note: MinistryAssistNote) => void
   updateMinistryNote: (id: string, patch: Partial<MinistryAssistNote>) => void
   removeMinistryNote: (id: string) => void
+  addStudyPath: (path: StudyPath) => string
+  updateStudyPath: (id: string, patch: Partial<StudyPath>) => void
+  removeStudyPath: (id: string) => void
+  addDiscourseTrial: (trial: DiscourseTrial) => string
+  removeDiscourseTrial: (id: string) => void
   addMinistryCard: (card: MinistryConversationCard) => string
   updateMinistryCard: (id: string, patch: Partial<MinistryConversationCard>) => void
   removeMinistryCard: (id: string) => void
@@ -480,6 +492,8 @@ export const useAppStore = create<AppState>()(
       bibleReadingPlans: [],
       ministryNotes: [],
       ministryCards: [],
+      studyPaths: [],
+      discourseTrials: [],
       reviewProgress: [],
       discourseNotes: [],
       activeDiscourseId: null,
@@ -933,6 +947,32 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           ministryNotes: s.ministryNotes.filter((n) => n.id !== id),
         })),
+      addStudyPath: (path) => {
+        const clean = normalizeStudyPaths([path])[0] || path
+        set((s) => ({ studyPaths: [clean, ...s.studyPaths.filter((x) => x.id !== clean.id)].slice(0, 50) }))
+        return clean.id
+      },
+      updateStudyPath: (id, patch) =>
+        set((s) => ({
+          studyPaths: normalizeStudyPaths(
+            s.studyPaths.map((x) => x.id === id ? { ...x, ...patch, id: x.id, updatedAt: new Date().toISOString() } : x),
+          ),
+        })),
+      removeStudyPath: (id) =>
+        set((s) => {
+          const path = s.studyPaths.find((x) => x.id === id)
+          return {
+            studyPaths: s.studyPaths.filter((x) => x.id !== id),
+            trash: path ? [trashStudyPath(path), ...pruneTrash(s.trash)] : s.trash,
+          }
+        }),
+      addDiscourseTrial: (trial) => {
+        const clean = normalizeDiscourseTrials([trial])[0] || trial
+        set((s) => ({ discourseTrials: [clean, ...s.discourseTrials.filter((x) => x.id !== clean.id)].slice(0, 100) }))
+        return clean.id
+      },
+      removeDiscourseTrial: (id) =>
+        set((s) => ({ discourseTrials: s.discourseTrials.filter((x) => x.id !== id) })),
       addMinistryCard: (card) => {
         const clean = normalizeMinistryCards([card])[0] || card
         set((s) => ({
@@ -1130,6 +1170,10 @@ export const useAppStore = create<AppState>()(
                       .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
                       .slice(0, 100),
                   }
+            case 'percorso':
+              return s.studyPaths.some((x) => x.id === entry.item.id)
+                ? { trash }
+                : { trash, studyPaths: normalizeStudyPaths([{ ...entry.item, updatedAt: now }, ...s.studyPaths]) }
             case 'scheda-ministero':
               return s.ministryCards.some((c) => c.id === entry.item.id)
                 ? { trash }
@@ -1270,6 +1314,8 @@ export const useAppStore = create<AppState>()(
           bibleReadingPlans: (p.bibleReadingPlans || []).map(repairBiblePlanTitle),
           ministryNotes: p.ministryNotes || [],
           ministryCards: normalizeMinistryCards(p.ministryCards),
+          studyPaths: normalizeStudyPaths(p.studyPaths),
+          discourseTrials: normalizeDiscourseTrials(p.discourseTrials),
           reviewProgress: normalizeReviewProgress(p.reviewProgress),
           discourseNotes: p.discourseNotes || [],
           activeDiscourseId: p.activeDiscourseId ?? null,
@@ -1305,6 +1351,8 @@ export const useAppStore = create<AppState>()(
         bibleReadingPlans: s.bibleReadingPlans,
         ministryNotes: s.ministryNotes,
         ministryCards: s.ministryCards,
+        studyPaths: s.studyPaths,
+        discourseTrials: s.discourseTrials,
         reviewProgress: s.reviewProgress,
         discourseNotes: s.discourseNotes,
         activeDiscourseId: s.activeDiscourseId,
