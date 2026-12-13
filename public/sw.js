@@ -1,5 +1,5 @@
 /* JW Studio — service worker: shell + asset build + capitoli Bibbia già letti */
-const SHELL = 'jw-studio-shell-v6'
+const SHELL = 'jw-studio-shell-v7'
 const BIBLE = 'jw-studio-bible-v1'
 
 self.addEventListener('install', (event) => {
@@ -27,7 +27,9 @@ self.addEventListener('install', (event) => {
         /* prima installazione senza manifest */
       }
       await cache.addAll(list.filter(Boolean))
-      await self.skipWaiting()
+      // Niente skipWaiting qui: se è un aggiornamento, la nuova versione
+      // aspetta che l'utente tocchi «Aggiorna ora» nell'app (messaggio
+      // SKIP_WAITING qui sotto). Alla prima installazione si attiva da sola.
     })(),
   )
 })

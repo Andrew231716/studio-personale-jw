@@ -230,7 +230,70 @@ img {
     padding-bottom: max(2rem, env(safe-area-inset-bottom, 0px));
   }
 
-  .discourse-page {
+  .error-panel {
+  padding: 1.1rem;
+  border: 1px solid color-mix(in srgb, #8a5a12 35%, var(--line));
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, #f3e6c8 45%, var(--surface));
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.error-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.error-panel p {
+  margin: 0.4rem 0;
+}
+
+.error-panel ol {
+  margin: 0.4rem 0 0.9rem;
+  padding-left: 1.3rem;
+}
+
+.error-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.error-panel-actions .btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: calc(var(--radius) + 2px);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.update-banner-text {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.update-banner-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.discourse-page {
     --content-max: 100%;
   }
 

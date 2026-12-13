@@ -25,8 +25,9 @@ export function OnlineStatus() {
     <div className="offline-banner" role="status">
       <WifiOff size={14} />
       <span>
-        Sei offline. Disponibili: Discorso, Quaderno, Diario, Decisioni, appunti e versetti già
-        in cache/pacchetto. Richiedono rete: AI, ricerca jw.org, sync e nuovi capitoli Bibbia.
+        Sei senza connessione. Puoi continuare con diario, quaderno, decisioni e letture già
+        salvate. Per ricerca jw.org, assistente e sincronizzazione serve la rete: riprova quando
+        torna.
       </span>
     </div>
   )
