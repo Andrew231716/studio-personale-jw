@@ -32,6 +32,7 @@ import { InAppReminders } from './components/InAppReminders'
 import { StudySearch } from './components/StudySearch'
 import type { StudySearchResult } from './lib/studySearch'
 import { resolveEvening } from './lib/eveningMode'
+import { navGroupForView, visibleNavGroups, type NavGroup, type NavGroupId } from './lib/navGroups'
 
 // Le sezioni diverse dalla Home si caricano solo quando servono: l'apertura
 // dell'app su iPhone scarica molto meno. Dopo la prima visita online il
@@ -90,12 +91,14 @@ const ICONS: Record<AppView, typeof Home> = {
   impostazioni: Settings2,
 }
 
-const STUDY_NAV: AppView[] = ['sessione', 'lettureBibbia', 'argomenti']
-const TOOL_GROUPS: { label: string; views: AppView[] }[] = [
-  { label: 'I tuoi studi', views: ['diario', 'salvati'] },
-  { label: 'Preparazione', views: ['ministero', 'discorso', 'decisioni', 'obiettiviDecisioni'] },
-  { label: 'Strumenti', views: ['videoStudio', 'pdfJwpub', 'assistente', 'impostazioni'] },
-]
+// Le 5 voci del menu, uguali ovunque: Oggi · Studia · Quaderno · Prepara · Altro
+const GROUP_ICONS: Record<NavGroupId, typeof Home> = {
+  oggi: Home,
+  studia: BookOpenText,
+  quaderno: NotebookPen,
+  prepara: Compass,
+  altro: Ellipsis,
+}
 
 const EVENING_COLORS = {
   primary: '#3E5C50',
@@ -135,7 +138,7 @@ export default function App() {
   const view = useAppStore((s) => s.view)
   const setView = useAppStore((s) => s.setView)
   const settings = useAppStore((s) => s.settings)
-  const [mobileMenu, setMobileMenu] = useState<'study' | 'more' | null>(null)
+  const [openGroup, setOpenGroup] = useState<NavGroupId | null>(null)
   const openBibleReadingPlan = useAppStore((s) => s.openBibleReadingPlan)
   const [searchTarget, setSearchTarget] = useState<{ id: string; view: AppView } | null>(null)
   const [now, setNow] = useState(() => new Date())
@@ -195,12 +198,12 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    setMobileMenu(null)
+    setOpenGroup(null)
   }, [view])
 
-  // Focus trap leggero sul pannello «Altro» (mobile)
+  // Focus trap leggero sul pannello del gruppo aperto
   useEffect(() => {
-    if (!mobileMenu) return
+    if (!openGroup) return
     const panel = document.getElementById('nav-more-panel')
     if (!panel) return
     const focusables = panel.querySelectorAll<HTMLElement>(
@@ -211,8 +214,8 @@ export default function App() {
     first?.focus()
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setMobileMenu(null)
-        document.getElementById(mobileMenu === 'study' ? 'mobile-nav-study' : 'mobile-nav-more')?.focus()
+        setOpenGroup(null)
+        document.getElementById(`nav-group-${openGroup}`)?.focus()
         return
       }
       if (e.key !== 'Tab' || focusables.length === 0) return
@@ -226,7 +229,7 @@ export default function App() {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [mobileMenu])
+  }, [openGroup])
 
   const navItems = useMemo(
     () =>
@@ -252,14 +255,7 @@ export default function App() {
     [settings.navOrder, settings.features],
   )
 
-  const studyItems = navItems.filter((key) => STUDY_NAV.includes(key))
-  const moreGroups = TOOL_GROUPS.map(({ label, views }) => ({
-    label,
-    views: navItems.filter((key) => views.includes(key)),
-  })).filter((group) => group.views.length)
-  const activeGroups = mobileMenu === 'study'
-    ? [{ label: 'Studia', views: studyItems }]
-    : moreGroups
+  const navGroups = visibleNavGroups(navItems)
 
   useEffect(() => {
     if (!navItems.includes(view) && navItems[0] && searchTarget?.view !== view) setView(navItems[0])
@@ -275,7 +271,7 @@ export default function App() {
         aria-current={view === key ? 'page' : undefined}
         onClick={() => {
           setSearchTarget(null)
-          setMobileMenu(null)
+          setOpenGroup(null)
           setView(key)
           window.scrollTo(0, 0)
         }}
@@ -283,6 +279,60 @@ export default function App() {
         <Icon size={17} strokeWidth={2.1} aria-hidden />
         {VIEW_LABELS[key]}
       </button>
+    )
+  }
+
+  function renderGroup(group: NavGroup) {
+    const Icon = GROUP_ICONS[group.id]
+    const isCurrent = navGroupForView(view) === group.id
+    // Oggi e Quaderno hanno una sola sezione: si aprono subito.
+    if (group.views.length === 1) {
+      const key = group.views[0]
+      return (
+        <button
+          key={group.id}
+          type="button"
+          id={`nav-group-${group.id}`}
+          className={isCurrent ? 'active' : ''}
+          aria-current={isCurrent ? 'page' : undefined}
+          onClick={() => {
+            setSearchTarget(null)
+            setOpenGroup(null)
+            setView(key)
+            window.scrollTo(0, 0)
+          }}
+        >
+          <Icon size={19} strokeWidth={2.1} aria-hidden />
+          {group.label}
+        </button>
+      )
+    }
+    const isOpen = openGroup === group.id
+    return (
+      <div key={group.id} className="nav-group">
+        <button
+          type="button"
+          id={`nav-group-${group.id}`}
+          className={isCurrent || isOpen ? 'active' : ''}
+          aria-expanded={isOpen}
+          aria-haspopup="true"
+          aria-controls={isOpen ? 'nav-more-panel' : undefined}
+          onClick={() => setOpenGroup((current) => (current === group.id ? null : group.id))}
+        >
+          {isOpen ? (
+            <X size={19} strokeWidth={2.1} aria-hidden />
+          ) : (
+            <Icon size={19} strokeWidth={2.1} aria-hidden />
+          )}
+          {group.label}
+        </button>
+        {isOpen && (
+          <div id="nav-more-panel" className="nav-more-panel" role="dialog" aria-label={group.label}>
+            <p className="nav-more-title">{group.label}</p>
+            <div className="nav-more-grid">{group.views.map(renderNavButton)}</div>
+          </div>
+        )}
+      </div>
     )
   }
 
@@ -295,48 +345,18 @@ export default function App() {
           <div className="brand-tag">{settings.tagline}</div>
         </div>
 
-        {/* Desktop / tablet largo: tutte le voci */}
-        <nav className="nav nav-desktop" aria-label="Sezioni">
-          {navItems.map((key) => renderNavButton(key))}
+        {/* 5 voci uguali ovunque: barra laterale su iPad/computer,
+            barra in basso su iPhone (vedi CSS) */}
+        <nav className="nav nav-main" aria-label="Sezioni principali">
+          {navGroups.map(renderGroup)}
         </nav>
-
-        <nav className="nav nav-mobile" aria-label="Sezioni principali">
-          {navItems.includes('home') && renderNavButton('home')}
-          {studyItems.length > 0 && (
-            <button
-              type="button"
-              id="mobile-nav-study"
-              className={mobileMenu === 'study' || studyItems.includes(view) ? 'active' : ''}
-              aria-expanded={mobileMenu === 'study'}
-              aria-controls={mobileMenu === 'study' ? 'nav-more-panel' : undefined}
-              onClick={() => setMobileMenu((menu) => menu === 'study' ? null : 'study')}
-            >
-              <BookOpenText size={17} strokeWidth={2.1} /> Studia
-            </button>
-          )}
-          {navItems.includes('studio') && renderNavButton('studio')}
+        {openGroup && (
           <button
             type="button"
-            id="mobile-nav-more"
-            className={mobileMenu === 'more' || moreGroups.some((group) => group.views.includes(view)) ? 'active' : ''}
-            aria-expanded={mobileMenu === 'more'}
-            aria-controls={mobileMenu === 'more' ? 'nav-more-panel' : undefined}
-            onClick={() => setMobileMenu((menu) => menu === 'more' ? null : 'more')}
-          >
-            {mobileMenu === 'more' ? <X size={17} strokeWidth={2.1} /> : <Ellipsis size={17} strokeWidth={2.1} />}
-            Altro
-          </button>
-        </nav>
-
-        {mobileMenu && (
-          <div id="nav-more-panel" className="nav-more-panel" role="dialog" aria-label={mobileMenu === 'study' ? 'Studia' : 'Altre sezioni'}>
-            {activeGroups.map((group) => (
-              <div key={group.label} className="nav-more-group">
-                <p className="nav-more-title">{group.label}</p>
-                <div className="nav-more-grid">{group.views.map(renderNavButton)}</div>
-              </div>
-            ))}
-          </div>
+            className="nav-backdrop"
+            aria-label="Chiudi il menu"
+            onClick={() => setOpenGroup(null)}
+          />
         )}
 
         <div className="sidebar-foot">Contenuti da jw.org · {settings.cloudSync?.enabled && settings.cloudSync.consent ? 'salvataggio locale e cloud' : 'salvataggio locale'}</div>

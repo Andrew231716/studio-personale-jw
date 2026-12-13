@@ -730,7 +730,7 @@ export function ImpostazioniView() {
 
           <section className="study-settings-section">
             <h2>Ordine delle sezioni</h2>
-            <p className="muted">Su telefono, Home, Studia, Quaderno e Altro sono fissi. L’ordine vale all’interno dei gruppi.</p>
+            <p className="muted">Il menu ha 5 voci uguali ovunque: Oggi, Studia, Quaderno, Prepara e Altro. L’ordine vale all’interno dei gruppi.</p>
             <p className="muted">Riordina le sezioni dell’app</p>
             <div className="list">
               {settings.navOrder.map((view) => (
@@ -987,7 +987,7 @@ export function ImpostazioniView() {
 function featureLabel(key: keyof FeatureFlags) {
   switch (key) {
     case 'home':
-      return 'Home'
+      return 'Oggi (Home)'
     case 'argomenti':
       return 'Argomenti'
     case 'sessione':

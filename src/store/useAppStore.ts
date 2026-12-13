@@ -1365,7 +1365,7 @@ export const useAppStore = create<AppState>()(
 )
 
 export const VIEW_LABELS: Record<AppView, string> = {
-  home: 'Home',
+  home: 'Oggi',
   argomenti: 'Argomenti',
   sessione: 'Sessione',
   studio: 'Quaderno',
