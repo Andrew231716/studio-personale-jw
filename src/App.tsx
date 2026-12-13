@@ -280,7 +280,7 @@ export default function App() {
           window.scrollTo(0, 0)
         }}
       >
-        <Icon size={17} strokeWidth={2.1} />
+        <Icon size={17} strokeWidth={2.1} aria-hidden />
         {VIEW_LABELS[key]}
       </button>
     )
@@ -288,6 +288,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#contenuto">Salta al contenuto</a>
       <aside className="sidebar">
         <div className="brand">
           <BrandLogo size={44} withWordmark brandName={settings.brandName} />
@@ -340,7 +341,7 @@ export default function App() {
 
         <div className="sidebar-foot">Contenuti da jw.org · {settings.cloudSync?.enabled && settings.cloudSync.consent ? 'salvataggio locale e cloud' : 'salvataggio locale'}</div>
       </aside>
-      <main className="main">
+      <main className="main" id="contenuto" tabIndex={-1}>
         <div className="main-inner">
           <OnlineStatus />
           <UpdateNotice />

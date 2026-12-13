@@ -17,6 +17,8 @@ import { bibleOpenUrl, parseScriptureLabel } from '../lib/bibleRefs'
 import { pickFocusTopic, topicHasUpcomingSchedule } from '../lib/studyFlow'
 import { useAppStore } from '../store/useAppStore'
 import { confirmInApp } from '../components/confirmInApp'
+import { VoiceSessionPanel } from '../components/VoiceSessionPanel'
+import { voiceFieldForStep } from '../lib/voiceSession'
 
 export function SessioneView() {
   const topics = useAppStore((s) => s.topics)
@@ -320,6 +322,17 @@ export function SessioneView() {
         <progress className="jw-step-progress" aria-label="Avanzamento della sessione"
           value={draft.step + 1} max={stepIndexes.length} />
         <p className="lede">{step.hint}</p>
+
+        <VoiceSessionPanel
+          stepTitle={draft.mode === 'rapida' ? rapidLabels[draft.step] : step.title}
+          stepHint={step.hint}
+          value={String(draft[voiceFieldForStep(currentStep)] || '')}
+          onChangeValue={(value) => updateDraft({ [voiceFieldForStep(currentStep)]: value })}
+          onNext={next}
+          onBack={back}
+          canBack={draft.step > 0}
+          isLast={draft.step >= stepIndexes.length - 1}
+        />
 
         {currentStep === 0 && (
           <ExpandableField
