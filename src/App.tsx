@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { ViewIndex } from './components/ViewIndex'
 import {
   BookMarked,
@@ -23,39 +23,53 @@ import { startCloudSync } from './lib/cloudSync'
 import type { AppView } from './types'
 import { useAppStore, VIEW_LABELS } from './store/useAppStore'
 import { HomeView } from './views/HomeView'
-import { ArgomentiView } from './views/ArgomentiView'
-import { SessioneView } from './views/SessioneView'
-import { StudioView } from './views/StudioView'
-import { DiarioView } from './views/DiarioView'
-import { VideoStudioView } from './views/VideoStudioView'
-import { SalvatiView } from './views/SalvatiView'
-import { LettureBibbiaView } from './views/LettureBibbiaView'
-import { MinisteroView } from './views/MinisteroView'
-import { DiscorsoView } from './views/DiscorsoView'
-import { DecisioniView } from './views/DecisioniView'
 import { OnlineStatus } from './components/OnlineStatus'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateNotice } from './components/UpdateNotice'
 import { PwaInstallHint } from './components/PwaInstallHint'
-import { ObiettiviDecisioniView } from './views/ObiettiviDecisioniView'
-import { AssistenteView } from './views/AssistenteView'
-import { ImpostazioniView } from './views/ImpostazioniView'
 import { BrandLogo } from './components/BrandLogo'
 import { InAppReminders } from './components/InAppReminders'
 import { StudySearch } from './components/StudySearch'
 import type { StudySearchResult } from './lib/studySearch'
 
-const PdfJwpubView = lazy(() =>
-  import('./views/PdfJwpubView')
-    .then((module) => ({ default: module.PdfJwpubView }))
-    .catch(() => ({
-      default: () => (
-        <p className="panel" role="status">
-          Convertitore non disponibile. Quando sei online, ricarica la pagina per aprirlo.
-        </p>
-      ),
-    })),
-)
+// Le sezioni diverse dalla Home si caricano solo quando servono: l'apertura
+// dell'app su iPhone scarica molto meno. Dopo la prima visita online il
+// service worker le tiene in cache, quindi funzionano anche offline; se una
+// sezione non è mai stata aperta e manca la rete, mostriamo un messaggio
+// chiaro invece di una schermata vuota.
+function lazyView(
+  label: string,
+  load: () => Promise<Record<string, ComponentType>>,
+  exportName: string,
+) {
+  return lazy(() =>
+    load()
+      .then((module) => ({ default: module[exportName] }))
+      .catch(() => ({
+        default: () => (
+          <p className="panel" role="status">
+            La sezione «{label}» non è ancora stata scaricata. Quando sei online,
+            ricarica la pagina per aprirla: dopo funzionerà anche senza rete.
+          </p>
+        ),
+      })),
+  )
+}
+
+const ArgomentiView = lazyView('Argomenti', () => import('./views/ArgomentiView'), 'ArgomentiView')
+const SessioneView = lazyView('Sessione guidata', () => import('./views/SessioneView'), 'SessioneView')
+const StudioView = lazyView('Studio', () => import('./views/StudioView'), 'StudioView')
+const DiarioView = lazyView('Diario', () => import('./views/DiarioView'), 'DiarioView')
+const VideoStudioView = lazyView('Video', () => import('./views/VideoStudioView'), 'VideoStudioView')
+const SalvatiView = lazyView('Salvati', () => import('./views/SalvatiView'), 'SalvatiView')
+const LettureBibbiaView = lazyView('Letture Bibbia', () => import('./views/LettureBibbiaView'), 'LettureBibbiaView')
+const MinisteroView = lazyView('Ministero', () => import('./views/MinisteroView'), 'MinisteroView')
+const DiscorsoView = lazyView('Discorso', () => import('./views/DiscorsoView'), 'DiscorsoView')
+const DecisioniView = lazyView('Decisioni', () => import('./views/DecisioniView'), 'DecisioniView')
+const ObiettiviDecisioniView = lazyView('Obiettivi e decisioni', () => import('./views/ObiettiviDecisioniView'), 'ObiettiviDecisioniView')
+const AssistenteView = lazyView('Assistente', () => import('./views/AssistenteView'), 'AssistenteView')
+const ImpostazioniView = lazyView('Impostazioni', () => import('./views/ImpostazioniView'), 'ImpostazioniView')
+const PdfJwpubView = lazyView('Convertitore PDF', () => import('./views/PdfJwpubView'), 'PdfJwpubView')
 
 const ICONS: Record<AppView, typeof Home> = {
   home: Home,
@@ -109,10 +123,19 @@ export default function App() {
 
   useEffect(() => {
     if (!searchTarget || view !== searchTarget.view || view === 'lettureBibbia') return
-    const element = document.getElementById(searchTarget.id)
-    if (element instanceof HTMLDetailsElement) element.open = true
-    element?.focus()
-    element?.scrollIntoView({ block: 'start' })
+    // La sezione potrebbe stare ancora caricando (chunk lazy): riprova
+    // per qualche secondo finché l'elemento compare.
+    let tries = 0
+    const timer = window.setInterval(() => {
+      const element = document.getElementById(searchTarget.id)
+      tries += 1
+      if (!element && tries < 30) return
+      window.clearInterval(timer)
+      if (element instanceof HTMLDetailsElement) element.open = true
+      element?.focus()
+      element?.scrollIntoView({ block: 'start' })
+    }, 100)
+    return () => window.clearInterval(timer)
   }, [searchTarget, view])
 
   function openStudyResult(result: StudySearchResult) {
@@ -301,16 +324,13 @@ export default function App() {
           <ViewIndex area={view} scope={viewContentRef} />
           <div className="jw-view-content" ref={viewContentRef}>
           <ErrorBoundary resetKey={view}>
+          <Suspense fallback={<p className="panel" role="status">Caricamento della sezione…</p>}>
           {view === 'home' && <HomeView />}
           {view === 'argomenti' && <ArgomentiView />}
           {view === 'sessione' && <SessioneView />}
           {view === 'studio' && <StudioView />}
           {view === 'diario' && <DiarioView key={searchTarget?.view === 'diario' ? searchTarget.id : undefined} />}
-          {view === 'pdfJwpub' && (
-            <Suspense fallback={<p role="status">Caricamento del convertitore…</p>}>
-              <PdfJwpubView />
-            </Suspense>
-          )}
+          {view === 'pdfJwpub' && <PdfJwpubView />}
           {view === 'videoStudio' && <VideoStudioView />}
           {view === 'salvati' && <SalvatiView />}
           {view === 'lettureBibbia' && <LettureBibbiaView />}
@@ -320,6 +340,7 @@ export default function App() {
           {view === 'obiettiviDecisioni' && <ObiettiviDecisioniView />}
           {view === 'assistente' && <AssistenteView />}
           {view === 'impostazioni' && <ImpostazioniView />}
+          </Suspense>
           </ErrorBoundary>
           </div>
         </div>
