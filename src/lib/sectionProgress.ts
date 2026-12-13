@@ -137,7 +137,7 @@ export function getSectionProgress(
       }
     case 'salvati':
       return {
-        title: 'Da studiare (salvati)',
+        title: 'Da leggere',
         items: [
           { label: 'Materiali', value: String(savedResources.length) },
           { label: 'Ricerche', value: String(savedSearches.length) },

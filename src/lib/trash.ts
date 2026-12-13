@@ -47,7 +47,7 @@ export const TRASH_KIND_LABELS: Record<TrashItem['kind'], string> = {
   argomento: 'Argomento di studio',
   decisione: 'Decisione',
   discorso: 'Discorso',
-  materiale: 'Materiale da studiare',
+  materiale: 'Materiale da leggere',
   sessione: 'Studio nel Diario',
   'scheda-ministero': 'Scheda conversazione',
   percorso: 'Percorso di studio',

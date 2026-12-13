@@ -809,8 +809,8 @@ export function VideoStudioView() {
                 })
                 setHint(
                   saved
-                    ? `Video salvato in Da studiare: ${videoTitle} (${rangeLabel})`
-                    : 'Questo video era già in Da studiare',
+                    ? `Video salvato in Da leggere: ${videoTitle} (${rangeLabel})`
+                    : 'Questo video era già in Da leggere',
                 )
               }}
             >

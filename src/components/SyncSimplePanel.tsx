@@ -18,7 +18,7 @@ import { useAppStore } from '../store/useAppStore'
  * l'altra nelle opzioni avanzate. Non spegne niente di già attivo.
  * In più: cronologia versioni locale ripristinabile.
  */
-export function SyncSimplePanel() {
+export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'versions' } = {}) {
   const settings = useAppStore((s) => s.settings)
   const [versions, setVersions] = useState<SavedVersion[]>(() => listVersions())
   const [message, setMessage] = useState('')
@@ -55,6 +55,8 @@ export function SyncSimplePanel() {
 
   return (
     <div className="stack">
+      {part !== 'versions' && (
+        <>
       <section className="panel" aria-label="Sincronizzazione consigliata">
         <p className="section-kicker">Sincronizzazione</p>
         <h2 style={{ marginTop: 0 }}>I tuoi dati su tutti i dispositivi</h2>
@@ -76,7 +78,10 @@ export function SyncSimplePanel() {
         </p>
         {advancedPanel}
       </details>
+        </>
+      )}
 
+      {part !== 'sync' && (
       <section className="panel" aria-label="Versioni salvate">
         <h2 style={{ marginTop: 0 }}>Versioni salvate su questo dispositivo</h2>
         <p className="lede">
@@ -132,6 +137,7 @@ export function SyncSimplePanel() {
           {message}
         </p>
       </section>
+      )}
     </div>
   )
 }

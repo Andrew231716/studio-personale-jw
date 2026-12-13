@@ -41,7 +41,7 @@ test('ogni sezione principale ha Altro con le azioni secondarie', () => {
     ['src/views/ObiettiviDecisioniView.tsx', ['Vai a Decisioni', 'Elimina obiettivo']],
     ['src/views/VideoStudioView.tsx', ['Cerca un video su jw.org', 'Elimina trascrizione']],
     ['src/views/PdfJwpubView.tsx', ['Crea argomento nel Quaderno']],
-    ['src/views/SalvatiView.tsx', ['Segna come studiato', 'Rimuovi materiale']],
+    ['src/views/SalvatiView.tsx', ['Segna come letto', 'Rimuovi materiale']],
     ['src/views/AssistenteView.tsx', ['Pulisci chat', 'Inserisci nel Quaderno']],
     ['src/views/ImpostazioniView.tsx', ['Importa e unisci']],
     ['src/components/TrashPanel.tsx', ['Svuota il cestino', 'Cancella per sempre']],

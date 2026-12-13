@@ -109,10 +109,9 @@ export function SalvatiView() {
       <section className="panel">
         <div className="section-head">
           <div>
-            <h2>Da studiare</h2>
+            <h2 className="page-title">Da leggere</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Salva articoli, video e ricerche per uno studio successivo. Poi crei un argomento o li
-              aggiungi a uno già aperto.
+              Articoli, video e ricerche salvati per dopo. Quando vuoi, li leggi o li aggiungi a uno studio.
             </p>
           </div>
         </div>
@@ -143,8 +142,8 @@ export function SalvatiView() {
             value={query} onChange={(event) => setQuery(event.target.value)} />
           <select aria-label="Stato del materiale" value={studyFilter} onChange={(e) => setStudyFilter(e.target.value)}>
             <option value="all">Tutti i materiali</option>
-            <option value="pending">Da studiare</option>
-            <option value="done">Studiati</option>
+            <option value="pending">Da leggere</option>
+            <option value="done">Letti</option>
           </select>
           {savedResources.filter((resource) => matches(resource.title) &&
             (studyFilter === 'all' || Boolean(resource.studied) === (studyFilter === 'done'))).map((r) => (
@@ -166,7 +165,7 @@ export function SalvatiView() {
                 </label>
                 <AltroMenu ariaLabel={`Altro: altre azioni per ${r.title}`}>
                   <button type="button" aria-pressed={Boolean(r.studied)} onClick={() => setStudied(r.id, !r.studied)}>
-                    {r.studied ? 'Segna come da studiare' : 'Segna come studiato'}
+                    {r.studied ? 'Segna come da leggere' : 'Segna come letto'}
                   </button>
                   <button type="button" className="danger" aria-label="Rimuovi" onClick={() => removeSavedResource(r.id)}>
                     <Trash2 size={14} /> Rimuovi materiale
@@ -209,7 +208,7 @@ export function SalvatiView() {
                 onClick={async () => {
                   const ok = await confirmInApp({
                     title: 'Rimuovere i materiali scelti?',
-                    message: `${selected.length} materiali verranno tolti da «Da studiare». Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni) per 30 giorni.`,
+                    message: `${selected.length} materiali verranno tolti da «Da leggere». Subito dopo potrai annullare per qualche secondo; in ogni caso resta nel Cestino (Impostazioni → I tuoi dati) per 30 giorni.`,
                     confirmLabel: 'Rimuovi',
                     danger: true,
                   })
@@ -217,7 +216,7 @@ export function SalvatiView() {
                   const snapshot = { savedResources: useAppStore.getState().savedResources, trash: useAppStore.getState().trash }
                   removeSavedResources(selected)
                   setSelected([])
-                  setHint('Materiali rimossi da «Da studiare».')
+                  setHint('Materiali rimossi da «Da leggere».')
                   showUndoToast('Materiali rimossi.', () => useAppStore.setState(snapshot))
                 }}
               >

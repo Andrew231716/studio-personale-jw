@@ -216,6 +216,16 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     // 1. Apertura: Home con scheda «Oggi», niente schermata d'errore.
     await waitFor(window, () => text(window).includes('Oggi'), 'scheda Oggi in Home')
     assert.ok(!text(window).includes('Qualcosa è andato storto'), 'niente ErrorBoundary')
+    // Home alleggerita: titolo grande, una scheda Oggi, niente scorciatoie,
+    // promemoria backup solo come riga discreta (mai scheda).
+    assert.equal(
+      window.document.querySelector('h1.page-title')?.textContent?.trim(),
+      'Oggi',
+      'titolo grande Oggi',
+    )
+    assert.ok(window.document.querySelector('.today-step'), 'scheda Oggi presente')
+    assert.ok(!text(window).includes('Strumenti di studio'), 'scorciatoie via dalla Home')
+    assert.ok(!window.document.querySelector('.backup-reminder'), 'backup mai come scheda')
     assert.equal(window.innerWidth, 390)
     // Menu semplice: 5 voci uguali ovunque.
     const navLabels = [
@@ -274,6 +284,9 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     await clickNav(window, 'Altro', 'Diario')
     await waitFor(window, () => text(window).includes('La preghiera'), 'studio nel Diario')
     assert.ok(!text(window).includes('Qualcosa è andato storto'))
+    // Diario = solo elenco per data: statistiche e condivisione stanno in Altro.
+    assert.ok(!text(window).includes('La tua costanza'), 'costanza fuori dalla pagina Diario')
+    assert.ok(!text(window).includes('Condividi una scheda'), 'condivisione fuori dalla pagina Diario')
 
     // 3b. Ministero: scheda conversazione da un esempio, modifica e stampa.
     jw.store.setState({ view: 'ministero' })
@@ -365,7 +378,23 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.equal(jw.store.getState().topics.length, 0)
     assert.equal(jw.store.getState().trash.length, 1)
     await clickNav(window, 'Altro', 'Impostazioni')
+    // Elenco corto: Aspetto / I tuoi dati / Sincronizzazione / Avanzate.
+    await waitFor(window, () => text(window).includes('I tuoi dati'), 'elenco corto Impostazioni')
+    const settingsEntries = [
+      ...window.document.querySelectorAll('.settings-entry strong'),
+    ].map((b) => (b.textContent || '').trim())
+    assert.deepEqual(
+      settingsEntries,
+      ['Aspetto', 'I tuoi dati', 'Sincronizzazione', 'Avanzate'],
+      'quattro voci in Impostazioni',
+    )
+    await clickButton(window, 'I tuoi dati')
     await waitFor(window, () => text(window).includes('Cestino'), 'sezione Cestino')
+    const cestinoSummary = [...window.document.querySelectorAll('summary')].find(
+      (el) => (el.textContent || '').trim() === 'Cestino',
+    ) as HTMLElement | undefined
+    assert.ok(cestinoSummary, 'riga Cestino apribile')
+    cestinoSummary.click()
     await waitFor(window, () => text(window).includes('La preghiera'), 'argomento nel cestino')
     await clickButton(window, 'Ripristina')
     await waitFor(
@@ -395,6 +424,22 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.equal(jw.store.getState().discourseTrials.length, 1, 'prova tornata dal backup')
 
     // 6. Tutte le sezioni toccate dal cestino si aprono senza errori.
+    // Nomi chiari: «Da leggere», mai più «Da studiare».
+    jw.store.setState({ view: 'salvati' })
+    await waitFor(window, () => text(window).includes('Da leggere'), 'sezione Da leggere')
+    assert.ok(!text(window).includes('Da studiare'), 'vecchio nome sparito')
+    // Assistente solo chat: esempi a chat vuota, campo grande, niente motore/chiavi.
+    jw.store.setState({ view: 'assistente' })
+    await waitFor(
+      window,
+      () => Boolean(window.document.querySelector('textarea.assistant-input')),
+      'campo grande Assistente',
+    )
+    assert.ok(
+      text(window).includes('rafforzare la mia fede'),
+      'domande esempio a chat vuota',
+    )
+    assert.ok(!text(window).includes('Motore AI'), 'motore solo in Impostazioni → Avanzate')
     for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'ministero', 'diario', 'home']) {
       jw.store.setState({ view })
       await new Promise((resolve) => setTimeout(resolve, 250))

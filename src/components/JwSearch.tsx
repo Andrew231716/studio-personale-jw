@@ -13,7 +13,7 @@ interface Props {
   language?: string
   onAddResource?: (resource: StudyResource) => void
   onPickQuery?: (query: string) => void
-  /** Mostra “Salva per dopo” (raccolta Da studiare). Default: true. */
+  /** Mostra “Salva per dopo” (raccolta Da leggere). Default: true. */
   enableSaveForLater?: boolean
   /** Avvia automaticamente questa ricerca quando cambia. */
   seedQuery?: string
@@ -127,7 +127,7 @@ export function JwSearch({
   function saveForLater(result: JwResult) {
     const res = toResource(result)
     const saved = saveResource(res, query.trim() || undefined)
-    setToast(saved ? `Salvato per dopo: ${result.title}` : 'Già presente in Da studiare')
+    setToast(saved ? `Salvato per dopo: ${result.title}` : 'Già presente in Da leggere')
   }
 
   function saveCurrentSearch() {
