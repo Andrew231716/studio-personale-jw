@@ -31,6 +31,7 @@ import { BrandLogo } from './components/BrandLogo'
 import { InAppReminders } from './components/InAppReminders'
 import { StudySearch } from './components/StudySearch'
 import type { StudySearchResult } from './lib/studySearch'
+import { resolveEvening } from './lib/eveningMode'
 
 // Le sezioni diverse dalla Home si caricano solo quando servono: l'apertura
 // dell'app su iPhone scarica molto meno. Dopo la prima visita online il
@@ -96,15 +97,30 @@ const TOOL_GROUPS: { label: string; views: AppView[] }[] = [
   { label: 'Strumenti', views: ['videoStudio', 'pdfJwpub', 'assistente', 'impostazioni'] },
 ]
 
-function applyTheme(theme: ReturnType<typeof useAppStore.getState>['settings']['theme']) {
+const EVENING_COLORS = {
+  primary: '#3E5C50',
+  secondary: '#58796B',
+  accent: '#D9B36C',
+  background: '#171512',
+  surface: '#24211C',
+  text: '#F3EAD8',
+  muted: '#C4B79E',
+}
+
+function applyTheme(
+  theme: ReturnType<typeof useAppStore.getState>['settings']['theme'],
+  evening: boolean,
+) {
   const root = document.documentElement
-  root.style.setProperty('--primary', theme.primary)
-  root.style.setProperty('--secondary', theme.secondary)
-  root.style.setProperty('--accent', theme.accent)
-  root.style.setProperty('--bg', theme.background)
-  root.style.setProperty('--surface', theme.surface)
-  root.style.setProperty('--text', theme.text)
-  root.style.setProperty('--muted', theme.muted)
+  const colors = evening ? EVENING_COLORS : theme
+  root.style.setProperty('--primary', colors.primary)
+  root.style.setProperty('--secondary', colors.secondary)
+  root.style.setProperty('--accent', colors.accent)
+  root.style.setProperty('--bg', colors.background)
+  root.style.setProperty('--surface', colors.surface)
+  root.style.setProperty('--text', colors.text)
+  root.style.setProperty('--muted', colors.muted)
+  document.body.classList.toggle('evening-mode', evening)
   root.style.setProperty('--radius', `${theme.radius}px`)
   root.style.setProperty('--font-display', theme.fontDisplay)
   root.style.setProperty('--font-body', theme.fontBody)
@@ -122,6 +138,14 @@ export default function App() {
   const [mobileMenu, setMobileMenu] = useState<'study' | 'more' | null>(null)
   const openBibleReadingPlan = useAppStore((s) => s.openBibleReadingPlan)
   const [searchTarget, setSearchTarget] = useState<{ id: string; view: AppView } | null>(null)
+  const [now, setNow] = useState(() => new Date())
+  const evening = resolveEvening(settings.theme.eveningMode, now)
+  const quietSession = evening && view === 'sessione'
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (!searchTarget || view !== searchTarget.view || view === 'lettureBibbia') return
@@ -157,9 +181,9 @@ export default function App() {
   }
 
   useEffect(() => {
-    applyTheme(settings.theme)
+    applyTheme(settings.theme, evening)
     document.title = settings.brandName
-  }, [settings.theme, settings.brandName])
+  }, [settings.theme, settings.brandName, evening])
 
   useEffect(() => {
     const boot = () => {
@@ -320,10 +344,10 @@ export default function App() {
         <div className="main-inner">
           <OnlineStatus />
           <UpdateNotice />
-          <PwaInstallHint />
-          <InAppReminders />
-          <StudySearch onOpenResult={openStudyResult} />
-          <ViewIndex area={view} scope={viewContentRef} />
+          {!quietSession && <PwaInstallHint />}
+          {!quietSession && <InAppReminders />}
+          {!quietSession && <StudySearch onOpenResult={openStudyResult} />}
+          {!quietSession && <ViewIndex area={view} scope={viewContentRef} />}
           <div className="jw-view-content" ref={viewContentRef}>
           <ErrorBoundary resetKey={view}>
           <Suspense fallback={<p className="panel" role="status">Caricamento della sezione…</p>}>

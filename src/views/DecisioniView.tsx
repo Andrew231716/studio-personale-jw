@@ -20,6 +20,7 @@ import { NarrateButton } from '../components/NarrateButton'
 import { ProsConsEditor } from '../components/ProsConsEditor'
 import { ScriptureAssist } from '../components/ScriptureAssist'
 import { SectionProgress } from '../components/SectionProgress'
+import { HowItWorks } from '../components/HowItWorks'
 import { askAi, buildDecisionContext } from '../lib/ai'
 import { bibleOpenUrl, parseScriptureLabel } from '../lib/bibleRefs'
 import { DecisionGoalsPanel } from '../components/DecisionGoalsPanel'
@@ -270,7 +271,7 @@ export function DecisioniView() {
       url: bible ? bibleOpenUrl(bible, language) : `https://www.jw.org/finder?prefer=lang&wtlocale=${language}&q=${encodeURIComponent(label)}`,
       kind: 'bible',
       bible,
-      notes: 'Scrittura per soppesare la decisione',
+      notes: 'Scrittura che aiuta a scegliere',
     })
     setVerseDraft('')
   }
@@ -342,8 +343,16 @@ export function DecisioniView() {
         <section className="panel">
           <h2>Decisioni</h2>
           <p className="muted">
-            Collega argomenti di studio, scritture e video di jw.org per soppesare meglio la scelta.
+            Scrivi la scelta. Poi guarda pro e contro con calma, con scritture e
+            materiale di jw.org.
           </p>
+          <HowItWorks
+            steps={[
+              'Scrivi la scelta da valutare, per esempio «Accettare un nuovo impegno».',
+              'Aggiungi pro, contro e scritture che ti aiutano.',
+              'Quando sei pronto, scrivi la conclusione. Puoi rivederla più avanti.',
+            ]}
+          />
           <div className="field">
             <label htmlFor="decision-new">Quale scelta vuoi valutare?</label>
             <input
@@ -411,7 +420,7 @@ export function DecisioniView() {
         </section>
 
         <section className="panel">
-          <h3>Metodo basato su jw.org</h3>
+          <h3>Passi con l’aiuto di jw.org</h3>
           <div className="steps">
             {DECISION_STEPS.map((s, i) => (
               <div className="step" key={s.id}>
@@ -595,7 +604,7 @@ export function DecisioniView() {
             >
               {isDecided && (
                 <summary className="decision-fold-summary">
-                  Percorso e dettagli (priorità, materiali, lucidità…)
+                  Tutti i dettagli (cosa conta, materiali, riflessione…)
                 </summary>
               )}
               <div className={isDecided ? 'decision-fold-body stack' : 'contents-stack'}>
@@ -1017,7 +1026,7 @@ export function DecisioniView() {
             <section className="panel" id="dec-materiale">
               <div className="section-head">
                 <div>
-                  <h3>Materiali per soppesare</h3>
+                  <h3>Materiali che ti aiutano a scegliere</h3>
                   <p className="muted" style={{ margin: '0.25rem 0 0' }}>
                     Aggiungi versetti, articoli e video da jw.org che illuminano aspetti della
                     decisione.
@@ -1184,7 +1193,7 @@ export function DecisioniView() {
             <section className="panel" id="dec-ai">
               <div className="section-head">
                 <div>
-                  <p className="section-kicker">Onestà e lucidità</p>
+                  <p className="section-kicker">Guardati dentro con onestà</p>
                   <h3>La decisione che ho preso</h3>
                   <p className="lede">
                     Scrivi con onestà cosa hai scelto e perché. Poi l’analisi usa solo materiali di
@@ -1221,7 +1230,7 @@ export function DecisioniView() {
                 onChange={(value) =>
                   updateDecision(decision.id, { honestMotivations: value })
                 }
-                placeholder="Scrivi davvero perché l’hai scelta: anche paure, desideri, stanchezza o pressioni. L’onestà aiuta l’analisi."
+                placeholder="Scrivi perché l’hai scelta, con onestà. Per esempio: paura, desiderio, stanchezza o pressione degli altri."
                 rows={8}
               />
 
@@ -1239,7 +1248,7 @@ export function DecisioniView() {
                   <Scale size={16} />
                   {lucidityBusy
                     ? 'Analisi con jw.org…'
-                    : 'Analizza lucidità e buon senso (jw.org)'}
+                    : 'Aiutami a vedere chiaro (jw.org)'}
                 </button>
                 {(decision.chosenDecision || '').trim() && decision.status !== 'decisa' && (
                   <button
@@ -1291,7 +1300,7 @@ export function DecisioniView() {
                   style={{ marginTop: '1rem', minWidth: 0 }}
                 >
                   <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>Analisi di lucidità</strong>
+                    <strong>Vedere chiaro</strong>
                     <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       {decision.lucidityAnalyzedAt && (
                         <span className="muted" style={{ fontSize: '0.85rem' }}>
@@ -1307,7 +1316,7 @@ export function DecisioniView() {
                   <div
                     className="analysis-box"
                     role="region"
-                    aria-label="Analisi di lucidità"
+                    aria-label="Vedere chiaro"
                   >
                     {normalizeJwItalian(decision.lucidityAnalysis)}
                   </div>
@@ -1357,7 +1366,7 @@ export function DecisioniView() {
                       <h3>Riassunto della decisione presa</h3>
                       <p className="lede">
                         Un testo chiaro su cosa hai deciso e perché, che tiene conto anche di
-                        priorità, pro/contro, conclusione, elaborazione AI e analisi di lucidità.
+                        cosa conta per te, pro e contro, conclusione e riflessione.
                       </p>
                     </div>
                     <button

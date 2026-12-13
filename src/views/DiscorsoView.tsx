@@ -27,6 +27,7 @@ import {
 } from '../components/ScriptureAssist'
 import { DiscourseLivePreview } from '../components/DiscourseLivePreview'
 import { SectionProgress } from '../components/SectionProgress'
+import { HowItWorks } from '../components/HowItWorks'
 import {
   TOTAL_BIBLE_CHAPTERS,
   chaptersForBook,
@@ -914,7 +915,7 @@ export function DiscorsoView() {
     }).then((done) => {
       if (cancelled || !done) return
       setQueueCount(listPendingTranscriptions().length)
-      setRecHint(`Coda trascrizioni: ${done} completate automaticamente.`)
+      setRecHint(`Trascrizioni finite da sole: ${done}.`)
     })
     return () => { cancelled = true }
   }, [online, note?.id])
@@ -1411,6 +1412,13 @@ export function DiscorsoView() {
             <div className="discourse-toolbar-copy">
               <p className="section-kicker">Discorso</p>
               <h2>Testo, dettatura e scritture</h2>
+              <HowItWorks
+                steps={[
+                  'Scrivi o detta il discorso, un blocco alla volta.',
+                  'Aggiungi le scritture dove servono.',
+                  'Provalo a tempo e registralo, se vuoi.',
+                ]}
+              />
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               {note && (
@@ -1427,14 +1435,14 @@ export function DiscorsoView() {
           {!online && (
             <p className="muted" style={{ margin: '0 0 0.75rem' }}>
               <WifiOff size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              Offline: discorso e blocchi ok. AI remota no; versetti solo da cache/pacchetto.
+              Sei senza rete. Puoi scrivere il discorso. L’aiuto intelligente e i versetti nuovi aspettano la rete.
             </p>
           )}
           {saveHint && <p className="muted" style={{ margin: '0 0 0.75rem' }}>{saveHint}</p>}
           {queueCount > 0 && (
             <p className="muted" style={{ margin: '0 0 0.75rem' }}>
-              Coda trascrizioni: {queueCount} in attesa
-              {online ? ' · elaborazione automatica attiva' : ' · riprende online'}
+              Trascrizioni in attesa: {queueCount}
+              {online ? ' · partono da sole' : ' · partono quando torna la rete'}
             </p>
           )}
           {supportNote && !micOk && <p className="muted">{supportNote}</p>}
@@ -1484,7 +1492,7 @@ export function DiscorsoView() {
                     onClick={() => void runStructureAnalyze()}
                   >
                     <ListTree size={14} />{' '}
-                    {structureBusy ? 'Analizzo…' : 'Analizza struttura AI'}
+                    {structureBusy ? 'Sto leggendo…' : 'Ordina i blocchi con l’AI'}
                   </button>
                   <label className="row discourse-auto-label" title="Corregge grammatica e punteggiatura mentre detta">
                     <input
@@ -1492,7 +1500,7 @@ export function DiscorsoView() {
                       checked={livePolishOn}
                       onChange={(e) => setLivePolishOn(e.target.checked)}
                     />
-                    Sistema mentre detta{livePolishBusy ? '…' : ''}
+                    Correggi mentre detto{livePolishBusy ? '…' : ''}
                   </label>
                   <button
                     className={`btn ${practiceOn ? 'danger' : 'secondary'} small`}
@@ -1692,7 +1700,7 @@ export function DiscorsoView() {
                         rows={idx === 0 ? 8 : 6}
                         placeholder={
                           s.kind === 'libera'
-                            ? 'Scrivi o detta liberamente… poi «Analizza struttura AI» per intro / punti / conclusione.'
+                            ? 'Scrivi o detta liberamente. Poi tocca «Ordina i blocchi con l’AI»: introduzione, punti e conclusione.'
                             : s.kind === 'introduzione'
                               ? 'Apri con una domanda o una scrittura… es. Pr 14:12'
                               : 'Scrivi o detta qui…'
