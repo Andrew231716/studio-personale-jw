@@ -3755,3 +3755,44 @@ body.mode-semplice .bible-study-details {
 @media (max-width: 560px) {
   .display-mode-switch { grid-template-columns: 1fr; }
 }
+
+/* Proposta 20: Oggi come unica porta + ricerca unica da ovunque.
+   Le porte restano visibili anche in modalità Semplice: sono la via
+   principale, non un pannello avanzato. */
+.home-doors h2 { margin-top: 0; }
+.home-doors-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem;
+  margin-top: .75rem;
+}
+.home-door {
+  display: grid;
+  gap: .3rem;
+  justify-items: start;
+  text-align: left;
+  min-height: 96px;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.home-door strong { font-size: 1.1rem; }
+.home-door span { color: var(--muted); line-height: 1.45; }
+.home-doors-note { margin-bottom: 0; }
+.back-to-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+}
+@media (max-width: 560px) {
+  .home-doors-grid { grid-template-columns: 1fr; }
+  .home-door { min-height: 76px; }
+}
+@media print {
+  .home-doors, .back-to-today, .study-search { display: none !important; }
+}

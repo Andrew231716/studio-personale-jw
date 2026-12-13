@@ -10,6 +10,7 @@ import {
   FileUp,
   History,
   Home,
+  ArrowLeft,
   ListChecks,
   MessageSquareText,
   MessagesSquare,
@@ -171,12 +172,30 @@ export default function App() {
       openBibleReadingPlan(result.id)
       return
     }
-    const nextView = result.kind === 'quaderno' ? 'studio' : result.kind === 'sessione' ? 'diario' : 'salvati'
+    // La ricerca unica trova tutto: ogni risultato si apre nella sua sezione.
+    const nextView: AppView =
+      result.kind === 'quaderno' || result.kind === 'percorso'
+        ? 'studio'
+        : result.kind === 'sessione'
+          ? 'diario'
+          : result.kind === 'decisione'
+            ? 'decisioni'
+            : result.kind === 'discorso'
+              ? 'discorso'
+              : result.kind === 'ministero'
+                ? 'ministero'
+                : result.kind === 'video'
+                  ? 'videoStudio'
+                  : result.kind === 'programma'
+                    ? 'home'
+                    : 'salvati'
     if (result.kind === 'quaderno') {
       const state = useAppStore.getState()
       const topic = state.topics.find((item) => item.id === result.id)
       if (topic && topic.status !== 'completato') state.setActiveTopic(topic.id)
     }
+    if (result.kind === 'decisione') useAppStore.getState().setActiveDecision(result.id)
+    if (result.kind === 'discorso') useAppStore.getState().setActiveDiscourse(result.id)
     setView(nextView)
     setSearchTarget({ view: nextView, id: `studio-search-${result.kind}-${result.id}` })
   }
@@ -374,6 +393,18 @@ export default function App() {
           <UpdateNotice />
           {!quietSession && <PwaInstallHint />}
           {!quietSession && <InAppReminders />}
+          {!quietSession && view !== 'home' && (
+            <div className="back-to-today">
+              <button
+                type="button"
+                className="btn discreto"
+                onClick={() => { setSearchTarget(null); setView('home'); window.scrollTo(0, 0) }}
+              >
+                <ArrowLeft size={16} /> Torna a Oggi
+              </button>
+              <span className="muted">Sei in: {VIEW_LABELS[view]}</span>
+            </div>
+          )}
           {!quietSession && <StudySearch onOpenResult={openStudyResult} />}
           {!quietSession && <ViewIndex area={view} scope={viewContentRef} />}
           <div className="jw-view-content" ref={viewContentRef}>

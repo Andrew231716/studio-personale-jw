@@ -275,6 +275,21 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       ...window.document.querySelectorAll('nav[aria-label="Sezioni principali"] > button, nav[aria-label="Sezioni principali"] .nav-group > button'),
     ].map((b) => (b.textContent || '').trim())
     assert.deepEqual(navLabels, ['Oggi', 'Studia', 'Quaderno', 'Prepara', 'Altro'])
+    // Proposta 20: Oggi è la porta unica, con ricerca in tutta l'app.
+    await waitFor(window, () => text(window).includes('Da dove vuoi partire?'), 'porte in Oggi')
+    const doorLabels = [...window.document.querySelectorAll('.home-door strong')].map(
+      (b) => (b.textContent || '').trim(),
+    )
+    assert.deepEqual(doorLabels, ['Studia', 'Quaderno', 'Prepara', 'Altro'], 'quattro porte in Oggi')
+    assert.ok(text(window).includes("Cerca in tutta l'app"), 'ricerca unica visibile')
+    const preparaDoor = [...window.document.querySelectorAll('.home-door')].find((b) =>
+      (b.textContent || '').includes('Prepara'),
+    ) as HTMLButtonElement
+    preparaDoor.click()
+    await waitFor(window, () => text(window).includes('Torna a Oggi'), 'ritorno a Oggi dalla sezione')
+    assert.ok(text(window).includes('Sei in: Ministero'), 'sezione corrente detta in chiaro')
+    await clickButton(window, 'Torna a Oggi')
+    await waitFor(window, () => text(window).includes('Da dove vuoi partire?'), 'di nuovo in Oggi')
 
     const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
     assert.ok(jw, 'app montata')

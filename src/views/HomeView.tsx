@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Flame, PlayCircle } from 'lucide-react'
+import { BookOpenText, Compass, Ellipsis, Flame, NotebookPen, PlayCircle } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
 import { CloudSyncPanel } from '../components/CloudSyncPanel'
 import { JwOpenButtons } from '../components/JwOpenButtons'
@@ -140,6 +140,41 @@ export function HomeView() {
     else setView('argomenti')
   }
 
+  // Oggi è la porta unica: da qui si parte, le sezioni sono approfondimenti.
+  // Ogni porta apre la prima sezione attiva del gruppo; se un gruppo è
+  // tutto disattivato in Impostazioni, la porta non compare.
+  const f = settings.features
+  const homeDoors = [
+    {
+      id: 'studia',
+      label: 'Studia',
+      detail: 'Sessione guidata, letture bibliche e argomenti',
+      icon: BookOpenText,
+      view: f.sessione !== false ? 'sessione' : f.lettureBibbia !== false ? 'lettureBibbia' : f.argomenti ? 'argomenti' : null,
+    },
+    {
+      id: 'quaderno',
+      label: 'Quaderno',
+      detail: 'I tuoi argomenti, obiettivi e riflessioni',
+      icon: NotebookPen,
+      view: f.studio ? 'studio' : null,
+    },
+    {
+      id: 'prepara',
+      label: 'Prepara',
+      detail: 'Ministero, discorso, decisioni e obiettivi',
+      icon: Compass,
+      view: f.ministero !== false ? 'ministero' : f.discorso !== false ? 'discorso' : f.decisioni ? 'decisioni' : f.obiettiviDecisioni !== false ? 'obiettiviDecisioni' : null,
+    },
+    {
+      id: 'altro',
+      label: 'Altro',
+      detail: 'Diario, da leggere, video, assistente e impostazioni',
+      icon: Ellipsis,
+      view: f.diario !== false ? 'diario' : f.salvati !== false ? 'salvati' : f.videoStudio !== false ? 'videoStudio' : f.assistente ? 'assistente' : 'impostazioni',
+    },
+  ] as const
+
   useEffect(() => {
     if (!settings.features.recentJwFeed) return
     let cancelled = false
@@ -206,6 +241,32 @@ export function HomeView() {
       )}
 
       <ReviewPanel />
+
+      <section className="section panel home-doors" aria-label="Da dove vuoi partire">
+        <h2>Da dove vuoi partire?</h2>
+        <p className="lede">Tutto parte da Oggi. Scegli una porta: dentro trovi le sezioni.</p>
+        <div className="home-doors-grid">
+          {homeDoors.filter((door) => door.view).map((door) => {
+            const Icon = door.icon
+            return (
+              <button
+                key={door.id}
+                type="button"
+                className="home-door"
+                onClick={() => door.view && setView(door.view)}
+              >
+                <Icon size={22} aria-hidden />
+                <strong>{door.label}</strong>
+                <span>{door.detail}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="muted home-doors-note">
+          Cerchi qualcosa di preciso? Usa «Cerca in tutta l'app» qui sopra: trova
+          argomenti, sessioni, decisioni, discorsi, ministero, video e programmi.
+        </p>
+      </section>
 
       <details className="home-more">
         <summary>Altro</summary>
