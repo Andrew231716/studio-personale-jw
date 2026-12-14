@@ -57,7 +57,7 @@ body {
   background:
     radial-gradient(900px 480px at 0% -5%, color-mix(in srgb, var(--secondary) 22%, transparent), transparent 55%),
     radial-gradient(700px 420px at 100% 8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 50%),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%%, var(--surface)), var(--bg));
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, var(--surface)), var(--bg));
   background-attachment: fixed;
   -webkit-tap-highlight-color: color-mix(in srgb, var(--secondary) 18%, transparent);
   -webkit-text-size-adjust: 100%;
@@ -177,7 +177,7 @@ img {
 }
 
 .nav button.active {
-  background: color-mix(in srgb, var(--accent) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 88%, var(--surface));
   color: #1a2820;
   font-weight: 650;
 }
@@ -377,7 +377,7 @@ img {
 }
 
 .nav-more-grid button.active {
-  background: color-mix(in srgb, var(--accent) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 88%, var(--surface));
   color: #1a2820;
   font-weight: 650;
 }
@@ -598,7 +598,7 @@ img {
 }
 
 .panel {
-  background: color-mix(in srgb, var(--surface) 94%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 94%, var(--surface));
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 2px);
   padding: clamp(1.05rem, 2vw, 1.45rem);
@@ -767,7 +767,7 @@ img {
 }
 
 .btn.secondary {
-  background: color-mix(in srgb, var(--surface) 90%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 90%, var(--surface));
   color: var(--text);
   border: 1px solid var(--line);
 }
@@ -819,7 +819,7 @@ img {
   max-width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 78%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 78%, var(--surface));
   border-radius: 12px;
   padding: 0.72rem 0.85rem;
   outline: none;
@@ -851,7 +851,7 @@ img {
 
 .narrate-btn.is-active {
   border-color: color-mix(in srgb, var(--secondary) 55%, var(--line));
-  background: color-mix(in srgb, var(--secondary) 14%%, var(--surface));
+  background: color-mix(in srgb, var(--secondary) 14%, var(--surface));
 }
 
 .spin {
@@ -882,7 +882,7 @@ img {
   width: 100%;
   text-align: left;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 78%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 78%, var(--surface));
   border-radius: 12px;
   padding: 0.72rem 0.85rem;
   color: var(--text);
@@ -956,7 +956,7 @@ img {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0.9rem 1rem;
-  background: color-mix(in srgb, var(--bg) 40%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 40%, var(--surface));
   color: var(--text);
   font: inherit;
   line-height: 1.55;
@@ -1089,19 +1089,19 @@ img {
   gap: 0.45rem;
   padding: 0.95rem 1rem;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--bg) 42%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 42%, var(--surface));
   border: 1px solid var(--line);
   transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .list-item:hover {
   border-color: color-mix(in srgb, var(--secondary) 35%, var(--line));
-  background: color-mix(in srgb, var(--surface) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface));
 }
 
 .list-item.active {
   border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
-  background: color-mix(in srgb, var(--accent) 10%%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
 }
 
 .chip-row {
@@ -1117,7 +1117,7 @@ img {
   gap: 0.3rem;
   padding: 0.45rem 0.75rem;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--secondary) 12%%, var(--surface));
+  background: color-mix(in srgb, var(--secondary) 12%, var(--surface));
   color: var(--primary);
   font-size: 0.82rem;
   font-weight: 600;
@@ -1129,7 +1129,7 @@ img {
 }
 
 .chip:hover {
-  background: color-mix(in srgb, var(--secondary) 20%%, var(--surface));
+  background: color-mix(in srgb, var(--secondary) 20%, var(--surface));
 }
 
 .chip.active {
@@ -1145,7 +1145,7 @@ img {
   gap: 0.35rem;
   padding: 0.3rem;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bg) 70%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
   border: 1px solid var(--line);
   margin-bottom: 0.85rem;
 }
@@ -1178,7 +1178,7 @@ img {
 }
 
 .jw-btn-web {
-  background: color-mix(in srgb, var(--surface) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface));
   color: var(--text);
   border: 1px solid var(--line);
 }
@@ -1249,7 +1249,7 @@ img {
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  background: color-mix(in srgb, var(--accent) 24%%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
   color: #243028;
 }
 
@@ -1261,7 +1261,7 @@ img {
 .search-section {
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) - 4px);
-  background: color-mix(in srgb, var(--surface) 96%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 96%, var(--surface));
   overflow: clip;
 }
 
@@ -1338,7 +1338,7 @@ img {
     linear-gradient(
       120deg,
       color-mix(in srgb, var(--secondary) 10%, transparent),
-      color-mix(in srgb, var(--surface) 94%%, var(--surface)) 55%
+      color-mix(in srgb, var(--surface) 94%, var(--surface)) 55%
     );
 }
 
@@ -1381,7 +1381,7 @@ img {
   padding: 0.45rem 0.65rem;
   border-radius: 10px;
   border: 1px solid transparent;
-  background: color-mix(in srgb, var(--surface) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface));
   cursor: pointer;
   text-align: left;
   color: inherit;
@@ -1401,7 +1401,7 @@ img {
 
 .study-flow-steps > li.is-active .study-flow-step {
   border-color: color-mix(in srgb, var(--secondary) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 14%%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
@@ -1450,7 +1450,7 @@ img {
   padding: 0.9rem 1rem;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 35%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 35%, var(--surface));
   color: var(--text);
   line-height: 1.55;
   resize: vertical;
@@ -1487,7 +1487,7 @@ img {
   padding: 0.95rem 1.05rem;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 35%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 35%, var(--surface));
   line-height: 1.7;
   font-size: 1rem;
 }
@@ -1504,7 +1504,7 @@ img {
 
 .karaoke-word.is-active {
   color: var(--primary);
-  background: color-mix(in srgb, var(--accent) 34%%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 34%, var(--surface));
   font-weight: 700;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -1513,7 +1513,7 @@ img {
 
 .list-item.is-active-saved {
   border-color: color-mix(in srgb, var(--secondary) 45%, var(--line));
-  background: color-mix(in srgb, var(--secondary) 8%%, var(--surface));
+  background: color-mix(in srgb, var(--secondary) 8%, var(--surface));
 }
 
 .bible-download-progress {
@@ -1523,7 +1523,7 @@ img {
 .bible-download-bar {
   height: 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 55%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
   border: 1px solid var(--line);
   overflow: hidden;
 }
@@ -1533,7 +1533,7 @@ img {
   height: 100%;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--secondary) 85%%, var(--surface)),
+    color-mix(in srgb, var(--secondary) 85%, var(--surface)),
     var(--primary)
   );
   transition: width 0.2s ease;
@@ -1543,7 +1543,7 @@ img {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0.65rem 0.9rem 0.85rem;
-  background: color-mix(in srgb, var(--surface) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface));
 }
 
 .transcript-details summary {
@@ -1580,7 +1580,7 @@ img {
   object-fit: cover;
   border-radius: 12px;
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--primary) 35%%, var(--surface)), color-mix(in srgb, var(--secondary) 25%%, var(--surface)));
+    linear-gradient(135deg, color-mix(in srgb, var(--primary) 35%, var(--surface)), color-mix(in srgb, var(--secondary) 25%, var(--surface)));
 }
 
 .media-card {
@@ -1640,7 +1640,7 @@ img {
 
 .bubble.assistant {
   justify-self: start;
-  background: color-mix(in srgb, var(--bg) 55%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
   border: 1px solid var(--line);
   border-bottom-left-radius: 6px;
 }
@@ -1655,7 +1655,7 @@ img {
   padding: 0.9rem 1rem;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 55%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1723,7 +1723,7 @@ img {
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--primary);
-  background: color-mix(in srgb, var(--secondary) 14%%, var(--surface));
+  background: color-mix(in srgb, var(--secondary) 14%, var(--surface));
   flex-shrink: 0;
 }
 
@@ -1739,7 +1739,7 @@ img {
   padding: 0.45rem 0.6rem;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 92%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 92%, var(--surface));
   font: inherit;
   font-size: 0.92rem;
 }
@@ -1825,13 +1825,13 @@ img {
 .session-card.celebrate {
   background:
     radial-gradient(480px 200px at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
-    color-mix(in srgb, var(--surface) 94%%, var(--surface));
+    color-mix(in srgb, var(--surface) 94%, var(--surface));
 }
 
 .session-progress {
   height: 5px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--primary) 10%%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
   margin-bottom: 1rem;
   overflow: hidden;
 }
@@ -1853,7 +1853,7 @@ img {
 .session-summary.preview > div {
   padding: 0.85rem 0.95rem;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bg) 45%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 45%, var(--surface));
   border: 1px solid var(--line);
 }
 
@@ -1988,7 +1988,7 @@ img {
   border: 1.5px dashed color-mix(in srgb, var(--secondary) 45%, var(--line));
   background:
     linear-gradient(160deg, color-mix(in srgb, var(--primary) 8%, transparent), transparent 55%),
-    color-mix(in srgb, var(--surface) 88%%, var(--surface));
+    color-mix(in srgb, var(--surface) 88%, var(--surface));
   color: var(--text);
   transition: border-color 0.2s ease, background 0.2s ease;
 }
@@ -2019,7 +2019,7 @@ img {
   margin: 0;
   padding: 0.95rem 1rem;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bg) 50%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
   border: 1px solid var(--line);
   white-space: pre-wrap;
   word-break: break-word;
@@ -2049,7 +2049,7 @@ img {
     linear-gradient(
       135deg,
       color-mix(in srgb, var(--secondary) 10%, transparent),
-      color-mix(in srgb, var(--surface) 96%%, var(--surface)) 48%
+      color-mix(in srgb, var(--surface) 96%, var(--surface)) 48%
     );
 }
 
@@ -2063,7 +2063,7 @@ img {
     linear-gradient(
       120deg,
       color-mix(in srgb, var(--accent) 16%, transparent),
-      color-mix(in srgb, var(--surface) 94%%, var(--surface)) 55%
+      color-mix(in srgb, var(--surface) 94%, var(--surface)) 55%
     );
 }
 
@@ -2086,7 +2086,7 @@ img {
     linear-gradient(
       115deg,
       color-mix(in srgb, var(--accent) 14%, transparent),
-      color-mix(in srgb, var(--surface) 96%%, var(--surface)) 60%
+      color-mix(in srgb, var(--surface) 96%, var(--surface)) 60%
     );
 }
 
@@ -2507,7 +2507,7 @@ img {
   padding: 0.7rem 0.9rem;
   border-radius: calc(var(--radius) + 2px);
   border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
-  background: color-mix(in srgb, var(--surface) 90%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 90%, var(--surface));
   font-size: 0.92rem;
 }
 
@@ -2530,7 +2530,7 @@ img {
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) - 2px);
   padding: 0.75rem;
-  background: color-mix(in srgb, var(--surface) 88%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface));
 }
 
 .discourse-section.is-active-practice {
@@ -2565,7 +2565,7 @@ img {
   height: 2.1rem;
   border-radius: 12px;
   color: var(--primary);
-  background: color-mix(in srgb, var(--secondary) 16%%, var(--surface));
+  background: color-mix(in srgb, var(--secondary) 16%, var(--surface));
   flex-shrink: 0;
 }
 
@@ -2601,7 +2601,7 @@ img {
   padding: 0.85rem 1rem;
   border-radius: calc(var(--radius) - 2px);
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 92%%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 92%, var(--surface));
   box-shadow: var(--shadow);
 }
 
@@ -2613,7 +2613,7 @@ img {
     linear-gradient(
       160deg,
       color-mix(in srgb, var(--accent) 12%, transparent),
-      color-mix(in srgb, var(--surface) 94%%, var(--surface)) 55%
+      color-mix(in srgb, var(--surface) 94%, var(--surface)) 55%
     );
 }
 
@@ -2636,7 +2636,7 @@ img {
   padding: 0.9rem 1rem;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 55%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -3043,7 +3043,7 @@ body.evening-mode select { background: var(--surface); color: var(--text); }
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--bg) 55%%, var(--surface));
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
   overflow-wrap: anywhere;
 }
 .ministry-card-sheet h3 {

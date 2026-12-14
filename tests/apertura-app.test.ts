@@ -96,7 +96,7 @@ const readingPlan = {
   createdAt: '2026-12-01T10:00:00.000Z',
 }
 
-function openApp(seedData = true) {
+function openApp(seedData = true, seedSettings?: Record<string, unknown>) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'https://jw-studio.example/',
     runScripts: 'dangerously',
@@ -166,6 +166,7 @@ function openApp(seedData = true) {
         bibleReadingPlans: [readingPlan],
         trash: [],
         sessionLogs: [oldLog],
+        ...(seedSettings ? { settings: seedSettings } : {}),
       },
       version: 0,
     }),
@@ -775,6 +776,63 @@ test('22 · prototipo nuovo aspetto: si apre da Impostazioni, cinque schermate, 
       (jw.store.getState() as unknown as { settings: unknown }).settings,
     )
     assert.equal(after, before, 'il prototipo non cambia le impostazioni')
+    assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
+  } finally {
+    window.close()
+  }
+})
+
+test('aspetto in Impostazioni: tema e modalità cambiano subito a schermo, anche con lettura serale attiva', async () => {
+  // Lettura serale attiva (come di notte): prima il tocco sul tema
+  // salvava la scelta ma i colori restavano quelli serali, senza
+  // nessun cambiamento visibile («non cambia nulla»).
+  const dom = openApp(true, {
+    displayMode: 'semplice',
+    welcomeGuideDone: true,
+    theme: { preset: 'chiaro', eveningMode: 'sempre' },
+  })
+  const { window } = dom
+  try {
+    const style = window.document.createElement('style')
+    style.textContent = readFileSync(join(root, 'src/index.css'), 'utf8')
+    window.document.head.appendChild(style)
+    await waitFor(
+      window,
+      () => Boolean(window.document.querySelector('nav[aria-label="Sezioni principali"]')),
+      'menu principale',
+    )
+    await clickNav(window, 'Altro', 'Impostazioni')
+    await waitFor(window, () => text(window).includes('Come vuoi vedere l’app?'), 'Impostazioni')
+    // Modalità: Completa fa comparire Avanzate, Semplice la nasconde.
+    const avanzate = () =>
+      [...window.document.querySelectorAll('button')].find((b) =>
+        (b.textContent || '').includes('Motore AI e chiavi'),
+      ) as HTMLButtonElement
+    assert.equal(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate nascosta in Semplice')
+    await clickButton(window, 'Completa')
+    await waitFor(window, () => window.document.body.classList.contains('mode-completa'), 'Completa')
+    assert.notEqual(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate visibile in Completa')
+    // Aspetto → Tema, con lettura serale attiva: avviso chiaro prima del tocco.
+    await clickButton(window, 'Aspetto')
+    await waitFor(window, () => text(window).includes('Tre temi curati'), 'schede tema')
+    assert.ok(text(window).includes('lettura serale'), 'avviso lettura serale attiva')
+    const bg = () => window.document.documentElement.style.getPropertyValue('--bg')
+    const bodyBg = () => window.getComputedStyle(window.document.body).backgroundColor
+    assert.equal(bg(), '#171512', 'colori serali prima del tocco')
+    // Tocco Scuro: i colori cambiano davvero a schermo.
+    await clickButton(window, 'Scuro')
+    await waitFor(window, () => bg() === '#101613', 'sfondo Scuro applicato')
+    assert.equal(bodyBg(), 'rgb(16, 22, 19)', 'sfondo pagina Scuro a schermo')
+    assert.ok(!window.document.body.classList.contains('evening-mode'), 'lettura serale spenta dal tocco sul tema')
+    // Tocco Chiaro: torna chiaro, sempre a schermo.
+    await clickButton(window, 'Chiaro')
+    await waitFor(window, () => bg() === '#F7F4ED', 'sfondo Chiaro applicato')
+    assert.equal(bodyBg(), 'rgb(247, 244, 237)', 'sfondo pagina Chiaro a schermo')
+    // Scelta salvata (persiste alla riapertura).
+    const saved = JSON.parse(window.localStorage.getItem('studio-personale-jw-v1') || '{}')
+    assert.equal(saved.state.settings.theme.preset, 'chiaro', 'tema salvato')
+    assert.equal(saved.state.settings.theme.eveningMode, 'mai', 'lettura serale spenta salvata')
+    assert.equal(saved.state.settings.displayMode, 'completa', 'modalità salvata')
     assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
   } finally {
     window.close()

@@ -68,4 +68,7 @@ test('grafica calma: Impostazioni con schede tema, niente colori liberi', () => 
   // Niente fondi schiariti con bianco fisso: nel tema Scuro
   // renderebbero il testo chiaro illeggibile.
   assert.doesNotMatch(css, /color-mix\(in srgb, var\(--[a-z-]+\) \d+%, white\)/)
+  // Niente percentuali doppie: «92%%» rende invalida tutta la
+  // dichiarazione e le schede restano senza sfondo del tema.
+  assert.doesNotMatch(css, /%%/)
 })
