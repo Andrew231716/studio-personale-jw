@@ -1217,6 +1217,15 @@ export const useAppStore = create<AppState>()(
           settings: {
             ...current.settings,
             ...(p.settings || {}),
+            // Impostazioni vecchie senza i campi nuovi: si completano con
+            // i valori di partenza, mai undefined (es. density, eveningMode).
+            displayMode: normalizeDisplayMode(
+              p.settings?.displayMode ?? current.settings.displayMode,
+            ),
+            theme: {
+              ...current.settings.theme,
+              ...(p.settings?.theme || {}),
+            },
             features: {
               ...current.settings.features,
               ...(p.settings?.features || {}),

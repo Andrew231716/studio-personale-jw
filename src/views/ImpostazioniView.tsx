@@ -333,6 +333,14 @@ export function ImpostazioniView() {
               <div>
                 <h2 id="settings-look">Tema</h2>
                 <p className="muted">Tre temi curati, sempre leggibili. Tocca per provare.</p>
+                {resolveEvening(settings.theme.eveningMode, now) && (
+                  <p className="muted" role="status">
+                    Ora è attiva la <strong>lettura serale</strong>, che copre i
+                    colori del tema. Tocca un tema per usarlo subito: la lettura
+                    serale si spegne e i colori cambiano a schermo. Puoi
+                    riaccenderla qui sotto, in «Lettura serale».
+                  </p>
+                )}
               </div>
             </div>
             <div className="theme-cards" role="radiogroup" aria-label="Tema">
@@ -348,6 +356,13 @@ export function ImpostazioniView() {
                     onClick={() =>
                       updateTheme({
                         preset: theme.id,
+                        // Se la lettura serale è attiva copre i colori del
+                        // tema: toccare un tema deve cambiarli subito a
+                        // schermo, quindi la lettura serale si spegne
+                        // (l'avviso sopra lo dice prima del tocco).
+                        ...(resolveEvening(settings.theme.eveningMode, now)
+                          ? { eveningMode: 'mai' as const }
+                          : {}),
                         primary: theme.palette.primary,
                         secondary: theme.palette.secondary,
                         accent: theme.palette.accent,
