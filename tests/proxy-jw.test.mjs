@@ -53,6 +53,10 @@ function fakeFetch(response) {
       status: response.status ?? 200,
       ok: (response.status ?? 200) < 400,
       url: response.url || url,
+      headers: {
+        get: (name) =>
+          name.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null,
+      },
       text: async () => response.text ?? '',
     }
   }
@@ -206,5 +210,6 @@ test('proxy: se jw.org non risponde, errore 502 in italiano semplice', async () 
   }
   await handleJwMedia({ method: 'GET', query: {} }, res, failing)
   assert.equal(res.statusCode, 502)
-  assert.match(String(res.body.error), /rete giù/)
+  assert.match(String(res.body.error), /jw\.org non risponde/)
+  assert.doesNotMatch(String(res.body.error), /rete giù/)
 })

@@ -1,4 +1,3 @@
-import { readApiJson } from './apiJson'
 import { askAi } from './ai'
 import { fetchMediaByLank, searchJw, searchJwDeep } from './jwApi'
 import { uid } from './id'
@@ -10,7 +9,23 @@ import {
   ministryCoreSourcesPromptBlock,
   ministrySourceQueries,
 } from './ministrySources'
-import type { JwResult, MinistryAssistKind, MinistryAssistNote, StudyResource } from '../types'
+import {
+  MinistryFlowError,
+  classifyJwError,
+  decideLinkSearchFallback,
+  italianJwUrlFromDocid,
+  jwLinkLanguage,
+  parseMinistryCardAi,
+  validateJwLink,
+  type MinistryCardAiFields,
+} from './ministryCards'
+import type {
+  JwResult,
+  MinistryAssistKind,
+  MinistryAssistNote,
+  MinistryConversationCard,
+  StudyResource,
+} from '../types'
 
 export { MINISTRY_CORE_SOURCES } from './ministrySources'
 
@@ -283,20 +298,32 @@ export async function searchMinistryArticles(params: {
   const query = params.query.trim()
   if (!query) return []
 
-  const deep = await searchJwDeep(query, {
-    language,
-    filters: ['publications', 'videos', 'indexes', 'audio', 'bible'],
-    maxQueries: 5,
-    perSection: 8,
-  }).catch(() => null)
-
-  const broad = await Promise.all([
-    searchJw(query, { language, filter: 'all' }).catch(() => [] as JwResult[]),
-    searchJw(query, { language, filter: 'publications' }).catch(() => [] as JwResult[]),
-    searchJw(query, { language, filter: 'videos' }).catch(() => [] as JwResult[]),
-  ])
-
-  const merged = mergeUniqueResults([deep?.flat || [], ...broad])
+  // Offline o jw.org giù deve dirlo: non deve sembrare «nessun risultato».
+  // Se almeno una ricerca risponde, i suoi risultati valgono; se falliscono
+  // tutte, l'errore sale e viene mostrato in parole semplici con Riprova.
+  const attempts: Array<Promise<JwResult[]>> = [
+    searchJwDeep(query, {
+      language,
+      filters: ['publications', 'videos', 'indexes', 'audio', 'bible'],
+      maxQueries: 5,
+      perSection: 8,
+    }).then((deep) => deep.flat),
+    searchJw(query, { language, filter: 'all' }),
+    searchJw(query, { language, filter: 'publications' }),
+    searchJw(query, { language, filter: 'videos' }),
+  ]
+  const settled = await Promise.allSettled(attempts)
+  const batches = settled
+    .filter((r): r is PromiseFulfilledResult<JwResult[]> => r.status === 'fulfilled')
+    .map((r) => r.value)
+  if (!batches.length) {
+    const firstError = settled.find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected',
+    )?.reason
+    const classified = classifyJwError(firstError)
+    throw new MinistryFlowError(classified.code, classified.message)
+  }
+  const merged = mergeUniqueResults(batches)
   // Ordine: punteggio tematico se presente, altrimenti come arrivano
   merged.sort((a, b) => (b.themeScore || 0) - (a.themeScore || 0))
   return merged.slice(0, 28)
@@ -348,16 +375,6 @@ function humanizeUrlSlug(raw: string): string {
   return ''
 }
 
-function sameDocOrUrl(a: JwResult, url: string, docid?: string): boolean {
-  if (docid && a.docid && a.docid === docid) return true
-  const norm = (s: string) => s.replace(/\/+$/, '').toLowerCase()
-  try {
-    return norm(a.url) === norm(url) || (a.wolUrl ? norm(a.wolUrl) === norm(url) : false)
-  } catch {
-    return false
-  }
-}
-
 /** Titolo sicuro per schede: mai URL grezzi o «Finder». */
 export function ministryDisplayTitle(raw?: string | null, fallback = 'Materiale jw.org'): string {
   let t = (raw || '').trim()
@@ -384,28 +401,71 @@ function polishPreachingVoice(text: string): string {
     .replace(/\b(?:la |una |questa )?sorella\b/gi, 'la persona')
 }
 
+/** Materiale risolto da un link, con la lingua se riconoscibile. */
+export type ResolvedMinistrySource = JwResult & { language?: string }
+
+type ResolvePageOutcome =
+  | { ok: true; source: ResolvedMinistrySource }
+  | { ok: false; error: MinistryFlowError }
+
 async function resolveViaPageApi(
   input: string,
   language: string,
   docid?: string,
-): Promise<JwResult | null> {
+): Promise<ResolvePageOutcome> {
   const params = new URLSearchParams({ language })
   if (docid) params.set('docid', docid)
   else params.set('url', input)
+  let res: Response
   try {
-    const res = await fetch(`/api/jw-resolve?${params.toString()}`)
-    const data = await readApiJson<{
-      title?: string
-      snippet?: string
-      url?: string
-      docid?: string
-      kind?: string
-      error?: string
-    }>(res, 'Impossibile risolvere il link jw.org')
-    const title = ministryDisplayTitle(data.title)
-    if (!title || title === 'Materiale jw.org') return null
-    const isVideo = data.kind === 'video'
+    res = await fetch(`/api/jw-resolve?${params.toString()}`, {
+      signal: AbortSignal.timeout(12_000),
+    })
+  } catch (error) {
+    const classified = classifyJwError(error)
+    return { ok: false, error: new MinistryFlowError(classified.code, classified.message) }
+  }
+  const data = (await res.json().catch(() => null)) as {
+    title?: string
+    snippet?: string
+    url?: string
+    docid?: string
+    lank?: string
+    language?: string
+    kind?: string
+    error?: string
+    code?: string
+  } | null
+  if (!res.ok || !data?.title) {
+    const code = data?.code
+    if (code === 'link-non-valido' || code === 'link-non-jw') {
+      return { ok: false, error: new MinistryFlowError(code, data?.error) }
+    }
+    if (code === 'titolo-non-trovato') {
+      return {
+        ok: false,
+        error: new MinistryFlowError(
+          'articolo-diverso',
+          'Non ho trovato il titolo di questo articolo. Controlla il link e riprova.',
+        ),
+      }
+    }
+    return { ok: false, error: new MinistryFlowError('jw-non-risponde') }
+  }
+  const title = ministryDisplayTitle(data.title)
+  if (!title || title === 'Materiale jw.org') {
     return {
+      ok: false,
+      error: new MinistryFlowError(
+        'articolo-diverso',
+        'Non ho trovato il titolo di questo articolo. Controlla il link e riprova.',
+      ),
+    }
+  }
+  const isVideo = data.kind === 'video'
+  return {
+    ok: true,
+    source: {
       id: data.docid || docid || uid('link'),
       title,
       snippet: data.snippet || '',
@@ -417,107 +477,207 @@ async function resolveViaPageApi(
           ? `https://www.jw.org/finder?wtlocale=${encodeURIComponent(language)}&docid=${encodeURIComponent(docid)}&srcid=share`
           : input),
       docid: data.docid || docid,
-    }
-  } catch {
-    return null
+      lank: data.lank,
+      language: data.language,
+    },
   }
 }
 
+export { decideLinkSearchFallback } from './ministryCards'
+
+export type MinistryLinkOutcome =
+  | { status: 'ok'; source: ResolvedMinistrySource; usedItalianVersion?: boolean }
+  | { status: 'confirm-different'; candidate: ResolvedMinistrySource; originalUrl: string }
+  | { status: 'confirm-non-italian'; source: ResolvedMinistrySource }
+
 /**
- * Risolve un link jw.org / codice lank in un materiale usabile per creare
- * schema, riassunto o spunti nel Ministero.
+ * Risolve un link jw.org per creare una scheda conversazione.
+ * - Link non valido o non jw.org: errore semplice, nessuna chiamata.
+ * - Link non italiano: prova la versione italiana dello stesso articolo
+ *   (se si conosce il suo codice); se non riesce, chiede conferma.
+ * - Lettura fallita ma ricerca con un altro articolo: chiede conferma
+ *   mostrando il titolo trovato, mai sostituzione in silenzio.
+ */
+export async function resolveMinistryLinkForCard(
+  raw: string,
+  language = 'I',
+): Promise<MinistryLinkOutcome> {
+  const input = raw.trim()
+  if (!input) {
+    throw new MinistryFlowError(
+      'link-non-valido',
+      'Incolla il link di un articolo o di un video da jw.org.',
+    )
+  }
+
+  // Codice video incollato da solo (senza link): accettato senza gergo.
+  const refs = extractJwRefs(input)
+  const lankCandidate = refs.lank || (isMediaLank(input) ? input.trim() : '')
+  if (!/^https?:/i.test(input) && lankCandidate && isMediaLank(lankCandidate)) {
+    try {
+      const media = await fetchMediaByLank(lankCandidate, language)
+      return {
+        status: 'ok',
+        source: {
+          id: media.lank || lankCandidate,
+          title: media.title || 'Video jw.org',
+          snippet: media.description || '',
+          kind: 'video',
+          section: 'video',
+          url: media.url,
+          lank: media.lank || lankCandidate,
+          duration: media.duration,
+          image: media.image,
+        },
+      }
+    } catch (error) {
+      const classified = classifyJwError(error)
+      throw new MinistryFlowError(classified.code, classified.message)
+    }
+  }
+
+  const check = validateJwLink(input)
+  if (!check.ok) throw new MinistryFlowError(check.code, check.message)
+  const url = check.url
+  const docid = check.docid || refs.docid
+
+  const fromPage = await resolveViaPageApi(url, language, docid)
+  if (fromPage.ok) {
+    return withItalianVersion(fromPage.source, language)
+  }
+  if (fromPage.error.code === 'link-non-valido' || fromPage.error.code === 'link-non-jw') {
+    throw fromPage.error
+  }
+  if (fromPage.error.code === 'offline') throw fromPage.error
+
+  // La lettura diretta è fallita: cerca, ma usa solo lo stesso articolo.
+  const titleHint = humanizeUrlSlug(url)
+  const queries = [titleHint, docid || ''].filter(
+    (q) => Boolean(q) && !/^(finder|open)$/i.test(q),
+  )
+  let hits: JwResult[] = []
+  let searchError: unknown = null
+  for (const q of queries.slice(0, 2)) {
+    try {
+      hits = await searchJw(q, { language, filter: 'publications' })
+    } catch (error) {
+      searchError = error
+      hits = []
+    }
+    if (hits.length) break
+  }
+  const decision = decideLinkSearchFallback(hits, url, docid)
+  if (decision.kind === 'same') {
+    return withItalianVersion(
+      {
+        ...decision.hit,
+        title: ministryDisplayTitle(decision.hit.title, titleHint || 'Articolo jw.org'),
+        docid: decision.hit.docid || docid,
+      },
+      language,
+    )
+  }
+  if (decision.kind === 'different') {
+    return {
+      status: 'confirm-different',
+      candidate: decision.hit,
+      originalUrl: url,
+    }
+  }
+  if (searchError) {
+    const classified = classifyJwError(searchError)
+    if (classified.code === 'offline') {
+      throw new MinistryFlowError('offline', classified.message)
+    }
+  }
+  throw fromPage.error
+}
+
+/** Link non italiano: versione italiana se possibile, altrimenti conferma. */
+async function withItalianVersion(
+  source: ResolvedMinistrySource,
+  language: string,
+): Promise<MinistryLinkOutcome> {
+  if (language !== 'I') return { status: 'ok', source }
+  const sourceLanguage = source.language || jwLinkLanguage(source.url) || undefined
+  if (!sourceLanguage || sourceLanguage === 'it') return { status: 'ok', source }
+  const italianUrl = italianJwUrlFromDocid(source.docid)
+  if (italianUrl) {
+    const italian = await resolveViaPageApi(italianUrl, 'I', source.docid)
+    if (italian.ok) {
+      return { status: 'ok', source: italian.source, usedItalianVersion: true }
+    }
+  }
+  return { status: 'confirm-non-italian', source }
+}
+
+/**
+ * Risolve un link jw.org in un materiale usabile per le note visita.
+ * Se servirebbe una conferma (articolo diverso o non italiano) si ferma
+ * con un messaggio chiaro: mai un articolo sbagliato in silenzio.
  */
 export async function resolveMinistryLink(
   raw: string,
   language = 'I',
 ): Promise<JwResult> {
-  const input = raw.trim()
-  if (!input) throw new Error('Incolla un link jw.org (video o articolo) oppure un codice lank.')
-
-  const refs = extractJwRefs(input)
-  const lankCandidate = refs.lank || (isMediaLank(input) ? input.trim() : '')
-
-  if (lankCandidate && isMediaLank(lankCandidate)) {
-    const media = await fetchMediaByLank(lankCandidate, language)
-    return {
-      id: media.lank || lankCandidate,
-      title: media.title || 'Video JW',
-      snippet: media.description || '',
-      kind: 'video',
-      section: 'video',
-      url: media.url,
-      lank: media.lank || lankCandidate,
-      duration: media.duration,
-      image: media.image,
-    }
-  }
-
-  const looksUrl = looksLikeUrl(input)
-  if (!looksUrl && !refs.docid && !refs.pub) {
-    throw new Error(
-      'Serve un link jw.org di un video o di un articolo, oppure un codice video (es. pub-…_VIDEO).',
+  const outcome = await resolveMinistryLinkForCard(raw, language)
+  if (outcome.status === 'ok') return outcome.source
+  if (outcome.status === 'confirm-different') {
+    throw new MinistryFlowError(
+      'articolo-diverso',
+      `Non ho trovato proprio questo articolo. Il più vicino su jw.org è «${outcome.candidate.title}»: crealo da Conversazioni, dove puoi confermarlo.`,
     )
   }
+  throw new MinistryFlowError('link-non-italiano')
+}
 
-  const url = /^https?:\/\//i.test(input)
-    ? input
-    : refs.docid
-      ? `https://www.jw.org/finder?wtlocale=${encodeURIComponent(language)}&docid=${encodeURIComponent(refs.docid)}&srcid=share`
-      : refs.pub
-        ? `https://www.jw.org/open?pub=${encodeURIComponent(refs.pub)}&prefer=lang&wtlocale=${encodeURIComponent(language)}`
-        : `https://${input.replace(/^\/+/, '')}`
-
-  // 1) Pagina reale (finder?docid=… → titolo articolo)
-  const fromPage = await resolveViaPageApi(url, language, refs.docid)
-  if (fromPage) return fromPage
-
-  // 2) Ricerca jw.org con slug utile (non «Finder»)
-  const titleHint = humanizeUrlSlug(url)
-  const queries = [titleHint, refs.docid, refs.pub].filter(Boolean) as string[]
-  let hits: JwResult[] = []
-  for (const q of queries.slice(0, 2)) {
-    if (/^(finder|open)$/i.test(q)) continue
-    const found = await searchJw(q, { language, filter: 'publications' }).catch(
-      () => [] as JwResult[],
+/**
+ * Prepara punti, domande e Scritture di una scheda con l'AI, partendo
+ * solo da titolo e anteprima breve: niente copia integrale dell'articolo.
+ * I tre campi restano separati e modificabili; vanno verificati.
+ */
+export async function prepareMinistryCardWithAi(
+  card: MinistryConversationCard,
+): Promise<MinistryCardAiFields> {
+  const title = card.sourceTitle || card.title
+  const snippet = (card.sourceSnippet || '').slice(0, 280)
+  let text: string
+  try {
+    text = await askAi({
+      prompt: `Prepara una scheda conversazione per il ministero sull'articolo jw.org «${title}».
+Usa esattamente queste tre intestazioni, una cosa per riga, in italiano semplice:
+PUNTI
+(2-3 punti brevi, con parole tue, senza copiare l'articolo)
+DOMANDE
+(2-3 domande gentili da fare alla persona)
+SCRITTURE
+(2-3 riferimenti biblici, uno per riga, solo il riferimento)
+${PREACHING_VOCAB}`,
+      context: `Articolo scelto: ${title}
+Link: ${card.sourceUrl || ''}
+${
+        snippet ? `Anteprima da jw.org: ${snippet}
+` : ''
+      }Prepara i campi solo da titolo e anteprima: non inventare il contenuto dell'articolo e non copiarlo.`,
+      allowedUrls: card.sourceUrl ? [card.sourceUrl] : [],
+    })
+  } catch (error) {
+    const classified = classifyJwError(error)
+    throw new MinistryFlowError(
+      classified.code === 'offline' ? 'offline' : 'jw-non-risponde',
+      classified.code === 'offline'
+        ? classified.message
+        : 'La preparazione con AI non è riuscita. La scheda resta salvata: riprova tra poco oppure scrivi i punti a mano.',
     )
-    if (found.length) {
-      hits = found
-      break
-    }
   }
-
-  const match =
-    hits.find((h) => sameDocOrUrl(h, url, refs.docid)) ||
-    hits.find((h) =>
-      titleHint.length >= 6
-        ? h.title.toLowerCase().includes(titleHint.toLowerCase().slice(0, 24))
-        : false,
-    ) ||
-    (refs.docid ? hits.find((h) => h.docid === refs.docid) : undefined) ||
-    hits[0]
-
-  if (match) {
-    return {
-      ...match,
-      title: ministryDisplayTitle(match.title, titleHint || 'Articolo jw.org'),
-      url: match.url || url,
-      docid: match.docid || refs.docid,
-      wolUrl: match.wolUrl || (/wol\.jw\.org/i.test(url) ? url : match.wolUrl),
-    }
+  const fields = parseMinistryCardAi(text)
+  if (!fields.points && !fields.questions && !fields.verses) {
+    throw new MinistryFlowError(
+      'jw-non-risponde',
+      'La preparazione con AI non ha dato un risultato chiaro. La scheda resta salvata: riprova oppure scrivi i punti a mano.',
+    )
   }
-
-  const fallbackTitle =
-    titleHint || (refs.docid ? `Articolo jw.org (${refs.docid})` : 'Articolo jw.org')
-  return {
-    id: refs.docid || refs.pub || uid('link'),
-    title: fallbackTitle,
-    snippet: '',
-    kind: 'article',
-    section: 'articoli',
-    url,
-    docid: refs.docid,
-    wolUrl: /wol\.jw\.org/i.test(url) ? url : undefined,
-  }
+  return fields
 }
 
 export async function buildMinistryAssist(params: {
@@ -547,7 +707,15 @@ export async function buildMinistryAssist(params: {
       : undefined,
   })
 
-  const resources = resultsToResources(results)
+  const focusResource = params.focus?.url
+    ? resultsToResources([focusAsResult({ ...params.focus, title: focusTitle || params.focus.title })])
+    : []
+  const resources = [
+    ...focusResource,
+    ...resultsToResources(results).filter(
+      (r) => !focusResource.some((f) => f.url === r.url),
+    ),
+  ].slice(0, 6)
   const sourceBlock = sourceBlockFromResults(results)
   const labelTopic = focusTitle || topic
 

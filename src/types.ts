@@ -379,12 +379,25 @@ export interface ReviewProgress {
 export interface MinistryConversationCard {
   id: string
   title: string
+  /** Punti principali da ricordare, uno per riga. Facoltativo (schede vecchie). */
+  points?: string
   /** Domande frequenti, una per riga. */
   questions: string
   /** Riferimenti biblici, uno per riga (es. «Matteo 6:9, 10»). */
   verses: string
   /** Appunti per la visita: cosa dire, cosa portare, cosa ricordare. */
   visitNotes: string
+  /** Articolo/video jw.org da cui nasce la scheda, se creata da link o ricerca. */
+  sourceTitle?: string
+  /** Link sorgente su jw.org, mostrato come «Apri su jw.org». */
+  sourceUrl?: string
+  /** Anteprima breve attribuita a jw.org (mai il testo integrale). */
+  sourceSnippet?: string
+  sourceDocid?: string
+  /** Chiave interna del video, se la sorgente è un video (non mostrata). */
+  sourceLank?: string
+  /** True se punti/domande/Scritture sono stati preparati con l'AI da titolo e anteprima. */
+  preparedWithAi?: boolean
   createdAt: string
   updatedAt: string
 }

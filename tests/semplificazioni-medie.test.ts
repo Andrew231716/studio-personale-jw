@@ -80,7 +80,7 @@ test('14 · Ministero a schede: Conversazioni e Visite, il resto in Altro', () =
   assert.ok(!isMinistryMainTab('articoli'))
   assert.ok(!isMinistryMainTab('video'))
   assert.match(ministero, /SimpleTabs/)
-  for (const kept of ['Cerca articoli su jw.org', 'Video ministero', 'Fonti per la preparazione', 'Crea da link jw.org', 'Torna a Visite']) {
+  for (const kept of ['Cerca articoli su jw.org', 'Video ministero', 'Fonti per la preparazione', 'Torna a Visite']) {
     assert.ok(ministero.includes(kept), `resta raggiungibile: ${kept}`)
   }
 })

@@ -59,8 +59,17 @@ export function buildShareCard(
   }
   const c = item as MinistryConversationCard
   return card(c.title, 'Scheda conversazione', [
+    ...(c.sourceTitle
+      ? [
+          {
+            label: 'Articolo su jw.org',
+            lines: [`${c.sourceTitle}${c.sourceUrl ? ` — ${c.sourceUrl}` : ''}`],
+          },
+        ]
+      : []),
+    { label: 'Punti principali', lines: lines(c.points) },
     { label: 'Domande frequenti', lines: lines(c.questions) },
-    { label: 'Versetti collegati', lines: lines(c.verses) },
+    { label: 'Scritture collegate', lines: lines(c.verses) },
   ])
 }
 

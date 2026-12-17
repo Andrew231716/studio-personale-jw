@@ -4,7 +4,8 @@ import type { MinistryConversationCard } from '../types'
 /**
  * Schede conversazione per il ministero (proposta 18).
  *
- * Ogni scheda ha tre parti semplici:
+ * Ogni scheda ha parti semplici:
+ * - punti principali da ricordare;
  * - domande frequenti che una persona potrebbe fare;
  * - versetti collegati, solo come riferimenti (es. «Matteo 6:9, 10»),
  *   con un link per cercarli e leggerli su jw.org;
@@ -94,6 +95,107 @@ function validIso(value: unknown, fallback: string): string {
  * Legge le schede salvate in modo difensivo: dati vecchi, mancanti o
  * strani non devono mai far cadere l'app.
  */
+/**
+ * Controlla un link jw.org incollato da Andrea (stesse regole del proxy):
+ * solo https://www.jw.org e https://wol.jw.org; l'host nudo jw.org
+ * diventa www.jw.org. Senza schema si accetta solo se inizia con uno di
+ * quegli host esatti: «www.» qualsiasi o una stringa che contiene
+ * «jw.org» altrove non bastano. Niente credenziali, porte strane, IP.
+ */
+export type JwLinkCheck =
+  | { ok: true; url: string; docid?: string; lank?: string }
+  | { ok: false; code: 'link-non-valido' | 'link-non-jw'; message: string }
+
+export const JW_LINK_INVALID_MESSAGE =
+  'Questo link non sembra valido. Incolla il link di un articolo o di un video da jw.org.'
+export const JW_LINK_NOT_JW_MESSAGE =
+  'Questo link non è di jw.org. Incolla un link che inizia con https://www.jw.org oppure https://wol.jw.org.'
+
+export function validateJwLink(rawInput: string): JwLinkCheck {
+  const raw = String(rawInput || '').trim()
+  if (!raw || /\s/.test(raw)) {
+    return { ok: false, code: 'link-non-valido', message: JW_LINK_INVALID_MESSAGE }
+  }
+  let candidate = raw
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    if (/^(www\.jw\.org|wol\.jw\.org|jw\.org)([/?#]|$)/i.test(raw)) {
+      candidate = `https://${raw}`
+    } else {
+      const mentions = /jw\.org/i.test(raw)
+      return {
+        ok: false,
+        code: mentions ? 'link-non-jw' : 'link-non-valido',
+        message: mentions ? JW_LINK_NOT_JW_MESSAGE : JW_LINK_INVALID_MESSAGE,
+      }
+    }
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(candidate)
+  } catch {
+    return { ok: false, code: 'link-non-valido', message: JW_LINK_INVALID_MESSAGE }
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    return { ok: false, code: 'link-non-valido', message: JW_LINK_INVALID_MESSAGE }
+  }
+  if (parsed.port && parsed.port !== '443') {
+    return { ok: false, code: 'link-non-valido', message: JW_LINK_INVALID_MESSAGE }
+  }
+  parsed.port = ''
+  const host = parsed.hostname.toLowerCase()
+  if (host === 'jw.org') parsed.hostname = 'www.jw.org'
+  else if (host !== 'www.jw.org' && host !== 'wol.jw.org') {
+    return { ok: false, code: 'link-non-jw', message: JW_LINK_NOT_JW_MESSAGE }
+  }
+  const docidRaw = parsed.searchParams.get('docid') || ''
+  const lankRaw = parsed.searchParams.get('lank') || parsed.searchParams.get('item') || ''
+  return {
+    ok: true,
+    url: parsed.href,
+    docid: /^\d{6,}$/.test(docidRaw) ? docidRaw : undefined,
+    lank: /^[A-Za-z0-9._-]{3,200}$/.test(lankRaw) ? lankRaw : undefined,
+  }
+}
+
+/** Lingua riconoscibile dal link: 'it', un'altra sigla, o null se non si sa. */
+export function jwLinkLanguage(url: string): string | null {
+  const check = validateJwLink(url)
+  if (!check.ok) return null
+  const parsed = new URL(check.url)
+  const first = parsed.pathname.split('/').filter(Boolean)[0] || ''
+  if (/^[a-z]{2}(-[a-z]{2})?$/i.test(first)) return first.toLowerCase().slice(0, 2)
+  const wtlocale = (parsed.searchParams.get('wtlocale') || '').toUpperCase()
+  if (wtlocale === 'I') return 'it'
+  if (wtlocale === 'E') return 'en'
+  if (/lp-i\b/i.test(parsed.pathname)) return 'it'
+  if (/lp-e\b/i.test(parsed.pathname)) return 'en'
+  return null
+}
+
+/** Link italiano dello stesso articolo, quando si conosce il suo codice. */
+export function italianJwUrlFromDocid(docid?: string): string | undefined {
+  if (!docid || !/^\d{6,}$/.test(docid)) return undefined
+  return `https://www.jw.org/finder?wtlocale=I&docid=${encodeURIComponent(docid)}&srcid=share`
+}
+
+function cleanPoints(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value
+      .filter((line): line is string => typeof line === 'string')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 4000)
+  }
+  return cleanText(value, 4000)
+}
+
+function cleanSourceUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined
+  const check = validateJwLink(value.trim())
+  return check.ok ? check.url : undefined
+}
+
 export function normalizeMinistryCards(raw: unknown): MinistryConversationCard[] {
   if (!Array.isArray(raw)) return []
   const byId = new Map<string, MinistryConversationCard>()
@@ -104,12 +206,29 @@ export function normalizeMinistryCards(raw: unknown): MinistryConversationCard[]
     if (!id) continue
     const now = new Date().toISOString()
     const createdAt = validIso(e.createdAt, now)
+    const sourceTitle = cleanText(e.sourceTitle, 200).trim()
+    const sourceSnippet = cleanText(e.sourceSnippet, 500).trim()
+    const sourceDocid =
+      typeof e.sourceDocid === 'string' && /^\d{6,}$/.test(e.sourceDocid.trim())
+        ? e.sourceDocid.trim()
+        : undefined
+    const sourceLank =
+      typeof e.sourceLank === 'string' && /^[A-Za-z0-9._-]{3,200}$/.test(e.sourceLank.trim())
+        ? e.sourceLank.trim()
+        : undefined
     const card: MinistryConversationCard = {
       id,
       title: cleanText(e.title, 200).trim() || 'Scheda senza titolo',
+      points: cleanPoints(e.points),
       questions: cleanText(e.questions, 4000),
       verses: cleanText(e.verses, 2000),
       visitNotes: cleanText(e.visitNotes, 6000),
+      ...(sourceTitle ? { sourceTitle } : {}),
+      ...(cleanSourceUrl(e.sourceUrl) ? { sourceUrl: cleanSourceUrl(e.sourceUrl) } : {}),
+      ...(sourceSnippet ? { sourceSnippet } : {}),
+      ...(sourceDocid ? { sourceDocid } : {}),
+      ...(sourceLank ? { sourceLank } : {}),
+      ...(e.preparedWithAi === true ? { preparedWithAi: true } : {}),
       createdAt,
       updatedAt: validIso(e.updatedAt, createdAt),
     }
@@ -127,6 +246,7 @@ export function emptyMinistryCard(now = new Date()): MinistryConversationCard {
   return {
     id: uid('mincard'),
     title: 'Nuova scheda',
+    points: '',
     questions: '',
     verses: '',
     visitNotes: '',
@@ -144,6 +264,7 @@ export function ministryCardFromTemplate(
   return {
     id: uid('mincard'),
     title: template.title,
+    points: '',
     questions: template.questions,
     verses: template.verses,
     visitNotes: template.visitNotes,
@@ -167,4 +288,200 @@ export function cardLines(value: string): string[] {
 export function jwSearchUrl(query: string, language: 'I' | 'E' = 'I'): string {
   const q = String(query || '').trim()
   return `https://www.jw.org/finder?prefer=lang&wtlocale=${language}&q=${encodeURIComponent(q)}`
+}
+
+/** Materiale jw.org scelto (da link risolto o da ricerca) per creare una scheda. */
+export interface MinistryCardSource {
+  title: string
+  url: string
+  snippet?: string
+  docid?: string
+  lank?: string
+}
+
+/**
+ * Scheda conversazione da un articolo/video jw.org, senza AI:
+ * titolo, link sorgente e anteprima breve attribuita. Punti, domande e
+ * Scritture restano vuoti da compilare a mano (o con AI, se c'è la chiave).
+ * Nessun testo integrale dell'articolo viene copiato.
+ */
+export function ministryCardFromSource(
+  source: MinistryCardSource,
+  now = new Date(),
+): MinistryConversationCard {
+  const iso = now.toISOString()
+  const title = source.title.trim().slice(0, 200) || 'Articolo jw.org'
+  const check = validateJwLink(source.url)
+  return {
+    id: uid('mincard'),
+    title,
+    points: '',
+    questions: '',
+    verses: '',
+    visitNotes: '',
+    sourceTitle: title,
+    ...(check.ok ? { sourceUrl: check.url } : {}),
+    ...(source.snippet?.trim()
+      ? { sourceSnippet: source.snippet.trim().slice(0, 280) }
+      : {}),
+    ...(source.docid && /^\d{6,}$/.test(source.docid)
+      ? { sourceDocid: source.docid }
+      : check.ok && check.docid
+        ? { sourceDocid: check.docid }
+        : {}),
+    ...(source.lank && /^[A-Za-z0-9._-]{3,200}$/.test(source.lank)
+      ? { sourceLank: source.lank }
+      : check.ok && check.lank
+        ? { sourceLank: check.lank }
+        : {}),
+    createdAt: iso,
+    updatedAt: iso,
+  }
+}
+
+/** Vero se un risultato di ricerca è proprio l'articolo del link incollato. */
+export function isSameJwArticle(
+  candidate: { url?: string; docid?: string; wolUrl?: string },
+  linkUrl: string,
+  docid?: string,
+): boolean {
+  if (docid && candidate.docid && candidate.docid === docid) return true
+  const norm = (value?: string) => {
+    if (!value) return ''
+    const check = validateJwLink(value)
+    return (check.ok ? check.url : value).replace(/\/+$/, '').toLowerCase()
+  }
+  const target = norm(linkUrl)
+  return Boolean(target) && (norm(candidate.url) === target || norm(candidate.wolUrl) === target)
+}
+
+export interface MinistryCardAiFields {
+  points: string
+  questions: string
+  verses: string
+}
+
+/**
+ * Legge la risposta AI nei tre campi separati della scheda.
+ * Formato chiesto all'AI: intestazioni PUNTI / DOMANDE / SCRITTURE,
+ * una cosa per riga. Righe vuote e segnaposto vengono scartati.
+ */
+export function parseMinistryCardAi(text: string): MinistryCardAiFields {
+  const fields: Record<keyof MinistryCardAiFields, string[]> = {
+    points: [],
+    questions: [],
+    verses: [],
+  }
+  let current: keyof MinistryCardAiFields | null = null
+  for (const rawLine of String(text || '').split('\n')) {
+    const line = rawLine.trim()
+    const heading = line
+      .replace(/^#+\s*/, '')
+      .replace(/[:：]\s*$/, '')
+      .toLowerCase()
+    if (/^(punti( principali)?|punti da ricordare)$/.test(heading)) {
+      current = 'points'
+      continue
+    }
+    if (/^(domande( frequenti)?|domande da fare)$/.test(heading)) {
+      current = 'questions'
+      continue
+    }
+    if (/^(scritture( utili| collegate)?|versetti( collegati)?)$/.test(heading)) {
+      current = 'verses'
+      continue
+    }
+    if (!current || !line) continue
+    const clean = line
+      .replace(/^[-•*]\s*/, '')
+      .replace(/^\d+[.)]\s*/, '')
+      .trim()
+    if (clean && !/^(nessun[oa]?|n\/a|-)$/i.test(clean)) fields[current].push(clean)
+  }
+  return {
+    points: fields.points.slice(0, 8).join('\n').slice(0, 4000),
+    questions: fields.questions.slice(0, 8).join('\n').slice(0, 4000),
+    verses: fields.verses.slice(0, 8).join('\n').slice(0, 2000),
+  }
+}
+
+export type JwFlowErrorCode =
+  | 'offline'
+  | 'jw-non-risponde'
+  | 'nessun-risultato'
+  | 'link-non-valido'
+  | 'link-non-jw'
+  | 'link-non-italiano'
+  | 'articolo-diverso'
+
+export const JW_FLOW_MESSAGES: Record<JwFlowErrorCode, string> = {
+  offline:
+    'Sei senza connessione. Le schede già salvate restano leggibili: riprova quando torna internet.',
+  'jw-non-risponde':
+    'jw.org non risponde in questo momento. Riprova tra poco.',
+  'nessun-risultato':
+    'Nessun risultato su jw.org. Prova con parole più semplici o un tema più preciso.',
+  'link-non-valido': JW_LINK_INVALID_MESSAGE,
+  'link-non-jw': JW_LINK_NOT_JW_MESSAGE,
+  'link-non-italiano':
+    'Questo link non è in italiano e non ho trovato la versione italiana dello stesso articolo.',
+  'articolo-diverso':
+    'Non ho trovato proprio questo articolo su jw.org.',
+}
+
+/** Errore dei flussi Ministero con codice stabile e messaggio semplice. */
+export class MinistryFlowError extends Error {
+  code: JwFlowErrorCode
+  constructor(code: JwFlowErrorCode, message?: string) {
+    super(message || JW_FLOW_MESSAGES[code])
+    this.name = 'MinistryFlowError'
+    this.code = code
+  }
+}
+
+/**
+ * Traduce un errore di rete/servizio in un messaggio semplice,
+ * distinguendo offline da «jw.org non risponde».
+ */
+export function classifyJwError(
+  error: unknown,
+  online: boolean | undefined =
+    typeof navigator !== 'undefined' ? navigator.onLine : undefined,
+): { code: JwFlowErrorCode; message: string } {
+  if (error instanceof MinistryFlowError) {
+    return { code: error.code, message: error.message }
+  }
+  const code = (error as { code?: unknown } | null)?.code
+  if (typeof code === 'string' && code in JW_FLOW_MESSAGES) {
+    const known = code as JwFlowErrorCode
+    return { code: known, message: JW_FLOW_MESSAGES[known] }
+  }
+  if (online === false) return { code: 'offline', message: JW_FLOW_MESSAGES.offline }
+  const message = error instanceof Error ? error.message : ''
+  if (/failed to fetch|network|load failed|offline|internet/i.test(message)) {
+    return { code: 'offline', message: JW_FLOW_MESSAGES.offline }
+  }
+  // Messaggi già semplici in italiano restano; il resto diventa generico.
+  if (/jw\.org|connessione|riprova/i.test(message) && !/[A-Za-z]{3,}Error|HTTP|fetch/i.test(message)) {
+    return { code: 'jw-non-risponde', message }
+  }
+  return { code: 'jw-non-risponde', message: JW_FLOW_MESSAGES['jw-non-risponde'] }
+}
+
+/**
+ * Se la lettura del link fallisce, la ricerca può aiutare solo se trova
+ * proprio lo stesso articolo. Un articolo diverso non viene mai usato in
+ * silenzio: va chiesto ad Andrea, mostrando il titolo trovato.
+ */
+export function decideLinkSearchFallback<
+  T extends { url?: string; docid?: string; wolUrl?: string },
+>(
+  hits: T[],
+  linkUrl: string,
+  docid?: string,
+): { kind: 'same'; hit: T } | { kind: 'different'; hit: T } | { kind: 'none' } {
+  const same = hits.find((hit) => isSameJwArticle(hit, linkUrl, docid))
+  if (same) return { kind: 'same', hit: same }
+  if (hits.length) return { kind: 'different', hit: hits[0] }
+  return { kind: 'none' }
 }

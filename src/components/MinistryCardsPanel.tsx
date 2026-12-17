@@ -1,25 +1,39 @@
 import { AltroMenu } from './AltroMenu'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Copy, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { Copy, Link2, Pencil, Plus, Printer, Search, Sparkles, Trash2 } from 'lucide-react'
 import { confirmInApp } from './confirmInApp'
+import { JwOpenButtons } from './JwOpenButtons'
+import { JwSearch } from './JwSearch'
+import { hasAiKeyConfigured } from '../lib/ai'
 import { uid } from '../lib/id'
+import {
+  prepareMinistryCardWithAi,
+  resolveMinistryLinkForCard,
+  type MinistryLinkOutcome,
+  type ResolvedMinistrySource,
+} from '../lib/ministryAssist'
 import {
   MINISTRY_CARD_TEMPLATES,
   cardLines,
+  classifyJwError,
   emptyMinistryCard,
   jwSearchUrl,
+  ministryCardFromSource,
   ministryCardFromTemplate,
 } from '../lib/ministryCards'
 import { useAppStore } from '../store/useAppStore'
-import type { MinistryConversationCard } from '../types'
+import type { JwResult, MinistryConversationCard } from '../types'
 
 /**
- * Schede conversazione per il ministero (proposta 18).
- * Domande frequenti, versetti collegati (solo riferimenti, con link
- * di ricerca su jw.org) e appunti per la visita. Le schede si creano
- * vuote o da un esempio, si modificano, si duplicano, si stampano
- * pulite e, se eliminate, vanno nel cestino per 30 giorni.
+ * Schede conversazione per il ministero.
+ * Una scheda per tema: punti principali, domande frequenti, Scritture
+ * collegate (solo riferimenti, con link su jw.org) e appunti per la visita.
+ * Nasce vuota, da un esempio, da un link jw.org o da una ricerca su jw.org:
+ * in questi ultimi due casi conserva titolo e link dell'articolo scelto.
+ * Senza AI la scheda nasce comunque, da compilare a mano; con una chiave
+ * AI si possono preparare punti, domande e Scritture in campi separati,
+ * da verificare sull'articolo. Eliminata, va nel cestino per 30 giorni.
  */
 export function MinistryCardsPanel() {
   const language = useAppStore((s) => s.settings.language)
@@ -30,18 +44,40 @@ export function MinistryCardsPanel() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState({ title: '', questions: '', verses: '', visitNotes: '' })
+  const [draft, setDraft] = useState({
+    title: '',
+    points: '',
+    questions: '',
+    verses: '',
+    visitNotes: '',
+  })
   const [message, setMessage] = useState('')
+  // Flusso di creazione da jw.org: un passo alla volta.
+  const [flow, setFlow] = useState<'none' | 'link' | 'search'>('none')
+  const [linkInput, setLinkInput] = useState('')
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkError, setLinkError] = useState('')
+  const [pendingConfirm, setPendingConfirm] = useState<MinistryLinkOutcome | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState('')
 
   const selected = cards.find((c) => c.id === selectedId) || cards[0] || null
+  const aiKeyPresent = hasAiKeyConfigured()
+
+  function aiHint(): string {
+    return aiKeyPresent
+      ? 'Puoi aggiungere punti, domande e Scritture a mano con Modifica, oppure prepararli con AI dal pulsante qui sotto.'
+      : 'Puoi aggiungere punti, domande e Scritture a mano con Modifica. Se aggiungi una chiave AI in Impostazioni, potrai prepararli anche con AI.'
+  }
 
   function createBlank() {
     const card = emptyMinistryCard()
     addCard(card)
     setSelectedId(card.id)
-    setDraft({ title: card.title, questions: '', verses: '', visitNotes: '' })
+    setDraft({ title: card.title, points: '', questions: '', verses: '', visitNotes: '' })
     setEditing(true)
-    setMessage('Scheda nuova creata: scrivi titolo, domande, versetti e appunti.')
+    setFlow('none')
+    setMessage('Scheda nuova creata: scrivi titolo, punti, domande, Scritture e appunti.')
   }
 
   function createFromTemplate(templateId: string) {
@@ -54,10 +90,101 @@ export function MinistryCardsPanel() {
     setMessage(`Scheda «${card.title}» aggiunta: puoi modificarla come vuoi.`)
   }
 
+  function createFromSource(source: ResolvedMinistrySource | JwResult, note?: string) {
+    const card = ministryCardFromSource({
+      title: source.title,
+      url: source.url,
+      snippet: source.snippet,
+      docid: source.docid,
+      lank: source.lank,
+    })
+    addCard(card)
+    setSelectedId(card.id)
+    setEditing(false)
+    setFlow('none')
+    setPendingConfirm(null)
+    setLinkError('')
+    setAiError('')
+    setMessage(
+      `Scheda creata da «${card.sourceTitle || card.title}». ${note ? `${note} ` : ''}${aiHint()}`,
+    )
+  }
+
+  async function submitLink() {
+    const raw = linkInput.trim()
+    if (!raw || linkBusy) return
+    setLinkBusy(true)
+    setLinkError('')
+    setPendingConfirm(null)
+    try {
+      const outcome = await resolveMinistryLinkForCard(raw, language)
+      if (outcome.status === 'ok') {
+        createFromSource(
+          outcome.source,
+          outcome.usedItalianVersion
+            ? 'Ho usato la versione italiana dello stesso articolo.'
+            : undefined,
+        )
+        setLinkInput('')
+      } else {
+        // Articolo diverso o non italiano: mai in silenzio, decide Andrea.
+        setPendingConfirm(outcome)
+      }
+    } catch (error) {
+      setLinkError(classifyJwError(error).message)
+    } finally {
+      setLinkBusy(false)
+    }
+  }
+
+  function confirmPending() {
+    if (!pendingConfirm) return
+    if (pendingConfirm.status === 'confirm-different') {
+      createFromSource(pendingConfirm.candidate)
+    } else if (pendingConfirm.status === 'confirm-non-italian') {
+      createFromSource(
+        pendingConfirm.source,
+        'Scheda creata con l’articolo non in italiano, come hai scelto.',
+      )
+    }
+    setLinkInput('')
+  }
+
+  async function prepareWithAi() {
+    if (!selected || aiBusy) return
+    const hasContent = Boolean(
+      selected.points?.trim() || selected.questions.trim() || selected.verses.trim(),
+    )
+    if (hasContent) {
+      const ok = await confirmInApp({
+        title: 'Preparare di nuovo con AI?',
+        message:
+          'Punti, domande e Scritture già scritti in questa scheda verranno sostituiti da quelli preparati con AI. Titolo, link e appunti restano.',
+        confirmLabel: 'Sostituisci con AI',
+      })
+      if (!ok) return
+    }
+    setAiBusy(true)
+    setAiError('')
+    try {
+      const fields = await prepareMinistryCardWithAi(selected)
+      updateCard(selected.id, { ...fields, preparedWithAi: true })
+      setMessage(
+        'Punti, domande e Scritture preparati con AI da titolo e anteprima: controllali sull’articolo prima di usarli.',
+      )
+    } catch (error) {
+      // La scheda base resta salvata: si riprova solo la parte AI.
+      setAiError(classifyJwError(error).message)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   function startEdit() {
     if (!selected) return
     setDraft({
       title: selected.title,
+      points: selected.points || '',
       questions: selected.questions,
       verses: selected.verses,
       visitNotes: selected.visitNotes,
@@ -69,6 +196,7 @@ export function MinistryCardsPanel() {
     if (!selected) return
     updateCard(selected.id, {
       title: draft.title.trim() || 'Scheda senza titolo',
+      points: draft.points,
       questions: draft.questions,
       verses: draft.verses,
       visitNotes: draft.visitNotes,
@@ -108,6 +236,7 @@ export function MinistryCardsPanel() {
   }
 
   function sheet(card: MinistryConversationCard, forPrint: boolean) {
+    const points = cardLines(card.points || '')
     const questions = cardLines(card.questions)
     const verses = cardLines(card.verses)
     const notes = card.visitNotes.trim()
@@ -118,6 +247,46 @@ export function MinistryCardsPanel() {
         aria-hidden={forPrint || undefined}
       >
         <h3>{card.title}</h3>
+        {card.sourceTitle && (
+          <div>
+            <h4>Articolo su jw.org</h4>
+            <p style={{ margin: 0 }}>{card.sourceTitle}</p>
+            {card.sourceSnippet && (
+              <p className="muted" style={{ margin: '0.25rem 0' }}>
+                Anteprima da jw.org: {card.sourceSnippet}
+              </p>
+            )}
+            {!forPrint && card.sourceUrl && (
+              <JwOpenButtons
+                url={card.sourceUrl}
+                lank={card.sourceLank}
+                docid={card.sourceDocid}
+                language={language}
+              />
+            )}
+            {forPrint && card.sourceUrl && (
+              <p className="muted" style={{ margin: '0.25rem 0', overflowWrap: 'anywhere' }}>
+                {card.sourceUrl}
+              </p>
+            )}
+            {card.preparedWithAi && (
+              <p className="muted" style={{ margin: '0.25rem 0' }}>
+                Punti, domande e Scritture preparati con AI da titolo e anteprima:
+                controllali sull’articolo prima di usarli.
+              </p>
+            )}
+          </div>
+        )}
+        <h4>Punti principali</h4>
+        {points.length ? (
+          <ul>
+            {points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">Nessun punto ancora. Tocca Modifica per aggiungerli.</p>
+        )}
         <h4>Domande frequenti</h4>
         {questions.length ? (
           <ul>
@@ -128,7 +297,7 @@ export function MinistryCardsPanel() {
         ) : (
           <p className="muted">Nessuna domanda ancora. Tocca Modifica per aggiungerle.</p>
         )}
-        <h4>Versetti collegati</h4>
+        <h4>Scritture collegate</h4>
         {verses.length ? (
           <ul>
             {verses.map((verse) => (
@@ -148,7 +317,7 @@ export function MinistryCardsPanel() {
             ))}
           </ul>
         ) : (
-          <p className="muted">Nessun versetto ancora. Tocca Modifica per aggiungerli.</p>
+          <p className="muted">Nessuna Scrittura ancora. Tocca Modifica per aggiungerle.</p>
         )}
         <h4>Appunti per la visita</h4>
         {notes ? (
@@ -156,7 +325,7 @@ export function MinistryCardsPanel() {
         ) : (
           <p className="muted">Nessun appunto ancora. Tocca Modifica per scriverli.</p>
         )}
-        {!forPrint && (
+        {!forPrint && !card.sourceUrl && (
           <p className="muted no-print" style={{ marginBottom: 0 }}>
             <a href={jwSearchUrl(card.title, language)} target="_blank" rel="noreferrer">
               Cerca questo tema su jw.org
@@ -172,16 +341,159 @@ export function MinistryCardsPanel() {
       <p className="section-kicker">Conversazioni</p>
       <h2>Schede conversazione</h2>
       <p className="lede">
-        Una scheda per tema: domande frequenti, versetti collegati e appunti per la visita.
-        I versetti sono solo riferimenti: li leggi su jw.org con il link. Tutto resta sul tuo
-        dispositivo.
+        Una scheda per tema: punti principali, domande frequenti, Scritture collegate e
+        appunti per la visita. Puoi crearla da un articolo di jw.org: la scheda conserva
+        titolo e link, e i punti li scrivi tu. Tutto resta sul tuo dispositivo.
       </p>
 
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         <button className="btn accent" type="button" onClick={createBlank}>
           <Plus size={16} /> Nuova scheda
         </button>
+        <button
+          className="btn secondary"
+          type="button"
+          aria-expanded={flow === 'link'}
+          onClick={() => {
+            setFlow(flow === 'link' ? 'none' : 'link')
+            setLinkError('')
+            setPendingConfirm(null)
+          }}
+        >
+          <Link2 size={16} /> Da un link jw.org
+        </button>
+        <button
+          className="btn secondary"
+          type="button"
+          aria-expanded={flow === 'search'}
+          onClick={() => setFlow(flow === 'search' ? 'none' : 'search')}
+        >
+          <Search size={16} /> Cerca su jw.org
+        </button>
       </div>
+
+      {flow === 'link' && (
+        <div className="stack" style={{ gap: '0.75rem', marginTop: '0.85rem' }}>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="mincard-link">Incolla il link dell’articolo o del video</label>
+            <input
+              id="mincard-link"
+              value={linkInput}
+              onChange={(e) => setLinkInput(e.target.value)}
+              placeholder="https://www.jw.org/it/…"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void submitLink()
+                }
+              }}
+            />
+            <p className="muted">
+              Nasce una scheda con titolo, link e anteprima breve. Punti, domande e
+              Scritture li aggiungi tu, a mano{aiKeyPresent ? ' o con AI' : ''}.
+            </p>
+          </div>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <button
+              className="btn accent"
+              type="button"
+              disabled={linkBusy || !linkInput.trim()}
+              onClick={() => void submitLink()}
+            >
+              {linkBusy ? 'Leggo il link…' : 'Crea scheda da questo link'}
+            </button>
+            <button
+              className="btn discreto"
+              type="button"
+              onClick={() => {
+                setFlow('none')
+                setLinkError('')
+                setPendingConfirm(null)
+              }}
+            >
+              Annulla
+            </button>
+          </div>
+          {linkError && (
+            <div className="stack" style={{ gap: '0.5rem' }}>
+              <p className="error-text" role="alert" style={{ margin: 0 }}>
+                {linkError}
+              </p>
+              <button
+                className="btn secondary small"
+                type="button"
+                disabled={linkBusy || !linkInput.trim()}
+                onClick={() => void submitLink()}
+              >
+                Riprova
+              </button>
+            </div>
+          )}
+          {pendingConfirm?.status === 'confirm-different' && (
+            <div className="stack" style={{ gap: '0.5rem' }} role="alert">
+              <p style={{ margin: 0 }}>
+                Non ho trovato proprio l’articolo del tuo link. Su jw.org ho trovato{' '}
+                <strong>«{pendingConfirm.candidate.title}»</strong>: è un articolo
+                diverso. Vuoi creare la scheda con questo?
+              </p>
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <button className="btn accent" type="button" onClick={confirmPending}>
+                  Usa questo articolo
+                </button>
+                <button
+                  className="btn discreto"
+                  type="button"
+                  onClick={() => setPendingConfirm(null)}
+                >
+                  Annulla
+                </button>
+              </div>
+            </div>
+          )}
+          {pendingConfirm?.status === 'confirm-non-italian' && (
+            <div className="stack" style={{ gap: '0.5rem' }} role="alert">
+              <p style={{ margin: 0 }}>
+                Questo link non è in italiano e non ho trovato la versione italiana dello
+                stesso articolo. L’articolo è{' '}
+                <strong>«{pendingConfirm.source.title}»</strong>. Vuoi creare la scheda
+                comunque con questo articolo?
+              </p>
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <button className="btn accent" type="button" onClick={confirmPending}>
+                  Crea scheda comunque
+                </button>
+                <button
+                  className="btn discreto"
+                  type="button"
+                  onClick={() => setPendingConfirm(null)}
+                >
+                  Annulla
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {flow === 'search' && (
+        <div className="stack" style={{ gap: '0.75rem', marginTop: '0.85rem' }}>
+          <p className="muted" style={{ margin: 0 }}>
+            Cerca un tema, poi tocca <strong>Crea scheda</strong> sull’articolo che vuoi.
+            Con <strong>Salva per dopo</strong> lo tieni in Da leggere.
+          </p>
+          <JwSearch
+            language={language}
+            compact
+            onCreateCard={(result) => createFromSource(result)}
+          />
+          <button className="btn discreto" type="button" onClick={() => setFlow('none')}>
+            Chiudi la ricerca
+          </button>
+        </div>
+      )}
 
       <details className="how-it-works">
         <summary>Parti da un esempio</summary>
@@ -210,7 +522,8 @@ export function MinistryCardsPanel() {
 
       {cards.length === 0 ? (
         <div className="empty">
-          Nessuna scheda ancora. Tocca <strong>Nuova scheda</strong> oppure parti da un esempio.
+          Nessuna scheda ancora. Tocca <strong>Nuova scheda</strong>,{' '}
+          <strong>Da un link jw.org</strong> oppure <strong>Cerca su jw.org</strong>.
         </div>
       ) : (
         <>
@@ -225,6 +538,7 @@ export function MinistryCardsPanel() {
                   setSelectedId(card.id)
                   setEditing(false)
                   setMessage('')
+                  setAiError('')
                 }}
               >
                 {card.title}
@@ -235,6 +549,44 @@ export function MinistryCardsPanel() {
           {selected && !editing && (
             <>
               {sheet(selected, false)}
+              {selected.sourceUrl && (
+                <div className="stack no-print" style={{ gap: '0.5rem' }}>
+                  {aiKeyPresent ? (
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={() => void prepareWithAi()}
+                    >
+                      <Sparkles size={16} />
+                      {aiBusy
+                        ? 'Preparo con AI…'
+                        : 'Prepara punti, domande e Scritture con AI'}
+                    </button>
+                  ) : (
+                    <p className="muted" style={{ margin: 0 }}>
+                      Punti, domande e Scritture li aggiungi a mano con Modifica. Se
+                      aggiungi una chiave AI in Impostazioni, potrai prepararli anche con
+                      AI.
+                    </p>
+                  )}
+                  {aiError && (
+                    <div className="stack" style={{ gap: '0.5rem' }}>
+                      <p className="error-text" role="alert" style={{ margin: 0 }}>
+                        {aiError}
+                      </p>
+                      <button
+                        className="btn secondary small"
+                        type="button"
+                        disabled={aiBusy}
+                        onClick={() => void prepareWithAi()}
+                      >
+                        Riprova con AI
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="row no-print" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
                 <button className="btn secondary" type="button" onClick={startEdit}>
                   <Pencil size={16} /> Modifica
@@ -270,6 +622,17 @@ export function MinistryCardsPanel() {
                 />
               </div>
               <div className="field">
+                <label htmlFor="mincard-points">Punti principali</label>
+                <textarea
+                  id="mincard-points"
+                  value={draft.points}
+                  onChange={(e) => setDraft({ ...draft, points: e.target.value })}
+                  rows={4}
+                  placeholder={'Un punto per riga, con parole tue.\nEs. Geova capisce il nostro dolore.'}
+                />
+                <p className="muted">Un punto per riga.</p>
+              </div>
+              <div className="field">
                 <label htmlFor="mincard-questions">Domande frequenti</label>
                 <textarea
                   id="mincard-questions"
@@ -281,7 +644,7 @@ export function MinistryCardsPanel() {
                 <p className="muted">Una domanda per riga.</p>
               </div>
               <div className="field">
-                <label htmlFor="mincard-verses">Versetti collegati</label>
+                <label htmlFor="mincard-verses">Scritture collegate</label>
                 <textarea
                   id="mincard-verses"
                   value={draft.verses}
@@ -290,7 +653,7 @@ export function MinistryCardsPanel() {
                   placeholder={'Un riferimento per riga.\nEs. Salmo 34:18'}
                 />
                 <p className="muted">
-                  Solo il riferimento, uno per riga. Il testo lo leggi su jw.org.
+                  Solo il riferimento, uno per riga. La scrittura la leggi su jw.org.
                 </p>
               </div>
               <div className="field">
