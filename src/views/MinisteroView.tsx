@@ -555,6 +555,7 @@ export function MinisteroView() {
                           {
                             body: active.content,
                             sourceMinistryNoteId: active.id,
+                            kind: 'mio',
                           },
                         )
                         setView('discorso')

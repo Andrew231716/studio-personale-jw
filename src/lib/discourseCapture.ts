@@ -23,7 +23,13 @@ export interface DiscourseCaptureHandlers extends Omit<DictationHandlers, 'strea
   onEnd: () => void
 }
 
-export function createDiscourseCapture(lang = 'it-IT') {
+export function createDiscourseCapture(
+  lang = 'it-IT',
+  options: { dictate?: boolean } = {},
+) {
+  // Per i discorsi ascoltati dictate=false: si registra solo l'audio
+  // (trascrizione a parte), senza dettare negli appunti.
+  const dictate = options.dictate !== false
   const dictation = createDictation(lang)
   let stream: MediaStream | null = null
   let recorder: MediaRecorder | null = null
@@ -133,8 +139,9 @@ export function createDiscourseCapture(lang = 'it-IT') {
       )
     }
 
-    // Dettatura best-effort: errori di rete non chiudono la registrazione
-    if (dictation.isSupported && !offline) {
+    // Dettatura best-effort: errori di rete non chiudono la registrazione.
+    // Senza dettatura (discorsi ascoltati) resta solo l'audio.
+    if (dictate && dictation.isSupported && !offline) {
       dictation.start({
         stream,
         hints: discourseSpeechHints([
@@ -171,7 +178,7 @@ export function createDiscourseCapture(lang = 'it-IT') {
           }
         },
       })
-    } else if (!dictation.isSupported) {
+    } else if (dictate && !dictation.isSupported) {
       handlers.onWarning?.(
         'Dettatura testo non supportata qui. Registro comunque l’audio per riascoltarlo dopo.',
       )
@@ -220,7 +227,7 @@ export function createDiscourseCapture(lang = 'it-IT') {
           ...target,
           blob,
           durationMs,
-          label: typeof navigator !== 'undefined' && !navigator.onLine ? 'Offline' : 'Dettatura',
+          label: typeof navigator !== 'undefined' && !navigator.onLine ? 'Offline' : dictate ? 'Dettatura' : 'Registrazione',
         })
         handlers?.onRecordingSaved?.(meta)
       } catch {

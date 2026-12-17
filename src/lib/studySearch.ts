@@ -13,6 +13,7 @@ import type {
   StudyTopic,
 } from '../types'
 import { findScriptureRefsInText } from './bibleText'
+import { discourseKindLabel } from './discourseList'
 
 export type StudySearchKind =
   | 'quaderno'
@@ -32,6 +33,8 @@ export type StudySearchResult = {
   title: string
   date: string
   texts: string[]
+  /** Solo per i discorsi: «I miei discorsi» o «Discorsi ascoltati». */
+  discourseSection?: string
 }
 
 export function indexStudies(data: {
@@ -74,7 +77,9 @@ export function indexStudies(data: {
       kind: 'discorso',
       title: discourse.title,
       date: discourse.updatedAt || discourse.createdAt,
+      discourseSection: discourseKindLabel(discourse),
       texts: [
+        discourse.speaker || '',
         discourse.body,
         ...(discourse.sections || []).flatMap((section) => [section.title, section.body]),
       ],

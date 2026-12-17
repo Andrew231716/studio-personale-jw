@@ -34,7 +34,11 @@ export function confirmInApp(options: ConfirmOptions | string): Promise<boolean>
 }
 
 /** Avviso con «Annulla eliminazione» per qualche secondo dopo un'eliminazione. */
-export function showUndoToast(message: string, onUndo: () => void): void {
+export function showUndoToast(
+  message: string,
+  onUndo: () => void,
+  undoLabel?: string,
+): void {
   if (typeof document === 'undefined') return
   let closed = false
   const dismiss = () => {
@@ -42,5 +46,7 @@ export function showUndoToast(message: string, onUndo: () => void): void {
     closed = true
     close()
   }
-  const close = mount(<UndoToast message={message} onUndo={onUndo} dismiss={dismiss} />)
+  const close = mount(
+    <UndoToast message={message} onUndo={onUndo} dismiss={dismiss} undoLabel={undoLabel} />,
+  )
 }

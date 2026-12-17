@@ -2113,15 +2113,122 @@ img {
   gap: 1rem;
 }
 
+/* Nel DOM l'elenco viene prima dell'editor: sul telefono selettore,
+   ricerca e lista stanno in alto. Su schermo grande le aree rimettono
+   l'editor a sinistra e l'elenco a destra, come prima. */
 .discourse-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(240px, 0.85fr);
+  grid-template-areas:
+    "editor elenco"
+    "editor extra";
   gap: 1rem;
   align-items: start;
 }
 
 .discourse-editor-panel {
+  grid-area: editor;
   min-width: 0;
+  scroll-margin-top: calc(8rem + env(safe-area-inset-top, 0px));
+}
+
+.discourse-list-panel {
+  grid-area: elenco;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+}
+
+.discourse-list-panel h3 {
+  margin-top: 0;
+  font-size: 1.02rem;
+}
+
+.discourse-sections-intro h3 {
+  margin-top: 0;
+}
+
+.discourse-kind-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .35rem;
+  padding: .35rem;
+  margin-bottom: .65rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--surface) 82%, var(--bg));
+}
+
+.discourse-kind-btn {
+  appearance: none;
+  border: 0;
+  border-radius: .75rem;
+  min-height: 52px;
+  padding: .6rem .35rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.discourse-kind-btn[aria-pressed="true"] {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.discourse-create-row {
+  display: grid;
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+
+.discourse-create-row .btn {
+  justify-content: center;
+  min-height: 48px;
+}
+
+.discourse-date-group h4 {
+  margin: 1rem 0 .5rem;
+  font-size: .95rem;
+  color: var(--muted);
+}
+
+.discourse-date-group:first-of-type h4 {
+  margin-top: .25rem;
+}
+
+.discourse-card-main {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  display: grid;
+  gap: .3rem;
+  cursor: pointer;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.discourse-card-move {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.discourse-show-more {
+  width: 100%;
+  justify-content: center;
+  margin-top: .75rem;
+  min-height: 48px;
+}
+
+.discourse-talk-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: .75rem;
 }
 
 .discourse-toolbar {
@@ -2163,6 +2270,7 @@ img {
 }
 
 .discourse-rail {
+  grid-area: extra;
   gap: 0.85rem;
   min-width: 0;
 }
@@ -2182,19 +2290,31 @@ img {
 }
 
 @media (min-width: 901px) {
-  .discourse-rail {
+  .discourse-list-panel {
     position: sticky;
     top: max(0.75rem, env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 1.5rem);
+    overflow: auto;
   }
 }
 
 @media (max-width: 900px) {
   .discourse-layout {
     grid-template-columns: 1fr;
+    grid-template-areas:
+      "elenco"
+      "editor"
+      "extra";
   }
 
   .discourse-rail {
     position: static;
+  }
+
+  /* Spazio in fondo: la barra menu fissa e la barra di registrazione
+     non devono coprire l'ultima scheda. */
+  .discourse-page {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

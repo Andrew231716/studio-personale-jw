@@ -35,6 +35,7 @@ import type {
   AppView,
   BibleReadingPlan,
   DecisionItem,
+  DiscourseKind,
   DiscourseNote,
   DiscourseTrial,
   MinistryAssistNote,
@@ -121,10 +122,10 @@ const defaultSettings: AppSettings = {
     'Metodo ispirato ai consigli di articoli e video recenti su jw.org: preghiera, obiettivo, materiale aggiornato, meditazione, domande e applicazione pratica.',
   iCloud: {
     enabled: false,
-    containerId: String(import.meta.env.VITE_CLOUDKIT_CONTAINER_ID || ''),
-    apiToken: String(import.meta.env.VITE_CLOUDKIT_API_TOKEN || ''),
+    containerId: String(import.meta.env?.VITE_CLOUDKIT_CONTAINER_ID || ''),
+    apiToken: String(import.meta.env?.VITE_CLOUDKIT_API_TOKEN || ''),
     environment:
-      import.meta.env.VITE_CLOUDKIT_ENVIRONMENT === 'production'
+      import.meta.env?.VITE_CLOUDKIT_ENVIRONMENT === 'production'
         ? 'production'
         : 'development',
   },
@@ -264,7 +265,14 @@ interface AppState {
   saveReviewProgress: (progress: ReviewProgress) => void
   addDiscourseNote: (
     title?: string,
-    opts?: { body?: string; sourceMinistryNoteId?: string },
+    opts?: {
+      body?: string
+      sourceMinistryNoteId?: string
+      /** Sezione del nuovo discorso; senza indicazione è un mio discorso. */
+      kind?: DiscourseKind
+      speaker?: string
+      talkDate?: string
+    },
   ) => string
   updateDiscourseNote: (id: string, patch: Partial<DiscourseNote>) => void
   removeDiscourseNote: (id: string) => void
@@ -1024,21 +1032,29 @@ export const useAppStore = create<AppState>()(
             ...s.reviewProgress.filter((entry) => entry.id !== progress.id),
           ]),
         })),
-      addDiscourseNote: (title = 'Nuovo discorso', opts) => {
+      addDiscourseNote: (title, opts) => {
         const now = new Date().toISOString()
         const sections = defaultSections(opts?.body || '')
+        const kind: DiscourseKind = opts?.kind === 'ascoltato' ? 'ascoltato' : 'mio'
+        const fallbackTitle =
+          kind === 'ascoltato' ? 'Nuovo discorso ascoltato' : 'Nuovo discorso'
         const note: DiscourseNote = {
           id: uid('disc'),
-          title: title.trim() || 'Nuovo discorso',
+          title: title?.trim() || fallbackTitle,
           body: joinSections(sections),
           sections,
           estimatedMinutes: totalMinutes(sections),
+          kind,
+          speaker: opts?.speaker,
+          talkDate: opts?.talkDate,
           sourceMinistryNoteId: opts?.sourceMinistryNoteId,
           createdAt: now,
           updatedAt: now,
         }
+        // Nessun tetto al numero di discorsi: crearne uno nuovo non deve
+        // mai far sparire in silenzio il più vecchio.
         set((s) => ({
-          discourseNotes: [note, ...s.discourseNotes].slice(0, 40),
+          discourseNotes: [note, ...s.discourseNotes],
           activeDiscourseId: note.id,
           view: 'discorso',
         }))
@@ -1168,7 +1184,7 @@ export const useAppStore = create<AppState>()(
                 ? { trash }
                 : {
                     trash,
-                    discourseNotes: [{ ...entry.item, updatedAt: now }, ...s.discourseNotes].slice(0, 40),
+                    discourseNotes: [{ ...entry.item, updatedAt: now }, ...s.discourseNotes],
                   }
             case 'materiale':
               return s.savedResources.some((r) => r.id === entry.item.id)

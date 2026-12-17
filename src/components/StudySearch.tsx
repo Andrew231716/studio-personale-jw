@@ -115,7 +115,7 @@ export function StudySearch({ onOpenResult }: { onOpenResult: (result: StudySear
                 onClick={() => { setOpen(false); onOpenResult(item) }}
               >
                 <strong>{item.title}</strong>
-                <span className="muted">{LABELS[item.kind]}{item.date ? ` · ${new Date(item.date).toLocaleDateString('it-IT')}` : ''}</span>
+                <span className="muted">{item.kind === 'discorso' && item.discourseSection ? `Discorso · ${item.discourseSection}` : LABELS[item.kind]}{item.date ? ` · ${new Date(item.date).toLocaleDateString('it-IT')}` : ''}</span>
                 {item.preview && <span>{item.preview}</span>}
               </button>
             ))}

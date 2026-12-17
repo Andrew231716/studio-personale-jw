@@ -70,10 +70,12 @@ export function UndoToast({
   message,
   onUndo,
   dismiss,
+  undoLabel = 'Annulla eliminazione',
 }: {
   message: string
   onUndo: () => void
   dismiss: () => void
+  undoLabel?: string
 }) {
   useEffect(() => {
     const timer = window.setTimeout(dismiss, 8000)
@@ -90,7 +92,7 @@ export function UndoToast({
           dismiss()
         }}
       >
-        Annulla eliminazione
+        {undoLabel}
       </button>
       <button className="btn ghost" type="button" aria-label="Chiudi avviso" onClick={dismiss}>
         ✕

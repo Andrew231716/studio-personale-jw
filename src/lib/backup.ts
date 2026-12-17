@@ -313,10 +313,13 @@ export function mergeBackup(backup: StudioBackup): void {
   const discourseTrials = normalizeDiscourseTrials(
     mergeById(cur.discourseTrials, normalizeDiscourseTrials(d.discourseTrials)),
   )
+  // Nessun tetto ai discorsi: unire un backup non deve cancellarne in silenzio.
+  // I campi kind/speaker/talkDate viaggiano con l'oggetto intero; i backup
+  // vecchi senza kind si leggono come «I miei discorsi».
   const discourseNotes = mergeById(
     cur.discourseNotes,
     Array.isArray(d.discourseNotes) ? d.discourseNotes : [],
-  ).slice(0, 40)
+  )
   const savedVideoTranscripts = mergeById(
     cur.savedVideoTranscripts || [],
     Array.isArray(d.savedVideoTranscripts) ? d.savedVideoTranscripts : [],

@@ -99,18 +99,50 @@ import {
 } from '../lib/speechDictation'
 import { uid } from '../lib/id'
 import {
-  DISCOURSE_MODES,
-  loadDiscourseMode,
-  saveDiscourseMode,
+  discourseModesFor,
+  loadDiscourseModeFor,
+  saveDiscourseModeFor,
   type DiscourseMode,
 } from '../lib/discourseMode'
-import type { DiscourseSection, DiscourseSectionKind } from '../types'
+import {
+  DISCOURSE_KIND_LABELS,
+  discourseKindLabel,
+  discourseKindOf,
+  discourseSectionsIntroSeen,
+  formatDiscourseDay,
+  groupDiscoursesByDate,
+  markDiscourseSectionsIntroSeen,
+  parseTalkDate,
+  sortDiscourses,
+} from '../lib/discourseList'
+import type {
+  DiscourseKind,
+  DiscourseNote,
+  DiscourseSection,
+  DiscourseSectionKind,
+} from '../types'
 import { useAppStore } from '../store/useAppStore'
 
+const LIST_PAGE_SIZE = 30
+
 export function DiscorsoView() {
-  // Tre modi, uno alla volta: Scrivi · Prova · Registra (ricordato sul dispositivo).
-  const [mode, setMode] = useState<DiscourseMode>(() => loadDiscourseMode())
-  useEffect(() => { saveDiscourseMode(mode) }, [mode])
+  const notes = useAppStore((s) => s.discourseNotes)
+  const activeId = useAppStore((s) => s.activeDiscourseId)
+  // Sezione mostrata nella lista: «I miei discorsi» o «Discorsi ascoltati».
+  // All'apertura segue il discorso attivo (anche dalla ricerca globale).
+  const [listKind, setListKind] = useState<DiscourseKind>(() => {
+    const active = notes.find((n) => n.id === activeId)
+    return active ? discourseKindOf(active) : 'mio'
+  })
+  // Modi uno alla volta, ricordati per sezione sul dispositivo:
+  // miei Scrivi/Prova/Registra, ascoltati Appunti/Registra.
+  const [mode, setModeState] = useState<DiscourseMode>(() =>
+    loadDiscourseModeFor(listKind),
+  )
+  const [visibleCount, setVisibleCount] = useState(LIST_PAGE_SIZE)
+  const [showSectionsIntro, setShowSectionsIntro] = useState(
+    () => !discourseSectionsIntroSeen(),
+  )
   const [blockViews, setBlockViews] = useState<Record<string, { tab?: number; compare?: number; collapsed?: boolean }>>(() => {
     try { return JSON.parse(localStorage.getItem('jw-discourse-block-views') || '{}') || {} }
     catch { return {} }
@@ -121,8 +153,6 @@ export function DiscorsoView() {
   }, [blockViews])
   const [captureSeconds, setCaptureSeconds] = useState(0)
   const language = useAppStore((s) => s.settings.language)
-  const notes = useAppStore((s) => s.discourseNotes)
-  const activeId = useAppStore((s) => s.activeDiscourseId)
   const ministryNotes = useAppStore((s) => s.ministryNotes)
   const addNote = useAppStore((s) => s.addDiscourseNote)
   const updateNote = useAppStore((s) => s.updateDiscourseNote)
@@ -132,10 +162,21 @@ export function DiscorsoView() {
   const updateTopic = useAppStore((s) => s.updateTopic)
   const setView = useAppStore((s) => s.setView)
 
-  const note = useMemo(
-    () => notes.find((n) => n.id === activeId) || notes[0] || null,
-    [notes, activeId],
-  )
+  const note = useMemo(() => {
+    const active = notes.find((n) => n.id === activeId)
+    if (active && discourseKindOf(active) === listKind) return active
+    // Sezione senza discorso attivo (o attivo nell'altra sezione):
+    // si apre il più recente di questa sezione, se c'è.
+    return sortDiscourses(notes.filter((n) => discourseKindOf(n) === listKind))[0] || null
+  }, [notes, activeId, listKind])
+  const noteKind: DiscourseKind = note ? discourseKindOf(note) : listKind
+  const isAscoltato = noteKind === 'ascoltato'
+  const modeOptions = discourseModesFor(noteKind)
+
+  function setMode(next: DiscourseMode) {
+    setModeState(next)
+    saveDiscourseModeFor(listKind, next)
+  }
 
   const [titleDraft, setTitleDraft] = useState('')
   const [sections, setSections] = useState<DiscourseSection[]>([])
@@ -239,15 +280,36 @@ export function DiscorsoView() {
       .join('\n\n')
   }, [bodyJoined, sections, listening, captureSectionId, partial])
 
-  const filteredNotes = useMemo(() => {
+  const counts = useMemo(
+    () => ({
+      mio: notes.filter((n) => discourseKindOf(n) === 'mio').length,
+      ascoltato: notes.filter((n) => discourseKindOf(n) === 'ascoltato').length,
+    }),
+    [notes],
+  )
+  const searching = search.trim().length > 0
+  // La ricerca cerca in entrambe le sezioni; ogni risultato dice la sua.
+  const searchResults = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return notes
-    return notes.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) ||
-        n.body.toLowerCase().includes(q),
+    if (!q) return []
+    return sortDiscourses(
+      notes.filter(
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          (n.speaker || '').toLowerCase().includes(q) ||
+          n.body.toLowerCase().includes(q) ||
+          (n.sections || []).some((section) => section.body.toLowerCase().includes(q)),
+      ),
     )
   }, [notes, search])
+  const dateGroups = useMemo(
+    () =>
+      groupDiscoursesByDate(notes.filter((n) => discourseKindOf(n) === listKind)),
+    [notes, listKind],
+  )
+  const listTotal = searching
+    ? searchResults.length
+    : dateGroups.reduce((sum, group) => sum + group.notes.length, 0)
 
   const practiceIndex = practiceOn
     ? sectionIndexForElapsed(sections, elapsed)
@@ -268,11 +330,27 @@ export function DiscorsoView() {
     void getOfflineBibleStats(language).then((s) => setOfflineChapters(s.chaptersIndexed))
   }, [language, packMsg])
 
+  // Apertura da fuori (ricerca globale, Ministero): la lista segue la
+  // sezione del discorso attivo e lo rende visibile anche oltre i primi 30.
   useEffect(() => {
-    if (!activeId && notes[0]?.id) {
-      setActive(notes[0].id)
+    const active = notes.find((n) => n.id === activeId)
+    if (!active) return
+    const kind = discourseKindOf(active)
+    if (kind !== listKind) setListKind(kind)
+    const index = sortDiscourses(notes.filter((n) => discourseKindOf(n) === kind))
+      .findIndex((n) => n.id === active.id)
+    if (index >= 0) {
+      setVisibleCount((count) => Math.max(count, index + 1))
     }
-  }, [activeId, notes, setActive])
+    // Solo quando cambia il discorso attivo: non a ogni modifica dei dati.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId])
+
+  // Cambiando sezione si riprende il modo ricordato per quella sezione.
+  useEffect(() => {
+    setModeState(loadDiscourseModeFor(listKind))
+    if (listKind === 'ascoltato') setPracticeOn(false)
+  }, [listKind])
 
   useEffect(() => {
     if (!note) {
@@ -496,18 +574,23 @@ export function DiscorsoView() {
     const section = sectionsRef.current.find((item) => item.id === sectionId)
     if (!section || captureSaving) return
     const noteId = note.id
+    // Discorso ascoltato: solo audio e trascrizione, niente dettatura
+    // negli appunti.
+    const dictate = discourseKindOf(note) === 'mio'
     setCaptureSectionId(section.id)
     setActiveSectionId(section.id)
-    ensureLivePolish(noteId, sectionId)
-    capture.current = createDiscourseCapture(language === 'E' ? 'en-US' : 'it-IT')
+    if (dictate) ensureLivePolish(noteId, sectionId)
+    capture.current = createDiscourseCapture(language === 'E' ? 'en-US' : 'it-IT', {
+      dictate,
+    })
     void capture.current.start({
       discourseId: noteId,
       sectionId,
       title: section.title.trim() || titleDraft.trim() || undefined,
     }, {
-      onPartial: (t) => setPartial(t),
+      onPartial: (t) => { if (dictate) setPartial(t) },
       onFinal: (t) => {
-        appendDictation(noteId, sectionId, t)
+        if (dictate) appendDictation(noteId, sectionId, t)
         setPartial('')
       },
       onLevel: setMicLevel,
@@ -519,6 +602,15 @@ export function DiscorsoView() {
       onWarning: (msg) => setRecHint(msg),
       onEnd: () => {
         void (async () => {
+          if (!dictate) {
+            // Ascoltato: gli appunti restano come li hai scritti tu.
+            setCaptureSaving(false)
+            setCaptureSectionId(null)
+            setListening(false)
+            setPartial('')
+            setMicLevel(0)
+            return
+          }
           const current = sectionsRef.current.find((item) => item.id === sectionId)?.body || ''
           let refined = refineDiscourseSpeechText(current)
           if (livePolishOn && online && refined.trim()) {
@@ -556,7 +648,9 @@ export function DiscorsoView() {
           setRecHint(
             !online
               ? `Registrazione offline salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Trascrizione in coda.`
-              : `Registrazione salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Obiettivo minuti invariato.`,
+              : dictate
+                ? `Registrazione salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Obiettivo minuti invariato.`
+                : `Registrazione salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Tocca «Trascrivi» per leggerla.`,
           )
           return next
         })
@@ -1150,7 +1244,7 @@ export function DiscorsoView() {
                 <button className="btn accent small" type="submit" disabled={transcriptLocked}>
                   <Save size={14} /> Salva trascrizione
                 </button>
-                {!unlinked && (
+                {!unlinked && !isAscoltato && (
                   <button
                     type="button"
                     className="btn secondary small"
@@ -1183,7 +1277,7 @@ export function DiscorsoView() {
             )}
             {!!recording.segments?.length && recording.segments.length > 1 && (
               <details>
-                <summary>Passaggi timed ({recording.segments.length})</summary>
+                <summary>Passaggi con i tempi ({recording.segments.length})</summary>
                 {recording.segments.map((segment, index) => (
                   <div className="stack" key={`${segment.start}-${index}`}>
                     <button type="button" className="btn secondary small"
@@ -1216,7 +1310,7 @@ export function DiscorsoView() {
                         <button className="btn secondary small" disabled={transcriptLocked}>
                           Salva passaggio
                         </button>
-                        {!unlinked && (
+                        {!unlinked && !isAscoltato && (
                           <button
                             type="button"
                             className="btn secondary small"
@@ -1270,11 +1364,66 @@ export function DiscorsoView() {
     if (activeSectionId === id) setActiveSectionId(updated[0]?.id || null)
   }
 
-  function createNew() {
-    const id = addNote('Nuovo discorso')
+  function scrollToEditorOnPhone() {
+    if (typeof window === 'undefined' || window.innerWidth > 900) return
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById('discorso-editor')
+        ?.scrollIntoView?.({ block: 'start' })
+    })
+  }
+
+  function createNew(kind: DiscourseKind) {
+    if (captureSectionId) return
+    setSearch('')
+    setVisibleCount(LIST_PAGE_SIZE)
+    setListKind(kind)
+    const id = addNote(undefined, { kind })
     setActive(id)
     setPolishHint('')
     setSaveHint('')
+    scrollToEditorOnPhone()
+  }
+
+  function chooseListKind(kind: DiscourseKind) {
+    if (captureSectionId || kind === listKind) return
+    setVisibleCount(LIST_PAGE_SIZE)
+    setListKind(kind)
+    // L'editor segue la sezione: si apre il discorso più recente di lì.
+    const first = sortDiscourses(notes.filter((n) => discourseKindOf(n) === kind))[0]
+    setActive(first?.id ?? null)
+  }
+
+  function openNote(target: DiscourseNote) {
+    if (captureSectionId) return
+    setListKind(discourseKindOf(target))
+    setActive(target.id)
+    scrollToEditorOnPhone()
+  }
+
+  async function moveNote(target: DiscourseNote) {
+    if (captureSectionId) return
+    const from = discourseKindOf(target)
+    const to: DiscourseKind = from === 'mio' ? 'ascoltato' : 'mio'
+    const ok = await confirmInApp({
+      title: `Spostare in «${DISCOURSE_KIND_LABELS[to]}»?`,
+      message: `«${target.title || 'Discorso senza titolo'}» passerà in «${DISCOURSE_KIND_LABELS[to]}». Registrazioni, trascrizioni e prove restano come sono.`,
+      confirmLabel: 'Sposta',
+    })
+    if (!ok) return
+    updateNote(target.id, { kind: to })
+    setSearch('')
+    setListKind(to)
+    setActive(target.id)
+    showUndoToast(
+      `Spostato in «${DISCOURSE_KIND_LABELS[to]}».`,
+      () => {
+        updateNote(target.id, { kind: from })
+        setListKind(from)
+        setActive(target.id)
+      },
+      'Annulla spostamento',
+    )
   }
 
   function saveDiscourse() {
@@ -1295,9 +1444,11 @@ export function DiscorsoView() {
   function fromMinistry(id: string) {
     const m = ministryNotes.find((x) => x.id === id)
     if (!m || captureSectionId) return
+    setListKind('mio')
     addNote(m.title || 'Discorso da Ministero', {
       body: m.content,
       sourceMinistryNoteId: m.id,
+      kind: 'mio',
     })
   }
 
@@ -1308,7 +1459,7 @@ export function DiscorsoView() {
     updateTopic(id, {
       interest: body.slice(0, 1200),
       reflections: [
-        { id: uid('ref'), prompt: 'Testo discorso', response: body },
+        { id: uid('ref'), prompt: 'Appunti del discorso', response: body },
       ],
       status: 'da_iniziare',
     })
@@ -1410,28 +1561,207 @@ export function DiscorsoView() {
     return `${m}:${String(s).padStart(2, '0')}`
   }
 
+  function renderDiscourseCard(n: DiscourseNote, showSection: boolean) {
+    const preview = ensureSections(n)
+      .map((section) => section.body.trim())
+      .filter(Boolean)
+      .join(' · ')
+    const destination: DiscourseKind =
+      discourseKindOf(n) === 'mio' ? 'ascoltato' : 'mio'
+    return (
+      <div
+        className={`list-item discourse-card ${note?.id === n.id ? 'active' : ''}`}
+        key={n.id}
+      >
+        <button
+          type="button"
+          id={`studio-search-discorso-${n.id}`}
+          className="discourse-card-main"
+          disabled={captureSectionId != null}
+          onClick={() => openNote(n)}
+        >
+          <strong>{n.title || 'Senza titolo'}</strong>
+          <span className="muted">
+            {showSection ? `${discourseKindLabel(n)} · ` : ''}
+            {formatDiscourseDay(n)}
+            {discourseKindOf(n) === 'ascoltato' && n.speaker?.trim()
+              ? ` · Relatore: ${n.speaker.trim()}`
+              : ''}
+          </span>
+          <span className="muted">
+            {preview
+              ? `${preview.slice(0, 90)}${preview.length > 90 ? '…' : ''}`
+              : 'Vuoto'}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="btn secondary small discourse-card-move"
+          disabled={captureSectionId != null}
+          onClick={() => void moveNote(n)}
+        >
+          Sposta in {DISCOURSE_KIND_LABELS[destination]}
+        </button>
+      </div>
+    )
+  }
+
+  const visibleSearchResults = searchResults.slice(0, visibleCount)
+  let remainingVisible = visibleCount
+  const visibleGroups = dateGroups
+    .map((group) => {
+      const groupNotes = group.notes.slice(0, Math.max(0, remainingVisible))
+      remainingVisible -= groupNotes.length
+      return { ...group, notes: groupNotes }
+    })
+    .filter((group) => group.notes.length > 0)
+
   return (
     <div className="stack discourse-page">
       <SectionProgress section="discorso" />
 
+      {showSectionsIntro && (
+        <section className="panel discourse-sections-intro" role="status">
+          <h3>Ora i discorsi sono in due sezioni</h3>
+          <p>
+            In <strong>I miei discorsi</strong> ci sono quelli che prepari tu.
+            In <strong>Discorsi ascoltati</strong> puoi tenere appunti e
+            registrazioni dei discorsi di altri relatori. I discorsi già
+            salvati sono in «I miei discorsi»: se uno lo hai ascoltato,
+            tocca «Sposta in Discorsi ascoltati» sulla sua scheda.
+          </p>
+          <button
+            className="btn accent"
+            type="button"
+            onClick={() => {
+              markDiscourseSectionsIntroSeen()
+              setShowSectionsIntro(false)
+            }}
+          >
+            Ho capito
+          </button>
+        </section>
+      )}
+
       <div className="discourse-layout">
-        <section className="panel discourse-editor-panel">
+        <section className="panel discourse-list-panel" aria-label="Elenco discorsi">
+          <h3>Discorsi</h3>
+          <div
+            className="discourse-kind-switch"
+            role="group"
+            aria-label="Sezione dei discorsi"
+          >
+            {(['mio', 'ascoltato'] as DiscourseKind[]).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="discourse-kind-btn"
+                aria-pressed={listKind === kind}
+                disabled={captureSectionId != null}
+                onClick={() => chooseListKind(kind)}
+              >
+                {DISCOURSE_KIND_LABELS[kind]} ({counts[kind]})
+              </button>
+            ))}
+          </div>
+          <div className="discourse-create-row">
+            <button
+              className="btn accent"
+              type="button"
+              disabled={captureSectionId != null}
+              onClick={() => createNew('mio')}
+            >
+              <Plus size={16} /> Nuovo mio discorso
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={captureSectionId != null}
+              onClick={() => createNew('ascoltato')}
+            >
+              <Plus size={16} /> Nuovo discorso ascoltato
+            </button>
+          </div>
+          <div className="field">
+            <label htmlFor="discorso-search">Cerca in entrambe le sezioni</label>
+            <input
+              id="discorso-search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setVisibleCount(LIST_PAGE_SIZE)
+              }}
+              placeholder="Titolo, relatore o appunti…"
+            />
+          </div>
+          {searching ? (
+            <>
+              <p className="muted" role="status">
+                {searchResults.length === 0
+                  ? 'Nessun discorso trovato.'
+                  : `${searchResults.length} ${searchResults.length === 1 ? 'discorso trovato' : 'discorsi trovati'} in entrambe le sezioni.`}
+              </p>
+              <div className="list">
+                {visibleSearchResults.map((n) => renderDiscourseCard(n, true))}
+              </div>
+            </>
+          ) : dateGroups.length === 0 ? (
+            <div className="empty">
+              {listKind === 'mio'
+                ? 'Nessun mio discorso ancora. Tocca «Nuovo mio discorso» per iniziare.'
+                : 'Nessun discorso ascoltato ancora. Tocca «Nuovo discorso ascoltato» per iniziare.'}
+            </div>
+          ) : (
+            visibleGroups.map((group) => (
+              <div key={group.id} className="discourse-date-group">
+                <h4>{group.label}</h4>
+                <div className="list">
+                  {group.notes.map((n) => renderDiscourseCard(n, false))}
+                </div>
+              </div>
+            ))
+          )}
+          {visibleCount < listTotal && (
+            <button
+              className="btn secondary discourse-show-more"
+              type="button"
+              onClick={() => setVisibleCount((count) => count + LIST_PAGE_SIZE)}
+            >
+              Mostra altri discorsi ({listTotal - visibleCount} ancora)
+            </button>
+          )}
+        </section>
+
+        <section className="panel discourse-editor-panel" id="discorso-editor">
           <div className="discourse-toolbar">
             <div className="discourse-toolbar-copy">
-              <p className="section-kicker">Discorso</p>
+              <p className="section-kicker">
+                Discorso · {DISCOURSE_KIND_LABELS[noteKind]}
+              </p>
               <h2>
-                {mode === 'scrivi'
-                  ? 'Scrivi il discorso'
-                  : mode === 'prova'
-                    ? 'Prova il discorso'
-                    : 'Registra il discorso'}
+                {isAscoltato
+                  ? mode === 'registra'
+                    ? 'Registra il discorso ascoltato'
+                    : 'Appunti del discorso ascoltato'
+                  : mode === 'scrivi'
+                    ? 'Scrivi il discorso'
+                    : mode === 'prova'
+                      ? 'Prova il discorso'
+                      : 'Registra il discorso'}
               </h2>
               <HowItWorks
-                steps={[
-                  'Scrivi: blocchi e testo, un blocco alla volta.',
-                  'Prova: provalo a tempo e guarda come è andata.',
-                  'Registra: registrazioni e trascrizione.',
-                ]}
+                steps={
+                  isAscoltato
+                    ? [
+                        'Appunti: scrivi liberamente ciò che vuoi ricordare.',
+                        'Registra: solo audio e trascrizione, senza scrivere negli appunti.',
+                      ]
+                    : [
+                        'Scrivi: blocchi e testo, un blocco alla volta.',
+                        'Prova: provalo a tempo e guarda come è andata.',
+                        'Registra: registrazioni e trascrizione.',
+                      ]
+                }
               />
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -1440,14 +1770,26 @@ export function DiscorsoView() {
                   <Save size={16} /> Salva
                 </button>
               )}
-              <button className="btn discreto" type="button" onClick={createNew} disabled={captureSectionId != null}>
-                <Plus size={16} /> Nuovo
-              </button>
+              {note && (
+                <button
+                  className="btn discreto"
+                  type="button"
+                  onClick={() => void moveNote(note)}
+                  disabled={captureSectionId != null}
+                >
+                  Sposta in {DISCOURSE_KIND_LABELS[isAscoltato ? 'mio' : 'ascoltato']}
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="discourse-mode-switch" role="group" aria-label="Modo del discorso">
-            {DISCOURSE_MODES.map((item) => (
+          <div
+            className="discourse-mode-switch"
+            role="group"
+            aria-label="Modo del discorso"
+            style={{ gridTemplateColumns: `repeat(${modeOptions.length}, minmax(0, 1fr))` }}
+          >
+            {modeOptions.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -1460,7 +1802,7 @@ export function DiscorsoView() {
             ))}
           </div>
           <p className="muted discourse-mode-hint" aria-live="polite">
-            {DISCOURSE_MODES.find((item) => item.id === mode)?.hint}
+            {modeOptions.find((item) => item.id === mode)?.hint}
           </p>
 
           {!online && (
@@ -1476,14 +1818,19 @@ export function DiscorsoView() {
               {online ? ' · partono da sole' : ' · partono quando torna la rete'}
             </p>
           )}
-          {mode === 'registra' && supportNote && !micOk && <p className="muted">{supportNote}</p>}
+          {mode === 'registra' && !isAscoltato && supportNote && !micOk && <p className="muted">{supportNote}</p>}
 
           {!note ? (
             <div className="empty">
-              Nessun discorso ancora.
-              <div style={{ marginTop: '0.75rem' }}>
-                <button className="btn" type="button" onClick={createNew} disabled={captureSectionId != null}>
-                  <Plus size={16} /> Crea il primo
+              {listKind === 'mio'
+                ? 'Nessun mio discorso ancora.'
+                : 'Nessun discorso ascoltato ancora.'}
+              <div className="discourse-create-row" style={{ marginTop: '0.75rem' }}>
+                <button className="btn accent" type="button" onClick={() => createNew('mio')} disabled={captureSectionId != null}>
+                  <Plus size={16} /> Nuovo mio discorso
+                </button>
+                <button className="btn secondary" type="button" onClick={() => createNew('ascoltato')} disabled={captureSectionId != null}>
+                  <Plus size={16} /> Nuovo discorso ascoltato
                 </button>
               </div>
             </div>
@@ -1508,13 +1855,54 @@ export function DiscorsoView() {
                 <p className="discourse-mode-title">{titleDraft.trim() || 'Senza titolo'}</p>
               )}
 
+              <div className="discourse-talk-fields">
+                {isAscoltato && (
+                  <div className="field">
+                    <label htmlFor="discorso-speaker">Relatore</label>
+                    <input
+                      id="discorso-speaker"
+                      value={note.speaker || ''}
+                      onChange={(e) =>
+                        updateNote(note.id, { speaker: e.target.value || undefined })
+                      }
+                      placeholder="Nome del relatore"
+                      autoComplete="off"
+                    />
+                  </div>
+                )}
+                <div className="field">
+                  <label htmlFor="discorso-talk-date">
+                    {isAscoltato ? 'Data del discorso ascoltato' : 'Data del discorso'}
+                  </label>
+                  <input
+                    id="discorso-talk-date"
+                    type="date"
+                    value={parseTalkDate(note.talkDate) ? note.talkDate : ''}
+                    onChange={(e) =>
+                      updateNote(note.id, { talkDate: e.target.value || undefined })
+                    }
+                  />
+                  <small className="muted">
+                    Serve per ordinare l'elenco. Se la lasci vuota, uso il
+                    giorno in cui hai creato il discorso.
+                  </small>
+                </div>
+              </div>
+
               <div className="row discourse-meta-row">
-                <strong>
-                  Obiettivo totale · {formatTime(sections.reduce((sum, section) => sum + sectionDurationSeconds(section), 0))}
-                  {mode === 'registra' && recordings.some((item) => item.durationMs)
-                    ? ` · Registrato ${formatRecordingDuration(recordings.reduce((sum, item) => sum + (item.durationMs || 0), 0))}`
-                    : ''}
-                </strong>
+                {!isAscoltato && (
+                  <strong>
+                    Obiettivo totale · {formatTime(sections.reduce((sum, section) => sum + sectionDurationSeconds(section), 0))}
+                    {mode === 'registra' && recordings.some((item) => item.durationMs)
+                      ? ` · Registrato ${formatRecordingDuration(recordings.reduce((sum, item) => sum + (item.durationMs || 0), 0))}`
+                      : ''}
+                  </strong>
+                )}
+                {isAscoltato && mode === 'registra' && recordings.some((item) => item.durationMs) && (
+                  <strong>
+                    Registrato {formatRecordingDuration(recordings.reduce((sum, item) => sum + (item.durationMs || 0), 0))}
+                  </strong>
+                )}
                 {mode === 'scrivi' && (
                   <button className="btn secondary small" type="button" onClick={() => addSection('libera')}>
                     <Plus size={14} /> Blocco
@@ -1606,7 +1994,7 @@ export function DiscorsoView() {
                       ) : (
                         <strong>{s.title.trim() || `Blocco ${idx + 1}`}</strong>
                       )}
-                      {mode === 'scrivi' ? (
+                      {mode === 'scrivi' && !isAscoltato ? (
                       <label className="row" style={{ gap: 4 }}>
                         <span className="muted">Obiettivo (min)</span>
                         <input
@@ -1620,9 +2008,9 @@ export function DiscorsoView() {
                           style={{ width: 64 }}
                         />
                       </label>
-                      ) : (
+                      ) : !isAscoltato ? (
                         <span className="muted">Obiettivo {s.minutes} min</span>
-                      )}
+                      ) : null}
                       {mode === 'registra' && (() => {
                         const clipCount = countSectionRecordings(recordings, s.id)
                         const recordedMs = sumSectionRecordingDurationMs(recordings, s.id) || s.recordedDurationMs
@@ -1631,9 +2019,10 @@ export function DiscorsoView() {
                           <span>
                             <Timer size={14} /> Registrato {formatRecordingDuration(recordedMs)}
                             {clipCount > 1 ? ` · ${clipCount} clip` : clipCount === 1 ? ' · 1 clip' : ''}
-                            {recordedMs > s.minutes * 60_000
-                              ? ` · Oltre obiettivo di ${formatRecordingDuration(recordedMs - s.minutes * 60_000)}`
-                              : ` · Obiettivo ${s.minutes} min`}
+                            {!isAscoltato &&
+                              (recordedMs > s.minutes * 60_000
+                                ? ` · Oltre obiettivo di ${formatRecordingDuration(recordedMs - s.minutes * 60_000)}`
+                                : ` · Obiettivo ${s.minutes} min`)}
                           </span>
                         )
                       })()}
@@ -1669,7 +2058,7 @@ export function DiscorsoView() {
                     >
                       {listening && captureSectionId === s.id
                         ? <><MicOff size={16} /> Ferma</>
-                        : <><Mic size={16} /> {captureSaving && captureSectionId === s.id ? 'Salvo…' : countSectionRecordings(recordings, s.id) ? 'Aggiungi registrazione' : 'Detta e registra'}</>}
+                        : <><Mic size={16} /> {captureSaving && captureSectionId === s.id ? 'Salvo…' : countSectionRecordings(recordings, s.id) ? 'Aggiungi registrazione' : isAscoltato ? 'Registra' : 'Detta e registra'}</>}
                     </button>
                     )}
                     {mode === 'prova' && (
@@ -1723,11 +2112,13 @@ export function DiscorsoView() {
                         aria-label="Testo originale"
                         rows={idx === 0 ? 8 : 6}
                         placeholder={
-                          s.kind === 'libera'
-                            ? 'Scrivi liberamente. Poi in «Altro» puoi ordinare i blocchi con l’AI: introduzione, punti e conclusione.'
-                            : s.kind === 'introduzione'
-                              ? 'Apri con una domanda o una scrittura… es. Pr 14:12'
-                              : 'Scrivi qui…'
+                          isAscoltato
+                            ? 'Scrivi i tuoi appunti su questo discorso…'
+                            : s.kind === 'libera'
+                              ? 'Scrivi liberamente. Poi in «Altro» puoi ordinare i blocchi con l’AI: introduzione, punti e conclusione.'
+                              : s.kind === 'introduzione'
+                                ? 'Apri con una domanda o una scrittura… es. Pr 14:12'
+                                : 'Scrivi qui…'
                         }
                         onFocus={() => setActiveSectionId(s.id)}
                         onChange={(e) => {
@@ -1892,13 +2283,13 @@ export function DiscorsoView() {
                         renderRecording(item, false),
                       )}
                       {!recordings.some((item) => item.sectionId === s.id) && (
-                        <p className="muted">Registra in questo blocco per trascrivere l’audio.</p>
+                        <p className="muted">{isAscoltato ? 'Tocca «Registra» per registrare il discorso: potrai trascrivere l’audio senza toccare gli appunti.' : 'Registra in questo blocco per trascrivere l’audio.'}</p>
                       )}
                     </div>
 
                       <details>
-                        <summary>Testo del blocco</summary>
-                        <p className="discourse-read-text">{s.body.trim() || 'Ancora vuoto. Scrivilo in «Scrivi».'}</p>
+                        <summary>{isAscoltato ? 'Appunti del blocco' : 'Testo del blocco'}</summary>
+                        <p className="discourse-read-text">{s.body.trim() || (isAscoltato ? 'Ancora vuoto. Scrivi i tuoi appunti in «Appunti».' : 'Ancora vuoto. Scrivilo in «Scrivi».')}</p>
                       </details>
                     </>
                   )}
@@ -2042,15 +2433,17 @@ export function DiscorsoView() {
                   </button>
                 </div>
               )}
-              {mode === 'registra' && listening && supportNote && micOk && (
+              {mode === 'registra' && listening && !isAscoltato && supportNote && micOk && (
                 <p className="muted">{supportNote}</p>
               )}
               {polishHint && <p className="muted">{polishHint}</p>}
               {mode === 'registra' && listening && (
                 <p className="muted">
-                  {online
-                    ? 'Microfono attivo: testo automatico; pause corte → virgola, pause più lunghe → punto. Audio salvato in locale.'
-                    : 'Offline: sto registrando l’audio in locale. Al termine riascoltalo o attendi la rete per trascrivere.'}
+                  {isAscoltato
+                    ? 'Sto registrando solo l’audio: i tuoi appunti non vengono toccati. Tocca «Ferma» quando il discorso finisce.'
+                    : online
+                      ? 'Microfono attivo: testo automatico; pause corte → virgola, pause più lunghe → punto. Audio salvato in locale.'
+                      : 'Offline: sto registrando l’audio in locale. Al termine riascoltalo o attendi la rete per trascrivere.'}
                 </p>
               )}
 
@@ -2078,49 +2471,6 @@ export function DiscorsoView() {
         </section>
 
         <aside className="stack discourse-rail">
-          <section className="panel">
-            <h3>I tuoi discorsi ({notes.length})</h3>
-            <div className="field">
-              <label htmlFor="discorso-search">Cerca</label>
-              <input
-                id="discorso-search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Titolo o testo…"
-              />
-            </div>
-            <div className="list">
-              {filteredNotes.length === 0 && (
-                <div className="empty">Nessun discorso trovato.</div>
-              )}
-              {filteredNotes.map((n) => (
-                <div
-                  className={`list-item ${note?.id === n.id ? 'active' : ''}`}
-                  key={n.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => { if (!captureSectionId) setActive(n.id) }}
-                  onKeyDown={(e) => e.key === 'Enter' && !captureSectionId && setActive(n.id)}
-                >
-                  <strong>{n.title || 'Senza titolo'}</strong>
-                  <p className="muted" style={{ margin: '0.25rem 0 0' }}>
-                    {formatTime(Math.round((n.estimatedMinutes ?? totalMinutes(ensureSections(n))) * 60))} ·{' '}
-                    {(() => {
-                      const preview = ensureSections(n)
-                        .map((s) => s.body.trim())
-                        .filter(Boolean)
-                        .join(' · ')
-                      return preview
-                        ? `${preview.slice(0, 90)}${preview.length > 90 ? '…' : ''}`
-                        : 'Vuoto'
-                    })()}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-
           {note && mode !== 'prova' && (
             <ScriptureAssist
               ref={scriptureAssistRef}
@@ -2138,7 +2488,7 @@ export function DiscorsoView() {
             />
           )}
 
-          {mode === 'scrivi' && ministryNotes.length > 0 && (
+          {mode === 'scrivi' && !isAscoltato && ministryNotes.length > 0 && (
             <section className="panel discourse-side-compact">
               <h3>Da Ministero</h3>
               <p className="muted" style={{ marginTop: 0 }}>
@@ -2162,7 +2512,7 @@ export function DiscorsoView() {
             </section>
           )}
 
-          {mode === 'scrivi' && (
+          {mode === 'scrivi' && !isAscoltato && (
           <section className="panel discourse-side-compact">
             <details>
               <summary><strong>Bibbia offline</strong></summary>
