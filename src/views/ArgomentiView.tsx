@@ -17,6 +17,9 @@ import {
 } from '../lib/studyStructureAi'
 import { useAppStore } from '../store/useAppStore'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
+import type { StudyResource } from '../types'
 
 export function ArgomentiView() {
   const topics = useAppStore((s) => s.topics)
@@ -35,6 +38,10 @@ export function ArgomentiView() {
   const [renameId, setRenameId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [structureMsg, setStructureMsg] = useState('')
+  const [structureBusy, setStructureBusy] = useState(false)
+  const [createdTopicId, setCreatedTopicId] = useState<string | null>(null)
+  const [failedStructure, setFailedStructure] = useState<{ message: string; retry: () => void } | null>(null)
+  const [statusMsg, setStatusMsg] = useState('')
 
   async function confirmRemove(id: string, name: string) {
     const ok = await confirmInApp({
@@ -48,6 +55,55 @@ export function ArgomentiView() {
     const snapshot = { topics: before.topics, activeTopicId: before.activeTopicId, schedules: before.schedules, decisions: before.decisions, trash: before.trash }
     removeTopic(id)
     showUndoToast(`Argomento «${name}» eliminato.`, () => useAppStore.setState(snapshot))
+  }
+
+  async function archiveWithConfirm(id: string, name: string) {
+    const ok = await confirmInApp({
+      title: 'Archiviare questo argomento?',
+      message: `«${name}» passa tra gli archiviati e non occupa più la lista attiva. Non viene eliminato: puoi riaprirlo quando vuoi.`,
+      confirmLabel: 'Archivia',
+    })
+    if (!ok) return
+    archiveTopic(id)
+    setStatusMsg(`«${name}» archiviato. Lo trovi sotto, in «Mostra archiviati».`)
+    showUndoToast(`«${name}» archiviato.`, () => reopenTopic(id), 'Annulla archiviazione')
+  }
+
+  async function changeStatus(topic: (typeof topics)[number], status: typeof topic.status) {
+    if (status === topic.status) return
+    if (status === 'completato') {
+      await archiveWithConfirm(topic.id, topic.title)
+      return
+    }
+    updateTopic(topic.id, { status })
+    setStatusMsg(`Stato di «${topic.title}»: ${statusLabel(status)}. Salvato.`)
+  }
+
+  async function structureForCreated(id: string, res: StudyResource) {
+    setStructureBusy(true)
+    setFailedStructure(null)
+    setStructureMsg(`Argomento «${res.title}» creato. Sto preparando obiettivi e domande sul materiale…`)
+    try {
+      const structure = await buildStudyStructureFromMaterial({
+        title: res.title,
+        notes: res.notes,
+        kind: res.kind,
+      })
+      const latest = useAppStore.getState().topics.find((t) => t.id === id)
+      if (!latest) return
+      updateTopic(id, mergeStudyStructureIntoTopic(latest, structure))
+      setStructureMsg(structure.localReason
+        ? `Argomento creato con una bozza locale. ${structure.localReason} Aprilo nel Quaderno per vederlo.`
+        : `«${res.title}» pronto nel Quaderno, con obiettivi e domande sul materiale.`)
+    } catch (e) {
+      setStructureMsg(`Argomento «${res.title}» creato e salvato.`)
+      setFailedStructure({
+        message: `La preparazione AI non è riuscita: ${toSimpleError(e, 'servizio non disponibile in questo momento.')}`,
+        retry: () => void structureForCreated(id, res),
+      })
+    } finally {
+      setStructureBusy(false)
+    }
   }
 
   const matchingTopics = topics.filter((topic) =>
@@ -120,6 +176,11 @@ export function ArgomentiView() {
             <h3 style={{ margin: '0 0 0.5rem' }}>Attivi</h3>
             <input type="search" aria-label="Cerca argomenti" placeholder="Cerca argomenti"
               value={query} onChange={(event) => setQuery(event.target.value)} />
+            {statusMsg && (
+              <p className="muted" role="status" aria-live="polite" style={{ margin: '0.5rem 0' }}>
+                {statusMsg}
+              </p>
+            )}
             {openTopics.length === 0 && (
               <div className="empty">
                 Nessun argomento attivo. Creane uno qui o da un suggerimento jw.org.
@@ -169,11 +230,8 @@ export function ArgomentiView() {
                 <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <select
                     value={t.status}
-                    onChange={(e) =>
-                      updateTopic(t.id, {
-                        status: e.target.value as typeof t.status,
-                      })
-                    }
+                    aria-label={`Stato di ${t.title}`}
+                    onChange={(e) => void changeStatus(t, e.target.value as typeof t.status)}
                   >
                     <option value="da_iniziare">Da iniziare</option>
                     <option value="in_corso">In corso</option>
@@ -204,7 +262,7 @@ export function ArgomentiView() {
                     >
                       Rinomina
                     </button>
-                    <button type="button" onClick={() => archiveTopic(t.id)}>
+                    <button type="button" onClick={() => void archiveWithConfirm(t.id, t.title)}>
                       <Archive size={14} /> Archivia
                     </button>
                     <button
@@ -285,6 +343,7 @@ export function ArgomentiView() {
               if (!title) setTitle(q)
             }}
             onAddResource={(res) => {
+              if (structureBusy) return
               const id = createTopic(res.title, res.notes || 'Trovato su jw.org')
               const topic = useAppStore.getState().topics.find((t) => t.id === id)
               if (topic) {
@@ -293,35 +352,31 @@ export function ArgomentiView() {
                   status: 'in_corso',
                 })
               }
-              setActiveTopic(id)
-              setStructureMsg('Argomento creato. Elaboro obiettivi e domande sul materiale…')
-              void (async () => {
-                try {
-                  const structure = await buildStudyStructureFromMaterial({
-                    title: res.title,
-                    notes: res.notes,
-                    kind: res.kind,
-                  })
-                  const latest = useAppStore.getState().topics.find((t) => t.id === id)
-                  if (!latest) return
-                  updateTopic(id, mergeStudyStructureIntoTopic(latest, structure))
-                  setStructureMsg(structure.localReason
-                    ? `Argomento creato con una bozza locale. ${structure.localReason}`
-                    : `«${res.title}»: struttura AI basata sul contenuto.`)
-                } catch (e) {
-                  setStructureMsg(
-                    e instanceof Error
-                      ? `Argomento creato; AI incompleta: ${e.message}`
-                      : 'Argomento creato; struttura AI non disponibile.',
-                  )
-                }
-              })()
+              // L'esito si vede qui, dove Andrea ha toccato: niente salto
+              // nel Quaderno mentre l'AI sta ancora preparando.
+              setCreatedTopicId(id)
+              void structureForCreated(id, res)
             }}
           />
           {structureMsg && (
-            <p className="muted" style={{ margin: '0.65rem 0 0' }}>
+            <p className="muted" role="status" aria-live="polite" style={{ margin: '0.65rem 0 0' }}>
               {structureMsg}
             </p>
+          )}
+          <BusyStatus message={structureBusy ? 'Sto preparando obiettivi e domande…' : ''} />
+          {failedStructure && (
+            <ErrorRetry message={failedStructure.message} onRetry={failedStructure.retry} busy={structureBusy} />
+          )}
+          {createdTopicId && !structureBusy && (
+            <div style={{ marginTop: '0.65rem' }}>
+              <button
+                className="btn accent"
+                type="button"
+                onClick={() => setActiveTopic(createdTopicId)}
+              >
+                <NotebookPen size={16} /> Apri nel Quaderno
+              </button>
+            </div>
           )}
         </section>
       </div>

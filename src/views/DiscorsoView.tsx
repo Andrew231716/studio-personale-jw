@@ -62,6 +62,8 @@ import {
 import { detectSpokenSectionCue } from '../lib/jwSpeechLexicon'
 import { reviseDiscourseForExport } from '../lib/exportRevise'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 import {
   SECTION_KIND_LABEL,
   ensureSections,
@@ -262,6 +264,19 @@ export function DiscorsoView() {
   const [importing, setImporting] = useState(false)
   const [audioAnalysis, setAudioAnalysis] = useState<{ id: string; answer: string } | null>(null)
   const [analysisBusy, setAnalysisBusy] = useState(false)
+  const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: sezione giusta, elenco aperto fino a quel discorso.
+  useEffect(() => {
+    if (searchLanding?.kind !== 'discorso') return
+    const target = useAppStore.getState().discourseNotes.find((n) => n.id === searchLanding.id)
+    if (!target) return
+    setSearch('')
+    setVisibleCount(10000)
+    setListKind(discourseKindOf(target))
+    setActive(target.id)
+  }, [searchLanding, setActive])
   const [playbackRate, setPlaybackRate] = useState(1)
   const [timingAdvice, setTimingAdvice] = useState<{ sectionId: string; text: string } | null>(null)
   const playerRef = useRef<HTMLVideoElement | null>(null)
@@ -542,7 +557,7 @@ export function DiscorsoView() {
     if (!note) return
     sectionsRef.current = next
     setSections(next)
-    updateNote(note.id, { sections: next })
+    updateNote(note.id, { sections: next, body: joinSections(next) })
   }
 
   function patchSavedSection(noteId: string, id: string, patch: Partial<DiscourseSection>) {
@@ -565,7 +580,7 @@ export function DiscorsoView() {
       sectionsRef.current = next
       setSections(next)
     }
-    updateNote(noteId, { sections: next })
+    updateNote(noteId, { sections: next, body: joinSections(next) })
   }
 
   /** Aggiorna solo la somma tempi prova; lascia intatto Obiettivo (min). */
@@ -642,6 +657,7 @@ export function DiscorsoView() {
     }
     setPolishBusy(true)
     setPolishHint('')
+    setFailedAction(null)
     let failed = 0
     try {
       for (let i = 0; i < candidates.length; i++) {
@@ -674,9 +690,15 @@ export function DiscorsoView() {
           }
         }
       }
-      setPolishHint(failed
-        ? `${failed} blocchi da riprovare. Aggiungi altre chiavi Gemini in Impostazioni o riprova tra poco (fallback automatico attivo).`
-        : 'Revisioni pronte nei riquadri dei blocchi.')
+      if (failed) {
+        setPolishHint('')
+        setFailedAction({
+          message: `${failed} ${failed === 1 ? 'blocco non è stato sistemato' : 'blocchi non sono stati sistemati'}. Il testo originale resta come hai scritto. Riprova tra poco.`,
+          retry: () => void runPolish(sectionId),
+        })
+      } else {
+        setPolishHint('Revisioni pronte nei riquadri dei blocchi.')
+      }
     } finally {
       setPolishBusy(false)
     }
@@ -951,7 +973,7 @@ export function DiscorsoView() {
         try {
           await deleteICloudDiscourseRecording(recording.iCloudRecordName)
         } catch (e) {
-          setRecHint(e instanceof Error ? e.message : 'Eliminazione iCloud non riuscita')
+          setRecHint(toSimpleError(e, 'Eliminazione da iCloud non riuscita. Riprova tra poco.'))
         }
       }
     }
@@ -1025,6 +1047,7 @@ export function DiscorsoView() {
     }
     if (structureBusy) return
     setStructureBusy(true)
+    setFailedAction(null)
     setPolishHint(
       `Analizzo tutto il testo (${full.trim().split(/\s+/).length} parole) in introduzione, punti e conclusione…`,
     )
@@ -1042,13 +1065,17 @@ export function DiscorsoView() {
       const inWords = full.trim().split(/\s+/).filter(Boolean).length
       setPolishHint(
         source === 'ai'
-          ? `Struttura AI applicata · ${outWords}/${inWords} parole conservate. Puoi modificare i blocchi e premere Salva.`
+          ? `Struttura AI applicata · ${outWords}/${inWords} parole conservate. Salvata automaticamente: puoi modificare i blocchi.`
           : online
             ? `Struttura locale · ${outWords}/${inWords} parole conservate. Puoi modificare e salvare.`
             : 'Offline: struttura locale. Contenuto conservato. Puoi modificare e salvare.',
       )
     } catch (e) {
-      setPolishHint(e instanceof Error ? e.message : 'Analisi non riuscita')
+      setPolishHint('')
+      setFailedAction({
+        message: toSimpleError(e, 'Analisi della struttura non riuscita. Il testo resta come hai scritto.'),
+        retry: () => void runStructureAnalyze(),
+      })
     } finally {
       setStructureBusy(false)
     }
@@ -1177,7 +1204,8 @@ export function DiscorsoView() {
   async function analyzeAudio(recording: DiscourseRecordingMeta, prompt: string, field?: 'summary' | 'translation') {
     if (!recording.transcript || analysisBusy) return
     setAnalysisBusy(true)
-    setRecHint('')
+    setRecHint('Sto preparando con l’AI…')
+    setFailedAction(null)
     try {
       const parts = recording.transcript.match(/[\s\S]{1,14000}(?:\s|$)|[\s\S]{1,14000}/g) || []
       const answers: string[] = []
@@ -1211,7 +1239,11 @@ export function DiscorsoView() {
         setAudioAnalysis({ id: recording.id, answer })
       }
     } catch (error) {
-      setRecHint(error instanceof Error ? error.message : 'Analisi non riuscita.')
+      setRecHint('')
+      setFailedAction({
+        message: toSimpleError(error, 'Analisi AI non riuscita. Riprova tra poco.'),
+        retry: () => void analyzeAudio(recording, prompt, field),
+      })
     } finally {
       setAnalysisBusy(false)
     }
@@ -1220,7 +1252,8 @@ export function DiscorsoView() {
   async function transcribeRecording(id: string) {
     if (transcribeBusyId) return
     setTranscribeBusyId(id)
-    setRecHint('Trascrivo la registrazione…')
+    setFailedAction(null)
+    setRecHint('Sto preparando la trascrizione…')
     try {
       const text = await readRecordingTranscript(id)
       if (text && online) {
@@ -1234,16 +1267,21 @@ export function DiscorsoView() {
         }
       }
       setRecHint(
-        'Trascrizione salvata e raffinata (tono/punteggiatura, termini JW, scritture). Modifica e Salva, o confronta con il testo del blocco.',
+        'Trascrizione salvata e raffinata (tono, punteggiatura, termini JW, scritture). Puoi modificarla qui sotto o confrontarla con il testo del blocco.',
       )
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Trascrizione non riuscita'
+      const simple = toSimpleError(e, 'Trascrizione non riuscita. Riprova tra poco.')
       if (note && (!online || /rete|offline|connessione/i.test(msg))) {
         enqueueTranscription(id, note.id, msg)
         setQueueCount(listPendingTranscriptions().length)
-        setRecHint(`${msg} · Aggiunta alla coda: ritento online.`)
+        setRecHint(`${simple} Aggiunta alla coda: riprovo da sola quando torna la rete.`)
       } else {
-        setRecHint(msg)
+        setRecHint('')
+        setFailedAction({
+          message: simple,
+          retry: () => void transcribeRecording(id),
+        })
       }
     } finally {
       setTranscribeBusyId(null)
@@ -1359,7 +1397,11 @@ export function DiscorsoView() {
       })
       setTimingAdvice({ sectionId: section.id, text })
     } catch (error) {
-      setRecHint(error instanceof Error ? error.message : 'Suggerimenti non disponibili.')
+      setRecHint('')
+      setFailedAction({
+        message: toSimpleError(error, 'Suggerimenti non disponibili in questo momento.'),
+        retry: () => void suggestTimingCuts(section),
+      })
     } finally {
       setAnalysisBusy(false)
     }
@@ -1372,7 +1414,7 @@ export function DiscorsoView() {
       setRecordings((items) => items.map((item) => (item.id === saved.id ? saved : item)))
       setRecHint('Audio salvato su iCloud. Lo ritrovi sugli altri dispositivi con lo stesso Apple ID.')
     } catch (e) {
-      setRecHint(e instanceof Error ? e.message : 'Upload iCloud non riuscito')
+      setRecHint(toSimpleError(e, 'Caricamento su iCloud non riuscito. Riprova tra poco.'))
     }
   }
 
@@ -1392,7 +1434,7 @@ export function DiscorsoView() {
       })
       setRecHint('Audio scaricato su questo dispositivo.')
     } catch (e) {
-      setRecHint(e instanceof Error ? e.message : 'Download iCloud non riuscito')
+      setRecHint(toSimpleError(e, 'Scaricamento da iCloud non riuscito. Riprova tra poco.'))
     }
   }
 
@@ -1407,7 +1449,7 @@ export function DiscorsoView() {
       setRecordings(await mergeLocalAndICloudRecordings(note.id, local))
       setRecHint(result.message)
     } catch (e) {
-      setRecHint(e instanceof Error ? e.message : 'Sync audio iCloud non riuscita')
+      setRecHint(toSimpleError(e, 'Sincronizzazione audio con iCloud non riuscita. Riprova tra poco.'))
     }
   }
 
@@ -1445,7 +1487,7 @@ export function DiscorsoView() {
               disabled={!online || !!transcribeBusyId || polishBusy}
               onClick={() => void transcribeRecording(recording.id)}>
               <Subtitles size={14} />
-              {transcribeBusyId === recording.id ? 'Trascrivo…' : recording.progress ? 'Riprendi' : recording.transcript ? 'Ritrascrivi' : 'Trascrivi'}
+              {transcribeBusyId === recording.id ? 'Sto preparando…' : recording.progress ? 'Riprendi' : recording.transcript ? 'Ritrascrivi' : 'Trascrivi'}
             </button>
           )}
           <CopyTextButton
@@ -1606,7 +1648,7 @@ export function DiscorsoView() {
               {!!recording.segments?.length && <button type="button" className="btn secondary small" onClick={() => exportTranscript(recording, 'srt')}>SRT</button>}
               <button type="button" className="btn secondary small" disabled={!online || analysisBusy}
                 onClick={() => void analyzeAudio(recording, 'Riassumi in italiano la trascrizione fornita. Elenca i punti chiave e i riferimenti biblici citati, se presenti.', 'summary')}>
-                Riassunto AI
+                {analysisBusy ? 'Sto preparando…' : 'Riassunto AI'}
               </button>
               <button type="button" className="btn secondary small" disabled={!online || analysisBusy}
                 onClick={() => void analyzeAudio(recording, `Traduci fedelmente la trascrizione in ${language === 'E' ? 'inglese' : 'italiano'} e restituisci solo la traduzione.`, 'translation')}>
@@ -1622,7 +1664,7 @@ export function DiscorsoView() {
             }}>
               <input name="question" aria-label="Domanda sulla registrazione" placeholder="Una domanda sulla registrazione" required maxLength={500} />
               <button type="submit" className="btn secondary small" disabled={!online || analysisBusy}>
-                {analysisBusy ? 'Elaborazione…' : 'Chiedi all’AI'}
+                {analysisBusy ? 'Sto preparando…' : 'Chiedi all’AI'}
               </button>
             </form>
             {audioAnalysis?.id === recording.id && <p aria-live="polite">{audioAnalysis.answer}</p>}
@@ -1701,20 +1743,6 @@ export function DiscorsoView() {
     )
   }
 
-  function saveDiscourse() {
-    if (!note) return
-    const title = titleDraft.trim() || 'Nuovo discorso'
-    const nextSections = sectionsRef.current
-    setTitleDraft(title)
-    updateNote(note.id, {
-      title,
-      sections: nextSections,
-      body: joinSections(nextSections),
-    })
-    setSaveHint('Discorso salvato.')
-    window.setTimeout(() => setSaveHint(''), 2500)
-  }
-
   function fromMinistry(id: string) {
     const m = ministryNotes.find((x) => x.id === id)
     if (!m || captureSectionId) return
@@ -1741,7 +1769,8 @@ export function DiscorsoView() {
   }
 
   async function runExport(kind: 'pdf' | 'epub' | 'txt') {
-    if (!note) return
+    if (!note || exportBusy) return
+    setFailedAction(null)
     setExportBusy(kind)
     setPolishHint('Revisiono il documento prima dell’export…')
     try {
@@ -1761,7 +1790,11 @@ export function DiscorsoView() {
       else downloadDiscourseText(revised)
       setPolishHint(`${meta.message} File ${kind.toUpperCase()} scaricato.`)
     } catch (e) {
-      setPolishHint(e instanceof Error ? e.message : 'Esportazione non riuscita')
+      setPolishHint('')
+      setFailedAction({
+        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. Il discorso resta salvato.`),
+        retry: () => void runExport(kind),
+      })
     } finally {
       setExportBusy(null)
     }
@@ -1787,7 +1820,7 @@ export function DiscorsoView() {
         `Pacchetto pronto: ${chapters} capitoli. Offline: ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} · cache ${getCachedChapterCount()} cap. · ${getCachedVerseCount()} versetti.`,
       )
     } catch (e) {
-      setPackMsg(e instanceof Error ? e.message : 'Download non riuscito')
+      setPackMsg(toSimpleError(e, 'Download non riuscito. Controlla la connessione e riprova.'))
     } finally {
       setPackBusy(false)
     }
@@ -1820,7 +1853,7 @@ export function DiscorsoView() {
           : `Bibbia salvata: ${result.chapters} nuovi · ${result.skipped} già presenti · ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} capitoli.`,
       )
     } catch (e) {
-      setPackMsg(e instanceof Error ? e.message : 'Download non riuscito')
+      setPackMsg(toSimpleError(e, 'Download non riuscito. Controlla la connessione e riprova.'))
     } finally {
       fullAbortRef.current = null
       setFullBusy(false)
@@ -2068,11 +2101,7 @@ export function DiscorsoView() {
               />
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {note && (
-                <button className="btn accent" type="button" onClick={saveDiscourse} disabled={captureSaving}>
-                  <Save size={16} /> Salva
-                </button>
-              )}
+              {note && <SavedNote text="Salvato automaticamente mentre scrivi." />}
               {note && (
                 <button
                   className="btn discreto"
@@ -2114,7 +2143,25 @@ export function DiscorsoView() {
               Sei senza rete. Puoi scrivere il discorso. L’aiuto intelligente e i versetti nuovi aspettano la rete.
             </p>
           )}
-          {saveHint && <p className="muted" style={{ margin: '0 0 0.75rem' }}>{saveHint}</p>}
+          {saveHint && <p className="muted" role="status" style={{ margin: '0 0 0.75rem' }}>{saveHint}</p>}
+          <BusyStatus
+            message={
+              polishBusy || structureBusy || analysisBusy || livePolishBusy
+                ? 'Sto preparando con l’AI… Aspetta un momento.'
+                : transcribeBusyId
+                  ? 'Sto preparando la trascrizione…'
+                  : exportBusy
+                    ? `Sto preparando il file ${exportBusy.toUpperCase()}…`
+                    : ''
+            }
+          />
+          {failedAction && (
+            <ErrorRetry
+              message={failedAction.message}
+              onRetry={failedAction.retry}
+              busy={polishBusy || structureBusy || analysisBusy || Boolean(transcribeBusyId) || Boolean(exportBusy)}
+            />
+          )}
           {micError && (
             <div className="discourse-mic-error" role="alert">
               <p className="error-text" style={{ margin: 0 }}>{micError}</p>
@@ -2583,16 +2630,7 @@ export function DiscorsoView() {
                           </div>
                         </>
                       )}
-                      <div className="row" style={{ marginTop: 8, flexWrap: 'wrap', gap: 8 }}>
-                        <button
-                          className="btn accent small"
-                          type="button"
-                          onClick={saveDiscourse}
-                          disabled={captureSaving}
-                        >
-                          <Save size={14} /> Salva discorso
-                        </button>
-                      </div>
+                      <SavedNote text="Blocco salvato automaticamente mentre scrivi." />
                     </div>
                       <details className="discourse-block-altro">
                         <summary>Altro per questo blocco: revisione e tagli</summary>
@@ -2787,7 +2825,7 @@ export function DiscorsoView() {
                   onClick={() => void runStructureAnalyze()}
                 >
                   <ListTree size={16} />{' '}
-                  {structureBusy ? 'Sto leggendo…' : 'Ordina i blocchi con l’AI'}
+                  {structureBusy ? 'Sto preparando…' : 'Ordina i blocchi con l’AI'}
                 </button>
                 <label className="row discourse-auto-label" title="Corregge grammatica e punteggiatura mentre detta">
                   <input
@@ -2804,7 +2842,7 @@ export function DiscorsoView() {
                   onClick={() => void runPolish()}
                 >
                   <Sparkles size={16} />{' '}
-                  {polishBusy ? 'Sistemo…' : 'Sistema tutti i blocchi'}
+                  {polishBusy ? 'Sto preparando…' : 'Sistema tutti i blocchi'}
                 </button>
                 <button className="btn secondary" type="button" onClick={saveToQuaderno}>
                   <NotebookPen size={16} /> Quaderno
@@ -2815,7 +2853,7 @@ export function DiscorsoView() {
                   disabled={!!exportBusy}
                   onClick={() => void runExport('pdf')}
                 >
-                  <FileText size={16} /> PDF
+                  <FileText size={16} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'PDF'}
                 </button>
                 <button
                   className="btn secondary"
@@ -2824,7 +2862,7 @@ export function DiscorsoView() {
                   title="I popup dei versetti funzionano meglio in lettori come Apple Books o Thorium; altri possono ignorare lo script."
                   onClick={() => void runExport('epub')}
                 >
-                  <BookMarked size={16} /> EPUB
+                  <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'EPUB'}
                 </button>
                 <button
                   className="btn secondary"
@@ -2832,7 +2870,7 @@ export function DiscorsoView() {
                   disabled={!!exportBusy}
                   onClick={() => void runExport('txt')}
                 >
-                  <Download size={16} /> TXT
+                  <Download size={16} /> {exportBusy === 'txt' ? 'Sto preparando il TXT…' : 'TXT'}
                 </button>
                 <button
                   className="btn secondary"
@@ -2881,7 +2919,14 @@ export function DiscorsoView() {
                 <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />
               )}
 
-              {recHint && <p className="muted">{recHint}</p>}
+              {recHint && <p className="muted" role="status" aria-live="polite">{recHint}</p>}
+              {failedAction && (
+                <ErrorRetry
+                  message={failedAction.message}
+                  onRetry={failedAction.retry}
+                  busy={polishBusy || structureBusy || analysisBusy || Boolean(transcribeBusyId) || Boolean(exportBusy)}
+                />
+              )}
               {mode === 'registra' && iCloudAudioAvailable() && recordings.some((r) => !r.iCloudSyncedAt && !r.iCloudRemoteOnly) && (
                 <div className="row" style={{ marginTop: '0.5rem' }}>
                   <button className="btn secondary small" type="button" onClick={() => void syncAllRecordingsToICloud()}>
@@ -2892,7 +2937,7 @@ export function DiscorsoView() {
               {mode === 'registra' && listening && !isAscoltato && supportNote && micOk && (
                 <p className="muted">{supportNote}</p>
               )}
-              {polishHint && <p className="muted">{polishHint}</p>}
+              {polishHint && <p className="muted" role="status" aria-live="polite">{polishHint}</p>}
               {mode === 'registra' && listening && (
                 <p className="muted">
                   {isAscoltato

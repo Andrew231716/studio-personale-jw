@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { CalendarPlus, Pencil, PlayCircle, Trash2 } from 'lucide-react'
 import {
   defaultNextStudyLocalInput,
@@ -10,6 +10,7 @@ import {
 import { uid } from '../lib/id'
 import { useAppStore } from '../store/useAppStore'
 import type { ScheduledStudy } from '../types'
+import { confirmInApp, showUndoToast } from './confirmInApp'
 
 interface Props {
   topicId?: string | null
@@ -32,6 +33,9 @@ export function ScheduleNextStudy({
   const updateSchedule = useAppStore((s) => s.updateSchedule)
   const removeSchedule = useAppStore((s) => s.removeSchedule)
   const startSession = useAppStore((s) => s.startSession)
+  const searchLanding = useAppStore((s) => s.searchLanding)
+  const formRef = useRef<HTMLDivElement>(null)
+  const whenRef = useRef<HTMLInputElement>(null)
 
   const [when, setWhen] = useState(defaultNextStudyLocalInput(24))
   const [minutes, setMinutes] = useState(25)
@@ -45,9 +49,14 @@ export function ScheduleNextStudy({
   const upcoming = useMemo(
     () =>
       [...schedules]
-        .filter((s) => new Date(s.startsAt).getTime() >= Date.now() - 60_000)
+        .filter(
+          (s) =>
+            new Date(s.startsAt).getTime() >= Date.now() - 60_000 ||
+            // Dalla ricerca globale anche uno studio passato si deve vedere.
+            (searchLanding?.kind === 'programma' && searchLanding.id === s.id),
+        )
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    [schedules],
+    [schedules, searchLanding],
   )
 
   function createAndAddToApple() {
@@ -103,11 +112,33 @@ export function ScheduleNextStudy({
     setTitle(s.title)
     setNotes(s.notes || '')
     setSelectedTopic(s.topicId || '')
-    setFeedback('Modifica i campi e salva per aggiornare.')
+    setFeedback(`Stai modificando «${s.title}»: cambia i campi qui sopra e salva.`)
+    // Il form è sopra l'elenco: portalo in vista e metti a fuoco la data.
+    window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ block: 'start' })
+      whenRef.current?.focus({ preventScroll: true })
+    }, 60)
+  }
+
+  async function removeWithConfirm(s: ScheduledStudy) {
+    const ok = await confirmInApp({
+      title: 'Eliminare questo studio programmato?',
+      message: `«${s.title}» verrà tolto dal programma. Subito dopo potrai annullare per qualche secondo.`,
+      confirmLabel: 'Elimina',
+      danger: true,
+    })
+    if (!ok) return
+    const snapshot = { schedules: useAppStore.getState().schedules }
+    if (editingId === s.id) setEditingId(null)
+    removeSchedule(s.id)
+    setFeedback(`Studio programmato «${s.title}» eliminato.`)
+    showUndoToast(`Studio programmato «${s.title}» eliminato.`, () =>
+      useAppStore.setState(snapshot),
+    )
   }
 
   return (
-    <div className={`stack ${compact ? 'schedule-compact' : ''}`}>
+    <div className={`stack ${compact ? 'schedule-compact' : ''}`} ref={formRef}>
       <div>
         <p className="section-kicker">Calendario</p>
         <h2 style={{ margin: 0 }}>Programma il prossimo studio</h2>
@@ -120,6 +151,7 @@ export function ScheduleNextStudy({
       <div className="field">
         <label htmlFor="sched-when">Data e ora</label>
         <input
+          ref={whenRef}
           id="sched-when"
           type="datetime-local"
           value={when}
@@ -218,13 +250,13 @@ export function ScheduleNextStudy({
           </button>
         )}
       </div>
-      {feedback && <p className="muted" style={{ margin: 0 }}>{feedback}</p>}
+      {feedback && <p className="muted" role="status" aria-live="polite" style={{ margin: 0 }}>{feedback}</p>}
 
       {upcoming.length > 0 && (
         <div className="stack" style={{ marginTop: '0.4rem' }}>
           <strong>Prossimi studi programmati</strong>
           {upcoming.map((s) => (
-            <div className="list-item" key={s.id}>
+            <div className="list-item" key={s.id} id={`studio-search-programma-${s.id}`} tabIndex={-1}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>{s.title}</strong>
                 <span className="badge">{formatScheduleLabel(s.startsAt)}</span>
@@ -262,12 +294,10 @@ export function ScheduleNextStudy({
                 <button
                   className="btn danger"
                   type="button"
-                  onClick={() => {
-                    if (editingId === s.id) setEditingId(null)
-                    removeSchedule(s.id)
-                  }}
+                  aria-label={`Elimina studio programmato ${s.title}`}
+                  onClick={() => void removeWithConfirm(s)}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={14} /> Elimina
                 </button>
               </div>
             </div>

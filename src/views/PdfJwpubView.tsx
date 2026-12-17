@@ -6,6 +6,8 @@ import { PDF_STEPS, canOpenPdfStep } from '../lib/simpleFlows'
 import { SectionProgress } from '../components/SectionProgress'
 import type { PdfExtractResult } from '../lib/pdfExtract'
 import { useAppStore } from '../store/useAppStore'
+import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 
 const MAX_MB = 40
 
@@ -26,6 +28,7 @@ export function PdfJwpubView() {
   const [pageIdx, setPageIdx] = useState(0)
   // 16 · PDF a 3 passi: 1 scegli il file, 2 aspetta e leggi, 3 salva.
   const [step, setStep] = useState(1)
+  const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
 
   const page = useMemo(() => {
     if (!extract?.pages.length) return null
@@ -34,6 +37,7 @@ export function PdfJwpubView() {
 
   function onPick(next: File | null) {
     setError('')
+    setFailedAction(null)
     setMessage('')
     setExtract(null)
     setPageIdx(0)
@@ -73,8 +77,10 @@ export function PdfJwpubView() {
       setError('Carica prima un PDF.')
       return
     }
+    if (busy) return
     setBusy('read')
     setError('')
+    setFailedAction(null)
     setMessage('')
     try {
       const result = await ensureExtract()
@@ -88,7 +94,10 @@ export function PdfJwpubView() {
       )
     } catch (e) {
       setProgress('')
-      setError(e instanceof Error ? e.message : 'Lettura non riuscita')
+      setFailedAction({
+        message: toSimpleError(e, 'Lettura del PDF non riuscita. Controlla che sia un PDF con testo e riprova.'),
+        retry: () => void runRead(),
+      })
     } finally {
       setBusy(null)
     }
@@ -99,8 +108,10 @@ export function PdfJwpubView() {
       setError('Carica prima un PDF.')
       return
     }
+    if (busy) return
     setBusy('epub')
     setError('')
+    setFailedAction(null)
     setMessage('')
     setProgress('Creo EPUB…')
     try {
@@ -118,7 +129,10 @@ export function PdfJwpubView() {
       )
     } catch (e) {
       setProgress('')
-      setError(e instanceof Error ? e.message : 'Creazione EPUB non riuscita')
+      setFailedAction({
+        message: toSimpleError(e, 'Creazione EPUB non riuscita. Riprova tra poco.'),
+        retry: () => void runEpub(),
+      })
     } finally {
       setBusy(null)
     }
@@ -225,7 +239,15 @@ export function PdfJwpubView() {
                 type="file"
                 accept="application/pdf,.pdf"
                 hidden
-                onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+                onClick={(e) => {
+                  // Azzera il campo: riselezionare lo stesso file deve ripartire.
+                  ;(e.target as HTMLInputElement).value = ''
+                }}
+                onChange={(e) => {
+                  const picked = e.target.files?.[0] ?? null
+                  e.target.value = ''
+                  onPick(picked)
+                }}
               />
             </div>
             {file && (
@@ -266,7 +288,7 @@ export function PdfJwpubView() {
                 onClick={() => void runRead()}
               >
                 <BookOpen size={16} />
-                {busy === 'read' ? 'Leggo…' : 'Leggi e prepara'}
+                {busy === 'read' ? 'Sto preparando…' : 'Leggi e prepara'}
               </button>
             </div>
             <details className="step-altro" style={{ marginTop: '0.5rem' }}>
@@ -280,7 +302,7 @@ export function PdfJwpubView() {
                     onClick={() => void runEpub()}
                   >
                     <Library size={16} />
-                    {busy === 'epub' ? 'Creo EPUB…' : 'Crea EPUB subito, senza anteprima'}
+                    {busy === 'epub' ? 'Sto preparando l’EPUB…' : 'Crea EPUB subito, senza anteprima'}
                   </button>
                   <button className="btn discreto" type="button" onClick={() => setStep(1)}>
                     ← Cambia file
@@ -301,7 +323,7 @@ export function PdfJwpubView() {
                 onClick={() => void runEpub()}
               >
                 <Library size={16} />
-                {busy === 'epub' ? 'Creo EPUB…' : 'Crea e salva EPUB'}
+                {busy === 'epub' ? 'Sto preparando l’EPUB…' : 'Crea e salva EPUB'}
               </button>
             </div>
             <p className="footnote" style={{ marginTop: '0.9rem' }}>
@@ -325,9 +347,12 @@ export function PdfJwpubView() {
           </>
         )}
 
-        {progress && <p className="muted">{progress}</p>}
-        {error && <p className="error-text">{error}</p>}
-        {message && <p className="muted">{message}</p>}
+        <BusyStatus message={busy ? (progress || 'Sto preparando…') : ''} />
+        {failedAction && (
+          <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={Boolean(busy)} />
+        )}
+        {error && <p className="error-text" role="alert">{error}</p>}
+        {message && <p className="muted" role="status" aria-live="polite">{message}</p>}
       </section>
 
       {step === 3 && page && extract && (

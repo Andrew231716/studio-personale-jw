@@ -1,4 +1,5 @@
 import { askAi } from './ai'
+import { toSimpleError } from './simpleError'
 import { uid } from './id'
 import {
   JW_ITALIAN_TERM_HINT,
@@ -110,7 +111,7 @@ Usa il titolo del materiale come TITOLO se è già chiaro.`,
   } catch (error) {
     return {
       ...localStructureFromSource(title, notes),
-      localReason: error instanceof Error ? error.message : 'Motore AI non disponibile.',
+      localReason: toSimpleError(error, 'Motore AI non disponibile in questo momento.'),
     }
   }
   return { ...localStructureFromSource(title, notes), localReason: 'La risposta AI era incompleta.' }
@@ -205,7 +206,7 @@ Migliora e completa rispetto a ciò che c’è già; non ripetere bozze vuote o 
   } catch (error) {
     return {
       ...localElaborateFallback(topic, kind),
-      localReason: error instanceof Error ? error.message : 'Motore AI non disponibile.',
+      localReason: toSimpleError(error, 'Motore AI non disponibile in questo momento.'),
     }
   }
 }

@@ -21,6 +21,8 @@ import { useAppStore } from '../store/useAppStore'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { computeGentleStats } from '../lib/gentleStats'
 import { buildShareCard, shareCardPdf } from '../lib/shareCard'
+import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 
 export function DiarioView() {
   const sessions = useAppStore((s) => s.sessionLogs)
@@ -55,6 +57,16 @@ export function DiarioView() {
   const [showShare, setShowShare] = useState(false)
   const [showExport, setShowExport] = useState(false)
   const [showStats, setShowStats] = useState(false)
+  const [failedExport, setFailedExport] = useState<{ message: string; retry: () => void } | null>(null)
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: togli i filtri, così la sessione cercata si vede.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (searchLanding?.kind === 'sessione' && searchLanding.request !== handledLanding) {
+    setHandledLanding(searchLanding.request)
+    setQuery('')
+    setTopicFilter('tutti')
+  }
   const stats = useMemo(
     () => computeGentleStats({ sessions, topics, decisions, biblePlans }),
     [sessions, topics, decisions, biblePlans],
@@ -148,7 +160,9 @@ export function DiarioView() {
   }
 
   async function runExport(kind: 'pdf' | 'epub') {
+    if (busy) return
     setBusy(kind)
+    setFailedExport(null)
     setMessage('Revisiono il documento prima dell’export…')
     try {
       const { summary: revised, meta, topicPatches, decisionPatches, sessionPatches } =
@@ -200,7 +214,11 @@ export function DiarioView() {
         }`,
       )
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Esportazione non riuscita')
+      setMessage('')
+      setFailedExport({
+        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        retry: () => void runExport(kind),
+      })
     } finally {
       setBusy(null)
     }
@@ -233,6 +251,12 @@ export function DiarioView() {
         <p className="lede">
           Ogni sessione completata resta qui. Filtra per argomento e segna le pratiche fatte.
         </p>
+        <BusyStatus
+          message={busy ? `Sto preparando il file ${busy.toUpperCase()}…` : shareBusy ? 'Sto preparando la scheda…' : ''}
+        />
+        {failedExport && (
+          <ErrorRetry message={failedExport.message} onRetry={failedExport.retry} busy={Boolean(busy)} />
+        )}
 
         {sessions.length > 0 && (
           <div className="field" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
@@ -511,7 +535,7 @@ export function DiarioView() {
           </div>
         </div>
         <button className="btn secondary" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
-          {shareBusy ? 'Preparo il PDF…' : 'Condividi come PDF'}
+          {shareBusy ? 'Sto preparando…' : 'Condividi come PDF'}
         </button>
         {shareItems.length === 0 && <p className="muted">Non hai ancora schede di questo tipo.</p>}
         {shareMessage && <p className="muted" role="status">{shareMessage}</p>}
@@ -565,7 +589,7 @@ export function DiarioView() {
             disabled={!!busy}
             onClick={() => void runExport('epub')}
           >
-            <BookMarked size={16} /> {busy === 'epub' ? 'Creo EPUB…' : 'Scarica EPUB'}
+            <BookMarked size={16} /> {busy === 'epub' ? 'Sto preparando l’EPUB…' : 'Scarica EPUB'}
           </button>
           <button
             className="btn discreto"
@@ -573,7 +597,7 @@ export function DiarioView() {
             disabled={!!busy}
             onClick={() => void runExport('pdf')}
           >
-            <FileText size={16} /> {busy === 'pdf' ? 'Creo PDF…' : 'Scarica PDF'}
+            <FileText size={16} /> {busy === 'pdf' ? 'Sto preparando il PDF…' : 'Scarica PDF'}
           </button>
         </div>
 
@@ -581,7 +605,7 @@ export function DiarioView() {
           L’<strong>EPUB</strong> si apre con Libri / Apple Books. Il PDF è comodo da stampare o
           condividere.
         </p>
-        {message && <p className="muted">{message}</p>}
+        {message && <p className="muted" role="status" aria-live="polite">{message}</p>}
       </section>
       )}
       <details className="home-more">

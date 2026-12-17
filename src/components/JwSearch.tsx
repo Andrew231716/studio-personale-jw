@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { BookmarkPlus, ChevronDown, ListCollapse, Plus, Search } from 'lucide-react'
 import { extractBibleCode, parseScriptureLabel } from '../lib/bibleRefs'
 import { SUGGESTED_TOPICS, searchJw, searchJwDeep } from '../lib/jwApi'
@@ -9,6 +9,13 @@ import { JwOpenButtons } from './JwOpenButtons'
 import type { ContentKind, JwResult, JwResultSection, StudyResource } from '../types'
 import { uid } from '../lib/id'
 import { classifyJwError } from '../lib/ministryCards'
+import {
+  JW_SEARCH_MODES,
+  describeJwSearchState,
+  jwSearchModeHelp,
+  type JwSearchMode,
+} from '../lib/jwSearchState'
+import { BusyStatus } from './WorkStatus'
 
 interface Props {
   language?: string
@@ -41,11 +48,12 @@ export function JwSearch({
   const saveResource = useAppStore((s) => s.saveResource)
   const saveSearch = useAppStore((s) => s.saveSearch)
   const [query, setQuery] = useState('')
-  const [mode, setMode] = useState<'deep' | 'all' | 'publications' | 'videos' | 'indexes' | 'audio' | 'bible'>(
-    'deep',
-  )
+  const [mode, setMode] = useState<JwSearchMode>('deep')
+  const inputId = useId()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [errorCode, setErrorCode] = useState('')
+  const [searchedMode, setSearchedMode] = useState<JwSearchMode>('deep')
   const [sections, setSections] = useState<JwResultSection[]>([])
   const [queriesUsed, setQueriesUsed] = useState<string[]>([])
   const [toast, setToast] = useState('')
@@ -60,12 +68,14 @@ export function JwSearch({
   )
 
   async function runSearch(q = query) {
-    if (!q.trim()) return
+    if (!q.trim() || loading) return
     setLoading(true)
     setError('')
+    setErrorCode('')
     setToast('')
     setHasSearched(true)
     setLastQuery(q.trim())
+    setSearchedMode(mode)
     try {
       if (mode === 'deep') {
         const data = await searchJwDeep(q, { language })
@@ -82,7 +92,9 @@ export function JwSearch({
     } catch (e) {
       // Offline e «jw.org non risponde» si dicono chiari, con Riprova:
       // non devono sembrare «nessun risultato».
-      setError(classifyJwError(e).message)
+      const classified = classifyJwError(e)
+      setError(classified.message)
+      setErrorCode(classified.code)
       setSections([])
       setQueriesUsed([])
     } finally {
@@ -163,35 +175,58 @@ export function JwSearch({
     setOpenSectionIds(sections.map((s) => s.id))
   }
 
+  const searchState = describeJwSearchState({
+    hasSearched,
+    loading,
+    error,
+    errorCode,
+    totalCount,
+    query,
+    lastQuery,
+    mode,
+    searchedMode,
+  })
+
   return (
     <div className="stack">
       <div className="field" style={{ marginBottom: 0 }}>
-        <label htmlFor="jw-q">Cerca su jw.org / JW Library</label>
+        <label htmlFor={inputId}>Cerca su jw.org / JW Library</label>
         <div className="row">
           <input
-            id="jw-q"
+            id={inputId}
             value={query}
             placeholder="Tema o versetto… es. Proverbi 3:5-6 oppure tornare alla congregazione"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && runSearch()}
             style={{ flex: 1, minWidth: 180 }}
           />
-          <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-            <option value="deep">Ricerca approfondita (per sezioni)</option>
-            <option value="all">Tutto il sito</option>
-            <option value="publications">Pubblicazioni</option>
-            <option value="videos">Video</option>
-            <option value="indexes">Indici / guida</option>
-            <option value="audio">Audio</option>
-            <option value="bible">Bibbia</option>
+          <select
+            value={mode}
+            aria-label="Tipo di ricerca su jw.org"
+            onChange={(e) => setMode(e.target.value as JwSearchMode)}
+          >
+            {JW_SEARCH_MODES.map((item) => (
+              <option key={item.id} value={item.id}>{item.label}</option>
+            ))}
           </select>
-          <button className="btn" type="button" onClick={() => runSearch()} disabled={loading}>
+          <button className="btn" type="button" onClick={() => void runSearch()} disabled={loading || !query.trim()}>
             <span className="row" style={{ gap: 6 }}>
-              <Search size={16} /> {loading ? 'Cerco…' : 'Cerca'}
+              <Search size={16} /> {loading ? 'Sto cercando…' : 'Cerca'}
             </span>
           </button>
         </div>
       </div>
+
+      <p className="muted jw-search-state" style={{ margin: 0 }}>
+        {jwSearchModeHelp(mode)}
+      </p>
+      {searchState.kind === 'cercando' ? (
+        <BusyStatus message={searchState.message} />
+      ) : searchState.kind !== 'errore' && searchState.kind !== 'offline' ? (
+        <p className="muted jw-search-state" role="status" aria-live="polite">
+          {searchState.message}
+        </p>
+      ) : null}
 
       {!compact && (
         <details className="jw-suggested-topics">
@@ -367,11 +402,6 @@ export function JwSearch({
             </section>
           )
         })}
-        {!loading && hasSearched && sections.length === 0 && !error && (
-          <div className="empty">
-            Nessun risultato su jw.org. Prova con parole più semplici o un tema più preciso.
-          </div>
-        )}
       </div>
     </div>
   )

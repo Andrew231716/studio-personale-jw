@@ -127,8 +127,15 @@ export function VoiceSessionPanel({
     return (
       <div className="voice-compact" aria-label="Sessione vocale mani libere">
         <div className="row voice-compact-row">
-          <button className="btn secondary small" type="button" onClick={speakStep} aria-label="Ascolta il passo">
-            <Volume2 size={16} aria-hidden /> Ascolta
+          <button className="btn secondary small" type="button" onClick={speakStep}>
+            <Volume2 size={16} aria-hidden /> Ascolta il passo
+          </button>
+          <button
+            className="btn secondary small"
+            type="button"
+            onClick={() => stopAll('Voce fermata.')}
+          >
+            Ferma la voce
           </button>
           <button
             className="btn secondary small"
@@ -139,22 +146,19 @@ export function VoiceSessionPanel({
             aria-label={listening ? 'Ferma la dettatura' : 'Detta gli appunti'}
           >
             {listening ? <MicOff size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
-            {listening ? 'Ferma' : 'Detta'}
+            {listening ? 'Ferma la dettatura' : 'Detta gli appunti'}
           </button>
           <details className="voice-help">
             <summary>Comandi vocali</summary>
             <p className="muted">{VOICE_COMMANDS_HELP}</p>
-            {!supported && (
-              <p className="muted" role="note">
-                {speechDictationSupportNote() ||
-                  'Su questo browser la dettatura non è disponibile: puoi comunque ascoltare il passo e scrivere con la tastiera.'}
-              </p>
-            )}
-            <button className="btn ghost small" type="button" onClick={() => stopAll('Voce fermata.')}>
-              Ferma la voce
-            </button>
           </details>
         </div>
+        {!supported && (
+          <p className="muted" role="note">
+            {speechDictationSupportNote() ||
+              'Su questo browser la dettatura non è disponibile: puoi comunque ascoltare il passo e scrivere con la tastiera.'}
+          </p>
+        )}
         {status && (
           <p className="muted voice-status" role="status" aria-live="polite">
             {status}

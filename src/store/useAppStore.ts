@@ -27,6 +27,8 @@ import {
   type TrashItem,
 } from '../lib/trash'
 import { defaultSections, joinSections } from '../lib/discourseStructure'
+import { decideSessionStart, pendingSessionStart, type PendingSessionStart } from '../lib/sessionStart'
+import type { SearchLanding } from '../lib/searchLanding'
 import { isSectionHeading, normalizeJwItalian, normalizeJwItalianList } from '../lib/jwItalianTerms'
 import type {
   AiMessage,
@@ -163,6 +165,27 @@ function emptyDraft(topicId: string | null = null): StudySessionDraft {
   }
 }
 
+function seededDraft(
+  id: string | null,
+  mode: StudySessionDraft['mode'],
+  topics: StudyTopic[],
+): StudySessionDraft {
+  const topic = topics.find((t) => t.id === id)
+  const draft = { ...emptyDraft(id), mode }
+  if (topic) {
+    draft.goal = topic.objectives[0] || ''
+    draft.question = topic.questions[0]?.question || draft.question
+    draft.practice = topic.practices.find((p) => !p.tried)?.action || ''
+    if (topic.resources[0]) {
+      draft.resourceTitle = topic.resources[0].title
+      draft.resourceUrl = topic.resources[0].url
+      draft.resourceLank = topic.resources[0].lank
+      draft.resourceDocid = topic.resources[0].docid
+    }
+  }
+  return draft
+}
+
 interface AppState {
   syncMetadata?: SyncMetadata
   view: AppView
@@ -173,6 +196,12 @@ interface AppState {
   activeDecisionId: string | null
   aiMessages: AiMessage[]
   sessionDraft: StudySessionDraft | null
+  /** Scelta in attesa: bozza su un altro argomento (non salvata). */
+  pendingSessionStart: PendingSessionStart | null
+  resolvePendingSessionStart: (choice: 'riprendi' | 'ricomincia' | 'annulla') => void
+  /** Atterraggio dell'ultimo risultato di ricerca globale (non salvato). */
+  searchLanding: SearchLanding | null
+  setSearchLanding: (landing: SearchLanding | null) => void
   bibleReadingTarget: { id: string; request: string } | null
   openBibleReadingPlan: (id: string) => void
   notebookArchiveTarget: string | null
@@ -495,6 +524,32 @@ export const useAppStore = create<AppState>()(
       activeDecisionId: null,
       aiMessages: [],
       sessionDraft: null,
+      pendingSessionStart: null,
+      searchLanding: null,
+      setSearchLanding: (landing) => set({ searchLanding: landing }),
+      resolvePendingSessionStart: (choice) => {
+        const pending = get().pendingSessionStart
+        if (!pending) return
+        if (choice === 'annulla') {
+          // Niente si tocca: bozza e schermata restano come sono.
+          set({ pendingSessionStart: null })
+          return
+        }
+        if (choice === 'riprendi') {
+          set({ pendingSessionStart: null, view: 'sessione' })
+          return
+        }
+        // Ricomincia: solo ora, dopo la scelta, la bozza viene sostituita.
+        // Argomento, Quaderno e Diario non si toccano.
+        const id = pending.requestedTopicId
+        set({
+          pendingSessionStart: null,
+          sessionDraft: seededDraft(id, pending.mode || 'completa', get().topics),
+          activeTopicId: id,
+          view: 'sessione',
+          lastCompletedSessionId: null,
+        })
+      },
       bibleReadingTarget: null,
       notebookArchiveTarget: null,
       openNotebookTopic: (id) => {
@@ -654,26 +709,33 @@ export const useAppStore = create<AppState>()(
         set((s) => ({ aiMessages: [...s.aiMessages, message] })),
       clearAi: () => set({ aiMessages: [] }),
       startSession: (topicId, mode = 'completa') => {
-        if (get().sessionDraft) {
+        const draft = get().sessionDraft
+        const decision = decideSessionStart({
+          hasDraft: Boolean(draft),
+          draftTopicId: draft?.topicId ?? null,
+          requestedTopicId: topicId,
+        })
+        if (decision === 'riprendi') {
+          // Stessa bozza, stesso argomento: si riprende subito.
           set({ view: 'sessione' })
           return
         }
-        const id = topicId === undefined ? get().activeTopicId : topicId
-        const topic = get().topics.find((t) => t.id === id)
-        const draft = { ...emptyDraft(id), mode }
-        if (topic) {
-          draft.goal = topic.objectives[0] || ''
-          draft.question = topic.questions[0]?.question || draft.question
-          draft.practice = topic.practices.find((p) => !p.tried)?.action || ''
-          if (topic.resources[0]) {
-            draft.resourceTitle = topic.resources[0].title
-            draft.resourceUrl = topic.resources[0].url
-            draft.resourceLank = topic.resources[0].lank
-            draft.resourceDocid = topic.resources[0].docid
-          }
+        if (decision === 'chiedi' && draft) {
+          // Bozza su un altro argomento: si chiede, senza aprire in
+          // silenzio la bozza vecchia e senza sostituirla.
+          set({
+            pendingSessionStart: pendingSessionStart({
+              draftTopicId: draft.topicId ?? null,
+              requestedTopicId: topicId ?? null,
+              mode,
+              topics: get().topics,
+            }),
+          })
+          return
         }
+        const id = topicId === undefined ? get().activeTopicId : topicId
         set({
-          sessionDraft: draft,
+          sessionDraft: seededDraft(id, mode, get().topics),
           activeTopicId: id,
           view: 'sessione',
           lastCompletedSessionId: null,

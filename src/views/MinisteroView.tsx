@@ -36,6 +36,8 @@ import { useAppStore } from '../store/useAppStore'
 import { classifyJwError, ministryCardFromSource } from '../lib/ministryCards'
 import { uid } from '../lib/id'
 import type { JwResult, MinistryAssistKind } from '../types'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { BusyStatus } from '../components/WorkStatus'
 
 
 export function MinisteroView() {
@@ -68,6 +70,20 @@ export function MinisteroView() {
   const [videoCat, setVideoCat] = useState<string>(MINISTRY_VIDEO_CATEGORIES[0].key)
   const [videos, setVideos] = useState<LatestMediaItem[]>([])
   const [articles, setArticles] = useState<JwResult[]>([])
+  const [videoNonce, setVideoNonce] = useState(0)
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: apri la scheda o la nota giusta.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (searchLanding?.kind === 'ministero' && searchLanding.request !== handledLanding) {
+    setHandledLanding(searchLanding.request)
+    if (searchLanding.ministryKind === 'nota') {
+      setTab('visite')
+      setActiveId(searchLanding.id)
+    } else {
+      setTab('conversazioni')
+    }
+  }
 
   const active = notes.find((n) => n.id === activeId) || notes[0] || null
 
@@ -95,7 +111,7 @@ export function MinisteroView() {
     return () => {
       cancelled = true
     }
-  }, [videoCat, language, tab])
+  }, [videoCat, language, tab, videoNonce])
 
   async function generate(t = topic, focus?: JwResult, forceKind?: MinistryAssistKind) {
     const text = (focus?.title || t).trim()
@@ -208,6 +224,7 @@ export function MinisteroView() {
       content: editContent,
     })
     setEditing(false)
+    setHint('Nota visita salvata.')
   }
 
   function goTab(next: MinistryTab) {
@@ -320,7 +337,7 @@ export function MinisteroView() {
                 onClick={() => void runArticleSearch()}
               >
                 <Search size={16} />
-                {searchBusy ? 'Cerco…' : 'Cerca'}
+                {searchBusy ? 'Sto cercando…' : 'Cerca'}
               </button>
             ) : tab === 'visite' ? (
               <button
@@ -330,7 +347,7 @@ export function MinisteroView() {
                 onClick={() => void generate()}
               >
                 <MessagesSquare size={16} />
-                {busy ? 'Preparo…' : 'Prepara la nota visita'}
+                {busy ? 'Sto preparando…' : 'Prepara la nota visita'}
               </button>
             ) : null}
           </div>
@@ -371,6 +388,16 @@ export function MinisteroView() {
             <p className="error-text" role="alert" style={{ margin: 0 }}>
               {error}
             </p>
+            {tab === 'video' && (
+              <button
+                className="btn secondary small"
+                type="button"
+                disabled={videoBusy}
+                onClick={() => setVideoNonce((n) => n + 1)}
+              >
+                {videoBusy ? 'Sto preparando…' : 'Riprova'}
+              </button>
+            )}
             {(tab === 'articoli' || tab === 'visite') && topic.trim() && (
               <button
                 className="btn secondary small"
@@ -380,7 +407,7 @@ export function MinisteroView() {
                   tab === 'articoli' ? void runArticleSearch() : void generate()
                 }
               >
-                Riprova
+                {busy || searchBusy ? 'Sto preparando…' : 'Riprova'}
               </button>
             )}
           </div>
@@ -393,13 +420,10 @@ export function MinisteroView() {
         <div className="stack">
           <section className="panel">
             {busy && (
-              <p className="muted">
-                Preparo la nota visita «{MINISTRY_KIND_LABELS[kind]}» con le fonti ufficiali
-                del ministero…
-              </p>
+              <BusyStatus message={`Sto preparando la nota visita «${MINISTRY_KIND_LABELS[kind]}» con le fonti ufficiali del ministero…`} />
             )}
             {!busy && active ? (
-              <div className="stack ministry-sheet">
+              <div className="stack ministry-sheet" id={`studio-search-ministero-${active.id}`} tabIndex={-1}>
                 <div
                   className="row"
                   style={{
@@ -649,9 +673,21 @@ export function MinisteroView() {
                               type="button"
                               className="danger"
                               aria-label="Elimina nota visita"
-                              onClick={() => {
+                              onClick={async () => {
+                                const ok = await confirmInApp({
+                                  title: 'Eliminare questa nota visita?',
+                                  message: `«${cardTitle}» verrà eliminata. Subito dopo potrai annullare per qualche secondo.`,
+                                  confirmLabel: 'Elimina nota',
+                                  danger: true,
+                                })
+                                if (!ok) return
+                                const snapshot = { ministryNotes: useAppStore.getState().ministryNotes }
                                 removeNote(n.id)
                                 if (activeId === n.id) setActiveId(null)
+                                setHint(`Nota visita «${cardTitle}» eliminata.`)
+                                showUndoToast(`Nota visita «${cardTitle}» eliminata.`, () =>
+                                  useAppStore.setState(snapshot),
+                                )
                               }}
                             >
                               <Trash2 size={14} /> Elimina nota visita
@@ -677,7 +713,7 @@ export function MinisteroView() {
             puoi creare una scheda conversazione, salvarlo per dopo oppure preparare una nota
             visita.
           </p>
-          {searchBusy && <p className="muted">Cerco su tutto jw.org…</p>}
+          {searchBusy && <BusyStatus message="Sto cercando su tutto jw.org…" />}
           <div className="list">
             {articles.map((a) => (
               <div className="list-item" key={a.id + a.url}>
@@ -756,7 +792,7 @@ export function MinisteroView() {
               </button>
             ))}
           </div>
-          {videoBusy && <p className="muted">Carico i video…</p>}
+          {videoBusy && <BusyStatus message="Sto preparando i video…" />}
           <div className="list">
             {videos.map((v) => (
               <div className="list-item" key={v.guid}>

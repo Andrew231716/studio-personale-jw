@@ -1,4 +1,5 @@
 import { askAi } from './ai'
+import { toSimpleError } from './simpleError'
 import { fetchMediaByLank, searchJw, searchJwDeep } from './jwApi'
 import { uid } from './id'
 import { extractJwRefs, isMediaLank } from './jwLibrary'
@@ -744,7 +745,7 @@ Rispondi breve.`,
     )
   } catch (error) {
     content = [
-      `Bozza locale. ${error instanceof Error ? error.message : "Motore AI non disponibile."}`,
+      `Bozza locale. ${toSimpleError(error, 'Motore AI non disponibile in questo momento.')}`,
       "",
       `Tema: ${labelTopic}`,
       '',

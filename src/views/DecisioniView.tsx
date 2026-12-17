@@ -52,6 +52,8 @@ import { uid } from '../lib/id'
 import { useAppStore } from '../store/useAppStore'
 import type { JwResult, StudyResource } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 
 export function DecisioniView() {
   const decisions = useAppStore((s) => s.decisions)
@@ -71,13 +73,16 @@ export function DecisioniView() {
   const [aiText, setAiText] = useState('')
   const [busy, setBusy] = useState(false)
   const [lucidityBusy, setLucidityBusy] = useState(false)
-  const [lucidityError, setLucidityError] = useState('')
   const [luciditySources, setLuciditySources] = useState<JwResult[]>([])
   const [statusHint, setStatusHint] = useState('')
   const [exportBusy, setExportBusy] = useState<'pdf' | 'epub' | null>(null)
   const [situationBusy, setSituationBusy] = useState(false)
   const [nextStepsBusy, setNextStepsBusy] = useState(false)
-  const [followUpError, setFollowUpError] = useState('')
+  const [failedAction, setFailedAction] = useState<{
+    message: string
+    retry: () => void
+    area: 'export' | 'situazione' | 'passi' | 'ai' | 'lucidita'
+  } | null>(null)
   const [newTopicTitle, setNewTopicTitle] = useState('')
   const [verseDraft, setVerseDraft] = useState('')
   const [materialFilter, setMaterialFilter] = useState<'tutti' | 'bible' | 'video' | 'article'>('tutti')
@@ -91,10 +96,9 @@ export function DecisioniView() {
 
   useEffect(() => {
     setLuciditySources([])
-    setLucidityError('')
     setAiText('')
     setStatusHint('')
-    setFollowUpError('')
+    setFailedAction(null)
   }, [decision?.id])
 
   const linkedIds = useMemo(
@@ -146,7 +150,8 @@ export function DecisioniView() {
   )
 
   async function exportDecision(kind: 'pdf' | 'epub') {
-    if (!decision) return
+    if (!decision || exportBusy) return
+    setFailedAction(null)
     setExportBusy(kind)
     setStatusHint('Revisiono il documento prima dell’export…')
     try {
@@ -176,16 +181,21 @@ export function DecisioniView() {
         `${meta.message} ${kind === 'pdf' ? 'PDF' : 'EPUB'} della decisione scaricato.`,
       )
     } catch (e) {
-      setStatusHint(e instanceof Error ? e.message : 'Esportazione non riuscita')
+      setStatusHint('')
+      setFailedAction({
+        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        retry: () => void exportDecision(kind),
+        area: 'export',
+      })
     } finally {
       setExportBusy(null)
     }
   }
 
   async function runSituationPoint() {
-    if (!decision) return
+    if (!decision || situationBusy) return
     setSituationBusy(true)
-    setFollowUpError('')
+    setFailedAction(null)
     try {
       const text = await generateSituationPoint({ decision, linkedTopics })
       updateDecision(decision.id, { conclusionsSummary: text })
@@ -195,16 +205,20 @@ export function DecisioniView() {
           ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
       })
     } catch (e) {
-      setFollowUpError(e instanceof Error ? e.message : 'Riassunto non riuscito')
+      setFailedAction({
+        message: toSimpleError(e, 'Riassunto non riuscito. Riprova tra poco.'),
+        retry: () => void runSituationPoint(),
+        area: 'situazione',
+      })
     } finally {
       setSituationBusy(false)
     }
   }
 
   async function runNextStepsPlan() {
-    if (!decision) return
+    if (!decision || nextStepsBusy) return
     setNextStepsBusy(true)
-    setFollowUpError('')
+    setFailedAction(null)
     try {
       const text = await generateNextStepsAndConsequences({ decision, linkedTopics })
       const imported = goalsFromTitles(extractGoalsFromPlan(text))
@@ -218,7 +232,11 @@ export function DecisioniView() {
           ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
       })
     } catch (e) {
-      setFollowUpError(e instanceof Error ? e.message : 'Passi successivi non riusciti')
+      setFailedAction({
+        message: toSimpleError(e, 'Passi successivi non riusciti. Riprova tra poco.'),
+        retry: () => void runNextStepsPlan(),
+        area: 'passi',
+      })
     } finally {
       setNextStepsBusy(false)
     }
@@ -261,6 +279,7 @@ export function DecisioniView() {
     )
     linkTopic(id)
     setNewTopicTitle('')
+    setStatusHint('Argomento creato e collegato a questa decisione. Lo trovi nel Quaderno.')
   }
 
   function addResource(res: StudyResource) {
@@ -271,17 +290,27 @@ export function DecisioniView() {
         (r.url && res.url && r.url === res.url) ||
         (r.bible && res.bible && r.bible === res.bible),
     )
-    if (exists) return
+    if (exists) {
+      setStatusHint('Questo materiale è già collegato alla decisione.')
+      return
+    }
     updateDecision(decision.id, {
       relatedResources: [res, ...decision.relatedResources],
     })
+    setStatusHint(`Materiale collegato: ${res.title}`)
   }
 
   function removeResource(id: string) {
     if (!decision) return
+    const before = decision.relatedResources
+    const removed = before.find((r) => r.id === id)
     updateDecision(decision.id, {
-      relatedResources: decision.relatedResources.filter((r) => r.id !== id),
+      relatedResources: before.filter((r) => r.id !== id),
     })
+    showUndoToast(
+      removed ? `Materiale «${removed.title}» scollegato.` : 'Materiale scollegato.',
+      () => updateDecision(decision.id, { relatedResources: before }),
+    )
   }
 
   function addVerse() {
@@ -301,8 +330,9 @@ export function DecisioniView() {
   }
 
   async function askDecisionAi() {
-    if (!decision) return
+    if (!decision || busy) return
     setBusy(true)
+    setFailedAction(null)
     const prompt =
       'Elabora i miei pensieri su questa decisione. Usa gli argomenti di studio collegati e i materiali jw.org (articoli, video, scritture) già elencati. Proponi una lettura dei pro/contro e delle priorità, e una conclusione prudente. Non inventare articoli o versetti non presenti nel contesto.'
     const context = buildDecisionContext(
@@ -323,16 +353,20 @@ export function DecisioniView() {
       setAiText(answer)
       updateDecision(decision.id, { aiElaboration: answer })
     } catch (e) {
-      setAiText(e instanceof Error ? e.message : 'Errore AI')
+      setFailedAction({
+        message: toSimpleError(e, 'Elaborazione AI non riuscita. Riprova tra poco.'),
+        retry: () => void askDecisionAi(),
+        area: 'ai',
+      })
     } finally {
       setBusy(false)
     }
   }
 
   async function runLucidityAnalysis() {
-    if (!decision) return
+    if (!decision || lucidityBusy) return
     setLucidityBusy(true)
-    setLucidityError('')
+    setFailedAction(null)
     try {
       const { analysis, sources } = await analyzeDecisionLucidity({
         decision,
@@ -353,7 +387,11 @@ export function DecisioniView() {
           ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
       })
     } catch (e) {
-      setLucidityError(e instanceof Error ? e.message : 'Analisi non riuscita')
+      setFailedAction({
+        message: toSimpleError(e, 'Analisi non riuscita. Riprova tra poco.'),
+        retry: () => void runLucidityAnalysis(),
+        area: 'lucidita',
+      })
     } finally {
       setLucidityBusy(false)
     }
@@ -417,6 +455,7 @@ export function DecisioniView() {
             {decisions.map((d) => (
               <div
                 key={d.id}
+                id={`studio-search-decisione-elenco-${d.id}`}
                 className={`list-item ${decision?.id === d.id ? 'active' : ''}`}
                 role="button"
                 tabIndex={0}
@@ -468,7 +507,7 @@ export function DecisioniView() {
         </details>
       </div>
 
-      <div className="stack">
+      <div className="stack" id={decision ? `studio-search-decisione-${decision.id}` : undefined} tabIndex={-1}>
         {!decision ? (
           <div className="panel empty">Seleziona o crea una decisione.</div>
         ) : (
@@ -484,6 +523,24 @@ export function DecisioniView() {
                 Passo {stepIndex + 1} di {DECISION_FLOW_STEPS.length} ·{' '}
                 {DECISION_FLOW_STEPS[stepIndex].hint}
               </p>
+              <BusyStatus
+                message={
+                  exportBusy
+                    ? `Sto preparando il file ${exportBusy.toUpperCase()}…`
+                    : busy || situationBusy || nextStepsBusy || lucidityBusy
+                      ? 'Sto preparando con l’AI… Aspetta un momento.'
+                      : ''
+                }
+              />
+              {statusHint && step !== 'conclusione' && (
+                <p className="muted" role="status" aria-live="polite" style={{ margin: '0.5rem 0 0' }}>
+                  {statusHint}
+                </p>
+              )}
+              {failedAction?.area === 'export' && (
+                <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={Boolean(exportBusy)} />
+              )}
+              <SavedNote />
             </div>
             {isDecided && step === 'conclusione' && (
               <>
@@ -513,14 +570,14 @@ export function DecisioniView() {
                         disabled={!!exportBusy}
                         onClick={() => void exportDecision('pdf')}
                       >
-                        <FileText size={14} /> Esporta PDF
+                        <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
                       </button>
                       <button
                         type="button"
                         disabled={!!exportBusy}
                         onClick={() => void exportDecision('epub')}
                       >
-                        <BookMarked size={14} /> Esporta EPUB
+                        <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
                       </button>
                       <button
                         type="button"
@@ -588,7 +645,7 @@ export function DecisioniView() {
                       onClick={() => void runSituationPoint()}
                     >
                       <Sparkles size={16} />
-                      {situationBusy ? 'Riassumo…' : 'Riassumi la decisione'}
+                      {situationBusy ? 'Sto preparando…' : 'Riassumi la decisione'}
                     </button>
                   </div>
                   <ExpandableField
@@ -600,6 +657,14 @@ export function DecisioniView() {
                     rows={10}
                     narrate
                   />
+                  {failedAction?.area === 'situazione' && (
+                    <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={situationBusy} />
+                  )}
+                  {!canGenerateFollowUp(decision) && (
+                    <p className="muted" style={{ margin: '0.55rem 0 0' }}>
+                      Per generare il riassunto serve prima qualche dato: scelta, motivazioni, pro/contro o conclusione.
+                    </p>
+                  )}
                 </section>
 
                 <section className="panel decision-final-panel" id="decision-next-steps">
@@ -615,7 +680,7 @@ export function DecisioniView() {
                       onClick={() => void runNextStepsPlan()}
                     >
                       <Footprints size={16} />
-                      {nextStepsBusy ? 'Preparo i passi…' : 'Passi e conseguenze'}
+                      {nextStepsBusy ? 'Sto preparando…' : 'Passi e conseguenze'}
                     </button>
                   </div>
                   <ExpandableField
@@ -625,10 +690,8 @@ export function DecisioniView() {
                     rows={10}
                     narrate
                   />
-                  {followUpError && (
-                    <p className="error-text" style={{ marginTop: '0.65rem' }}>
-                      {followUpError}
-                    </p>
+                  {failedAction?.area === 'passi' && (
+                    <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={nextStepsBusy} />
                   )}
                 </section>
 
@@ -658,14 +721,14 @@ export function DecisioniView() {
                     disabled={!!exportBusy}
                     onClick={() => void exportDecision('pdf')}
                   >
-                    <FileText size={14} /> Esporta PDF
+                    <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
                   </button>
                   <button
                     type="button"
                     disabled={!!exportBusy}
                     onClick={() => void exportDecision('epub')}
                   >
-                    <BookMarked size={14} /> Esporta EPUB
+                    <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
                   </button>
                   <button
                     className="danger"
@@ -1156,7 +1219,7 @@ export function DecisioniView() {
               <div className="section-head">
                 <h3>Conclusione dai dati</h3>
                 <div className="row">
-                  <button className="btn discreto" type="button" onClick={() => recompute(decision.id)}>
+                  <button className="btn discreto" type="button" onClick={() => { recompute(decision.id); setStatusHint('Conclusione generata dai dati qui sotto. Puoi modificarla: si salva da sola.') }}>
                     Genera conclusione
                   </button>
                   <AltroMenu ariaLabel="Altro: altre azioni per la conclusione">
@@ -1165,7 +1228,7 @@ export function DecisioniView() {
                       disabled={busy}
                       onClick={() => void askDecisionAi()}
                     >
-                      {busy ? 'AI in corso…' : 'AI: elabora decisione'}
+                      {busy ? 'Sto preparando…' : 'AI: elabora decisione'}
                     </button>
                   </AltroMenu>
                 </div>
@@ -1201,6 +1264,10 @@ export function DecisioniView() {
                   {normalizeJwItalian(aiText || decision.aiElaboration || '')}
                 </div>
               )}
+              {failedAction?.area === 'ai' && (
+                <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={busy} />
+              )}
+              {busy && <BusyStatus message="Sto preparando l’elaborazione AI…" />}
             </section>
             )}
 
@@ -1266,7 +1333,7 @@ export function DecisioniView() {
                 >
                   <Scale size={16} />
                   {lucidityBusy
-                    ? 'Analisi con jw.org…'
+                    ? 'Sto preparando l’analisi…'
                     : 'Aiutami a vedere chiaro (jw.org)'}
                 </button>
                 {(decision.chosenDecision || '').trim() && decision.status !== 'decisa' && (
@@ -1306,10 +1373,8 @@ export function DecisioniView() {
                 </p>
               )}
 
-              {lucidityError && (
-                <p className="error-text" style={{ marginTop: '0.65rem' }}>
-                  {lucidityError}
-                </p>
+              {failedAction?.area === 'lucidita' && (
+                <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={lucidityBusy} />
               )}
 
               {decision.lucidityAnalysis && (
@@ -1393,7 +1458,7 @@ export function DecisioniView() {
                       onClick={() => void runSituationPoint()}
                     >
                       <Sparkles size={16} />
-                      {situationBusy ? 'Riassumo…' : 'Riassumi la decisione'}
+                      {situationBusy ? 'Sto preparando…' : 'Riassumi la decisione'}
                     </button>
                   </div>
                   <ExpandableField
@@ -1406,6 +1471,9 @@ export function DecisioniView() {
                     rows={12}
                     narrate
                   />
+                  {failedAction?.area === 'situazione' && (
+                    <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={situationBusy} />
+                  )}
                 </section>
 
                 <section className="panel" id="decision-next-steps">
@@ -1425,7 +1493,7 @@ export function DecisioniView() {
                       onClick={() => void runNextStepsPlan()}
                     >
                       <Footprints size={16} />
-                      {nextStepsBusy ? 'Preparo i passi…' : 'Passi e conseguenze'}
+                      {nextStepsBusy ? 'Sto preparando…' : 'Passi e conseguenze'}
                     </button>
                   </div>
                   <ExpandableField
@@ -1442,10 +1510,8 @@ export function DecisioniView() {
                       per generare questi testi.
                     </p>
                   )}
-                  {followUpError && (
-                    <p className="error-text" style={{ marginTop: '0.65rem' }}>
-                      {followUpError}
-                    </p>
+                  {failedAction?.area === 'passi' && (
+                    <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={nextStepsBusy} />
                   )}
                 </section>
 

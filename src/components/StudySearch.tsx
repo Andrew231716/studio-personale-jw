@@ -10,6 +10,7 @@ const LABELS: Record<StudySearchKind, string> = {
   materiale: 'Materiale da leggere',
   ricerca: 'Ricerca salvata',
   decisione: 'Decisione',
+  obiettivo: 'Obiettivo',
   discorso: 'Discorso',
   ministero: 'Ministero',
   percorso: 'Percorso di studio',
@@ -103,8 +104,10 @@ export function StudySearch({ onOpenResult }: { onOpenResult: (result: StudySear
           </div>
           <p className="muted" role="status">
             {datesInvalid ? 'La data iniziale deve precedere quella finale.' :
-              results.length ? `${results.length} ${results.length === 1 ? 'risultato' : 'risultati'}` :
-              'Non ho trovato niente con queste parole.'}
+              !query.trim() && !kind && !from && !to
+                ? 'Scrivi una parola per cercare in tutta l’app. Qui sotto vedi le cose più recenti: tocca un risultato per aprirlo lì.'
+                : results.length ? `${results.length} ${results.length === 1 ? 'risultato' : 'risultati'}` :
+                'Non ho trovato niente con queste parole. Prova con parole più semplici.'}
           </p>
           <div className="list">
             {results.slice(0, limit).map((item) => (

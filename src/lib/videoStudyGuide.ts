@@ -1,5 +1,6 @@
 import { askAi } from './ai'
 import { JW_ITALIAN_TERM_HINT, normalizeJwItalian } from './jwItalianTerms'
+import { toSimpleError } from './simpleError'
 import {
   filterGenericStructure,
   isGenericStudyLine,
@@ -86,7 +87,7 @@ Rispondi ORA solo nel formato richiesto.`,
   } catch (error) {
     return {
       ...localGuideFromTranscript(videoTitle, transcript),
-      localReason: error instanceof Error ? error.message : 'Motore AI non disponibile.',
+      localReason: toSimpleError(error, 'Motore AI non disponibile in questo momento.'),
     }
   }
   return {

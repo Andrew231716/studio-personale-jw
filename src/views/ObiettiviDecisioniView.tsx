@@ -7,6 +7,8 @@ import { uid } from '../lib/id'
 import { decisionStatusLabel } from '../lib/studyMethod'
 import { normalizeJwItalian } from '../lib/jwItalianTerms'
 import { useAppStore } from '../store/useAppStore'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { SavedNote } from '../components/WorkStatus'
 
 export function ObiettiviDecisioniView() {
   const decisions = useAppStore((s) => s.decisions)
@@ -19,6 +21,15 @@ export function ObiettiviDecisioniView() {
   const [draftTitle, setDraftTitle] = useState('')
   const [draftDue, setDraftDue] = useState('')
   const [pickDecisionId, setPickDecisionId] = useState('')
+  const [goalMsg, setGoalMsg] = useState('')
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: mostra tutti gli obiettivi, così quello cercato si vede.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (searchLanding?.kind === 'obiettivo' && searchLanding.request !== handledLanding) {
+    setHandledLanding(searchLanding.request)
+    setFilter('tutti')
+  }
 
   const today = new Date().toISOString().slice(0, 10)
 
@@ -37,11 +48,12 @@ export function ObiettiviDecisioniView() {
     if (!text) return
     const decision = decisions.find((d) => d.id === decisionId)
     if (!decision) return
+    const goalId = uid('goal')
     updateDecision(decisionId, {
       goals: [
         ...(decision.goals || []),
         {
-          id: uid('goal'),
+          id: goalId,
           title: text,
           done: false,
           notes: '',
@@ -54,6 +66,31 @@ export function ObiettiviDecisioniView() {
     setDraftDue('')
     setNewGoalFor(null)
     setPickDecisionId('')
+    setFilter('tutti')
+    setGoalMsg(`Obiettivo aggiunto: «${text}». Salvato.`)
+    window.setTimeout(() => {
+      const element = document.getElementById(`studio-search-obiettivo-${goalId}`)
+      element?.scrollIntoView({ block: 'center' })
+      element?.querySelector<HTMLElement>('input[type="checkbox"]')?.focus({ preventScroll: true })
+    }, 60)
+  }
+
+  async function removeGoal(decisionId: string, goal: { id: string; title: string }) {
+    const ok = await confirmInApp({
+      title: 'Eliminare questo obiettivo?',
+      message: `«${goal.title}» verrà eliminato. Subito dopo potrai annullare per qualche secondo.`,
+      confirmLabel: 'Elimina obiettivo',
+      danger: true,
+    })
+    if (!ok) return
+    const decision = useAppStore.getState().decisions.find((d) => d.id === decisionId)
+    if (!decision) return
+    const before = decision.goals || []
+    updateDecision(decisionId, { goals: before.filter((x) => x.id !== goal.id) })
+    setGoalMsg(`Obiettivo «${goal.title}» eliminato.`)
+    showUndoToast(`Obiettivo «${goal.title}» eliminato.`, () =>
+      updateDecision(decisionId, { goals: before }),
+    )
   }
 
   return (
@@ -75,6 +112,8 @@ export function ObiettiviDecisioniView() {
           Qui gestisci progresso, modifiche ed eliminazioni degli obiettivi nati dalle decisioni.
           {totalGoals > 0 ? ` ${doneGoals}/${totalGoals} completati.` : ''}
         </p>
+        <SavedNote />
+        {goalMsg && <p className="muted" role="status" aria-live="polite">{goalMsg}</p>}
         {totalGoals > 0 && (
           <div className="chip-row" style={{ marginTop: '0.65rem' }}>
             {(
@@ -177,7 +216,16 @@ export function ObiettiviDecisioniView() {
             return true
           }).sort((a, b) => Number(a.done) - Number(b.done)
             || (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
-          if (filter !== 'tutti' && visible.length === 0 && goals.length > 0) return null
+          if (filter !== 'tutti' && visible.length === 0 && goals.length > 0) {
+            return (
+              <section className="panel" key={decision.id}>
+                <h3>{decision.title}</h3>
+                <p className="muted">
+                  Nessun obiettivo in questo filtro. Tocca «Tutti» qui sopra per vederli tutti.
+                </p>
+              </section>
+            )
+          }
           return (
             <section className="panel" key={decision.id}>
               <div className="section-head">
@@ -240,7 +288,7 @@ export function ObiettiviDecisioniView() {
               ) : (
                 <div className="list">
                   {visible.map((g, idx) => (
-                    <div className="list-item" key={g.id}>
+                    <div className="list-item" key={g.id} id={`studio-search-obiettivo-${g.id}`} tabIndex={-1}>
                       <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                         <label className="row" style={{ gap: 8, cursor: 'pointer', flex: 1 }}>
                           <input
@@ -273,11 +321,7 @@ export function ObiettiviDecisioniView() {
                             type="button"
                             className="danger"
                             aria-label={`Elimina obiettivo ${idx + 1}`}
-                            onClick={() =>
-                              updateDecision(decision.id, {
-                                goals: goals.filter((x) => x.id !== g.id),
-                              })
-                            }
+                            onClick={() => void removeGoal(decision.id, g)}
                           >
                             <Trash2 size={14} /> Elimina obiettivo
                           </button>

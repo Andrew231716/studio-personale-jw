@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { ScripturePopup } from './ScripturePopup'
+import { toSimpleError } from '../lib/simpleError'
 import {
   fetchScriptureVerse,
   findScriptureRefsInText,
@@ -50,6 +51,7 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
     const [verse, setVerse] = useState<ScriptureVerseResult | null>(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
+    const [lastRef, setLastRef] = useState<{ parsed: ParsedScriptureRef; anchor?: { x: number; y: number } } | null>(null)
     const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null)
     const preloadKey = useRef('')
     const prevText = useRef<string | null>(null)
@@ -69,6 +71,7 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
       nextAnchor?: { x: number; y: number },
     ) => {
       const id = ++requestId.current
+      setLastRef({ parsed, anchor: nextAnchor })
       setAnchor(nextAnchor ?? null)
       setVerse(null)
       setLoading(true)
@@ -89,9 +92,7 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
         setError(
           !navigator.onLine && e instanceof Error && e.message.startsWith('Offline:')
             ? 'Offline: versetto non in cache. Scarica il pacchetto Bibbia in Discorso/Impostazioni oppure riconnettiti.'
-            : e instanceof Error
-              ? e.message
-              : 'Versetto non trovato',
+            : toSimpleError(e, 'Versetto non trovato. Controlla il riferimento e riprova.'),
         )
       } finally {
         if (id === requestId.current) setLoading(false)
@@ -179,6 +180,11 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
             setAnchor(null)
           }}
           onInsert={onInsert}
+          onRetry={
+            error && lastRef
+              ? () => void openRefFn.current(lastRef.parsed, lastRef.anchor)
+              : undefined
+          }
         />
 
         {showList && (
