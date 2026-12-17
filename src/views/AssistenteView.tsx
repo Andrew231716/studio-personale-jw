@@ -15,6 +15,8 @@ import { useAppStore } from '../store/useAppStore'
 import type { JwResultSection } from '../types'
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE } from '../lib/listPage'
 
 const QUICK = [
   'Aiutami a trovare articoli e video su jw.org per rafforzare la mia fede',
@@ -48,6 +50,8 @@ export function AssistenteView() {
   const [failedPrompt, setFailedPrompt] = useState('')
   const [sendError, setSendError] = useState('')
   const [showContext, setShowContext] = useState(false)
+  // Conversazione lunga: si disegnano solo gli ultimi messaggi.
+  const [visibleMessages, setVisibleMessages] = useState(30)
 
   useEffect(() => {
     setCtxTopicId(activeTopicId || '')
@@ -243,7 +247,14 @@ export function AssistenteView() {
               ))}
             </div>
           )}
-          {messages.map((m) => (
+          {messages.length > visibleMessages && (
+            <ShowMoreButton
+              remaining={messages.length - visibleMessages}
+              label="Mostra messaggi più vecchi"
+              onShowMore={() => setVisibleMessages((count) => count + LIST_PAGE_SIZE)}
+            />
+          )}
+          {messages.slice(-visibleMessages).map((m) => (
             <div key={m.id} className={`bubble ${m.role === 'user' ? 'user' : 'assistant'}`}>
               {m.role === 'assistant' ? (
                 <>

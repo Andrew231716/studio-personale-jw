@@ -16,6 +16,11 @@ import {
   type JwSearchMode,
 } from '../lib/jwSearchState'
 import { BusyStatus } from './WorkStatus'
+import { ShowMoreButton } from './ShowMoreButton'
+import { pageOf } from '../lib/listPage'
+
+/** Risultati mostrati per tema: «Espandi tutto» non disegna centinaia di schede. */
+const SECTION_PAGE_SIZE = 10
 
 interface Props {
   language?: string
@@ -59,6 +64,7 @@ export function JwSearch({
   const [toast, setToast] = useState('')
   const [reduced, setReduced] = useState(startCollapsed)
   const [openSectionIds, setOpenSectionIds] = useState<string[]>([])
+  const [visibleBySection, setVisibleBySection] = useState<Record<string, number>>({})
   const [hasSearched, setHasSearched] = useState(false)
   const [lastQuery, setLastQuery] = useState('')
 
@@ -88,6 +94,7 @@ export function JwSearch({
       }
       setReduced(startCollapsed)
       setOpenSectionIds([])
+      setVisibleBySection({})
       onPickQuery?.(q)
     } catch (e) {
       // Offline e «jw.org non risponde» si dicono chiari, con Riprova:
@@ -332,7 +339,7 @@ export function JwSearch({
               </button>
               {isOpen && (
                 <div className="list">
-                  {sec.items.map((r) => {
+                  {pageOf(sec.items, visibleBySection[sec.id] ?? SECTION_PAGE_SIZE).visible.map((r) => {
                     const bible =
                       extractBibleCode(r.url) ||
                       extractBibleCode(r.wolUrl) ||
@@ -397,6 +404,18 @@ export function JwSearch({
                       </div>
                     )
                   })}
+                  <ShowMoreButton
+                    remaining={
+                      pageOf(sec.items, visibleBySection[sec.id] ?? SECTION_PAGE_SIZE).remaining
+                    }
+                    label="Mostra altri risultati"
+                    onShowMore={() =>
+                      setVisibleBySection((prev) => ({
+                        ...prev,
+                        [sec.id]: (prev[sec.id] ?? SECTION_PAGE_SIZE) + SECTION_PAGE_SIZE,
+                      }))
+                    }
+                  />
                 </div>
               )}
             </section>

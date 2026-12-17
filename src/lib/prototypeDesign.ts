@@ -91,7 +91,7 @@ export const PROTOTYPE_SCREENS: PrototypeScreen[] = [
     subtitle: 'Diario, video, PDF e impostazioni, in un elenco corto.',
     heroKicker: 'I tuoi dati',
     heroTitle: 'Al sicuro, sul tuo telefono',
-    heroText: 'Backup e sincronizzazione spiegati in parole semplici.',
+    heroText: 'Copia di sicurezza e sincronizzazione spiegate in parole semplici.',
     primaryAction: 'Vedi le impostazioni',
     rows: [
       { title: 'Diario', text: 'Solo l’elenco dei tuoi studi, per data.' },

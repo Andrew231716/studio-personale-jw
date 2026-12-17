@@ -407,7 +407,7 @@ export function syncSentence(input: SyncSentenceInput): string {
     return 'Sincronizzazione non riuscita: i dati sono salvati su questo telefono.'
   }
   if (active.some((s) => s.status === 'offline')) {
-    return 'Sei offline: i dati sono salvati su questo telefono.'
+    return 'Sei senza rete: i dati sono salvati su questo telefono.'
   }
   const last = active
     .map((s) => s.lastSyncedAt)

@@ -9,6 +9,7 @@ import {
   syncICloudNow,
 } from '../lib/icloud'
 import { useAppStore } from '../store/useAppStore'
+import { toSimpleError } from '../lib/simpleError'
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -19,7 +20,7 @@ function statusLabel(status: string): string {
     case 'signed_out':
       return 'Accedi con il tuo Apple ID'
     case 'unconfigured':
-      return 'Configura Container e API Token'
+      return 'Da configurare'
     case 'error':
       return 'Errore di sincronizzazione'
     default:
@@ -81,8 +82,9 @@ export function ICloudSyncPanel() {
         <span className="badge">{statusLabel(sync.status)}</span>
       </div>
       <p className="lede">
-        Argomenti, sessioni, diario, decisioni e impostazioni restano nel tuo database privato
-        iCloud (CloudKit). Con lo stesso Apple ID puoi anche salvare le{' '}
+        Argomenti, sessioni, diario, decisioni e impostazioni restano nel tuo spazio privato
+        iCloud (il servizio Apple si chiama CloudKit: i nomi qui sotto sono quelli che
+        vedi nelle pagine Apple). Con lo stesso Apple ID puoi anche salvare le{' '}
         <strong>registrazioni audio del Discorso</strong> (spazio iCloud del tuo account).
       </p>
 
@@ -93,13 +95,13 @@ export function ICloudSyncPanel() {
             checked={iCloud.enabled}
             onChange={(e) => patchICloud({ enabled: e.target.checked })}
           />
-          Abilita sync iCloud
+          Attiva la sincronizzazione iCloud
         </label>
       </div>
 
       <div className="grid-2">
         <div className="field">
-          <label htmlFor="ck-container">Container ID</label>
+          <label htmlFor="ck-container">Nome dello spazio iCloud (Container ID)</label>
           <input
             id="ck-container"
             placeholder="iCloud.com.tuodominio.jwstudio"
@@ -119,18 +121,18 @@ export function ICloudSyncPanel() {
               })
             }
           >
-            <option value="development">Development</option>
-            <option value="production">Production</option>
+            <option value="development">Prova (Development)</option>
+            <option value="production">Definitivo (Production)</option>
           </select>
         </div>
       </div>
 
       <div className="field">
-        <label htmlFor="ck-token">API Token CloudKit</label>
+        <label htmlFor="ck-token">Codice di accesso iCloud (API Token)</label>
         <input
           id="ck-token"
           type="password"
-          placeholder="Token da CloudKit Dashboard"
+          placeholder="Codice copiato dalla pagina Apple CloudKit"
           value={iCloud.apiToken}
           onChange={(e) => patchICloud({ apiToken: e.target.value })}
           autoComplete="off"
@@ -164,7 +166,7 @@ export function ICloudSyncPanel() {
             In API Access crea un API Token e autorizza il dominio{' '}
             <code>studio-personale-jw.vercel.app</code> (e <code>localhost</code> per prove).
           </li>
-          <li>Incolla Container ID e Token qui, poi accedi con Apple ID.</li>
+          <li>Incolla qui nome dello spazio e codice di accesso, poi accedi con Apple ID.</li>
         </ol>
       </div>
 
@@ -193,19 +195,18 @@ export function ICloudSyncPanel() {
         <p className="muted" style={{ margin: '0.5rem 0 0' }}>
           Account: {sync.userLabel}
           {sync.lastSyncedAt
-            ? ` · Ultima sync: ${new Date(sync.lastSyncedAt).toLocaleString('it-IT')}`
+            ? ` · Ultima sincronizzazione: ${new Date(sync.lastSyncedAt).toLocaleString('it-IT')}`
             : ''}
         </p>
       )}
       {sync.lastError && (
         <p className="muted" style={{ margin: '0.35rem 0 0', color: '#8b3a3a' }}>
-          {sync.lastError}
+          {toSimpleError(new Error(sync.lastError), 'Sincronizzazione iCloud non riuscita. Controlla la connessione e riprova.')}
         </p>
       )}
       {!configured && (
         <p className="footnote" style={{ marginTop: '0.75rem' }}>
-          Finché non inserisci Container e Token, i dati restano solo su questo dispositivo
-          (memoria del browser).
+          Finché non inserisci nome dello spazio e codice di accesso, i dati restano solo su questo dispositivo.
         </p>
       )}
     </section>

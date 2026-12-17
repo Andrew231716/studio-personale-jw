@@ -222,7 +222,7 @@ export function getSectionProgress(
         ],
         hint: decisions.length
           ? 'Riassumi la decisione presa, poi genera passi e conseguenze.'
-          : 'Crea la prima decisione a sinistra.',
+          : 'Crea la prima decisione qui sopra.',
       }
     case 'obiettiviDecisioni': {
       const goals = decisions.flatMap((d) => d.goals || [])
@@ -259,7 +259,7 @@ export function getSectionProgress(
           { label: 'Uso', value: 'Locale' },
           { label: 'Output', value: 'EPUB' },
         ],
-        hint: 'Carica un PDF, leggilo qui o esportalo in EPUB. Non crea argomenti da solo.',
+        hint: 'Carica un PDF, leggilo qui o salvalo come EPUB. Non crea argomenti da solo.',
       }
     case 'assistente':
       return {

@@ -20,6 +20,8 @@ import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
 import type { StudyResource } from '../types'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 export function ArgomentiView() {
   const topics = useAppStore((s) => s.topics)
@@ -42,6 +44,8 @@ export function ArgomentiView() {
   const [createdTopicId, setCreatedTopicId] = useState<string | null>(null)
   const [failedStructure, setFailedStructure] = useState<{ message: string; retry: () => void } | null>(null)
   const [statusMsg, setStatusMsg] = useState('')
+  const [visibleOpen, setVisibleOpen] = useState(LIST_PAGE_SIZE)
+  const [visibleClosed, setVisibleClosed] = useState(LIST_PAGE_SIZE)
 
   async function confirmRemove(id: string, name: string) {
     const ok = await confirmInApp({
@@ -110,6 +114,8 @@ export function ArgomentiView() {
     `${topic.title} ${topic.interest || ''}`.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it')))
   const openTopics = activeTopics(matchingTopics)
   const closedTopics = archivedTopics(matchingTopics)
+  const pagedOpen = pageOf(openTopics, visibleOpen)
+  const pagedClosed = pageOf(closedTopics, visibleClosed)
 
   function create(open: 'sessione' | 'quaderno') {
     if (!title.trim()) return
@@ -130,9 +136,9 @@ export function ArgomentiView() {
           <div className="section-head">
             <div>
               <p className="section-kicker">1 · Argomenti</p>
-              <h2>Cosa vuoi studiare</h2>
+              <h2>Argomenti</h2>
               <p className="lede">
-                Qui crei l’argomento. Poi lo studi in Sessione, lo annoti nel Quaderno e le
+                Cosa vuoi studiare? Qui crei l’argomento. Poi lo studi in Sessione, lo annoti nel Quaderno e le
                 sessioni finite restano nel Diario. Quando hai finito, archivialo.
               </p>
             </div>
@@ -175,7 +181,7 @@ export function ArgomentiView() {
           <div className="list" style={{ marginTop: '1rem' }}>
             <h3 style={{ margin: '0 0 0.5rem' }}>Attivi</h3>
             <input type="search" aria-label="Cerca argomenti" placeholder="Cerca argomenti"
-              value={query} onChange={(event) => setQuery(event.target.value)} />
+              value={query} onChange={(event) => { setQuery(event.target.value); setVisibleOpen(LIST_PAGE_SIZE); setVisibleClosed(LIST_PAGE_SIZE) }} />
             {statusMsg && (
               <p className="muted" role="status" aria-live="polite" style={{ margin: '0.5rem 0' }}>
                 {statusMsg}
@@ -186,7 +192,7 @@ export function ArgomentiView() {
                 Nessun argomento attivo. Creane uno qui o da un suggerimento jw.org.
               </div>
             )}
-            {openTopics.map((t) => (
+            {pagedOpen.visible.map((t) => (
               <div className="list-item" key={t.id}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                   {renameId === t.id ? (
@@ -277,6 +283,11 @@ export function ArgomentiView() {
                 </div>
               </div>
             ))}
+            <ShowMoreButton
+              remaining={pagedOpen.remaining}
+              label="Mostra altri argomenti"
+              onShowMore={() => setVisibleOpen((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
 
           {closedTopics.length > 0 && (
@@ -291,7 +302,7 @@ export function ArgomentiView() {
               </button>
               {showArchived && (
                 <div className="list" style={{ marginTop: '0.5rem' }}>
-                  {closedTopics.map((t) => (
+                  {pagedClosed.visible.map((t) => (
                     <div className="list-item" key={t.id}>
                       <div className="row" style={{ justifyContent: 'space-between' }}>
                         <strong>{t.title}</strong>
@@ -321,6 +332,11 @@ export function ArgomentiView() {
                       </div>
                     </div>
                   ))}
+                  <ShowMoreButton
+                    remaining={pagedClosed.remaining}
+                    label="Mostra altri archiviati"
+                    onShowMore={() => setVisibleClosed((count) => count + LIST_PAGE_SIZE)}
+                  />
                 </div>
               )}
             </div>

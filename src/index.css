@@ -4168,3 +4168,55 @@ body.evening-mode .reading-clean-text { font-size: clamp(1.45rem, 6vw, 1.85rem);
 @media print {
   .today-other, .study-paths-panel { display: none !important; }
 }
+
+/* Pacchetto 8 «Liste, fluidità e parole semplici».
+   Su telefono l'intestazione con il nome dell'app non resta fissa:
+   scorre via e lascia tutto lo schermo al contenuto (il menu in basso
+   resta sempre raggiungibile). Le liste lunghe mostrano una pagina
+   alla volta con «Mostra altri». */
+.page-title-compact { font-size: clamp(1.5rem, 5vw, 1.9rem); }
+
+/* Barra selezione Da leggere: fissa sopra il menu, mai sotto. */
+.selection-bar {
+  position: fixed;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index: 35;
+  max-height: min(46dvh, 380px);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 18px 44px rgba(6, 28, 28, 0.28);
+}
+@media (min-width: 901px) {
+  .selection-bar { left: auto; width: min(560px, calc(100vw - 2rem)); bottom: 1rem; }
+}
+
+@media (max-width: 900px) {
+  /* Intestazione non fissa: niente doppia barra che copre il contenuto. */
+  .sidebar {
+    position: static;
+    box-shadow: none;
+  }
+  /* Con la tastiera aperta il campo toccato resta visibile sopra menu e barre. */
+  .main input,
+  .main textarea,
+  .main select,
+  .main [contenteditable] {
+    scroll-margin-top: 1rem;
+    scroll-margin-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Ultima scheda mai coperta dal menu in basso, anche con testo grande. */
+  .main {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Lo scorrimento delle liste non si blocca a catena sul resto della pagina. */
+  .nav-more-panel,
+  .selection-bar {
+    overscroll-behavior: contain;
+  }
+}

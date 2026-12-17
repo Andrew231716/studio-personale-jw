@@ -235,9 +235,7 @@ export function normalizeMinistryCards(raw: unknown): MinistryConversationCard[]
     const prev = byId.get(id)
     if (!prev || card.updatedAt >= prev.updatedAt) byId.set(id, card)
   }
-  return [...byId.values()]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 100)
+  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 /** Una scheda vuota, pronta da scrivere. */

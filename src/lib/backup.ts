@@ -129,7 +129,7 @@ function backupBlob(): { blob: Blob; filename: string } {
     type: 'application/json;charset=utf-8',
   })
   const stamp = new Date().toISOString().slice(0, 10)
-  return { blob, filename: `studio-personale-jw-backup-${stamp}.json` }
+  return { blob, filename: `studio-personale-jw-copia-sicurezza-${stamp}.json` }
 }
 
 export function downloadBackup(): string {
@@ -157,7 +157,7 @@ export async function shareOrDownloadBackup(): Promise<{
   message: string
 }> {
   const { blob, filename } = backupBlob()
-  const result = await shareOrDownloadFile(blob, filename, 'Backup Studio Personale JW')
+  const result = await shareOrDownloadFile(blob, filename, 'Copia di sicurezza Studio Personale JW')
   if (!result.cancelled) markBackupExported()
   return result
 }
@@ -167,17 +167,17 @@ export function parseBackup(raw: string): StudioBackup {
   try {
     parsed = JSON.parse(raw)
   } catch {
-    throw new Error('Il file non è un JSON valido.')
+    throw new Error('Questo file non si può leggere: scegli la copia di sicurezza salvata da questa app.')
   }
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Backup non riconosciuto.')
+    throw new Error('Copia di sicurezza non riconosciuta.')
   }
   const obj = parsed as Record<string, unknown>
   if (obj.format !== BACKUP_FORMAT) {
-    throw new Error('Questo file non è un backup di Studio Personale JW.')
+    throw new Error('Questo file non è una copia di sicurezza di Studio Personale JW.')
   }
   if (!obj.data || typeof obj.data !== 'object') {
-    throw new Error('Il backup non contiene dati.')
+    throw new Error('La copia di sicurezza non contiene dati.')
   }
   return obj as unknown as StudioBackup
 }
@@ -263,29 +263,27 @@ export function mergeBackup(backup: StudioBackup): void {
     Array.isArray(d.sessionLogs) ? d.sessionLogs : [],
   )
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
-    .slice(0, 100)
   const schedules = mergeById(
     cur.schedules,
     Array.isArray(d.schedules) ? d.schedules : [],
   )
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-    .slice(0, 50)
   const savedResources = mergeById(
     cur.savedResources,
     Array.isArray(d.savedResources) ? d.savedResources : [],
-  ).slice(0, 200)
+  )
   const savedSearches = mergeById(
     cur.savedSearches,
     Array.isArray(d.savedSearches) ? d.savedSearches : [],
-  ).slice(0, 100)
+  )
   const bibleReadingPlans = mergeById(
     cur.bibleReadingPlans,
     Array.isArray(d.bibleReadingPlans) ? d.bibleReadingPlans.map(repairBiblePlanTitle) : [],
-  ).slice(0, 50)
+  )
   const ministryNotes = mergeById(
     cur.ministryNotes,
     Array.isArray(d.ministryNotes) ? d.ministryNotes : [],
-  ).slice(0, 50)
+  )
   const ministryCards = normalizeMinistryCards(
     mergeById(cur.ministryCards, normalizeMinistryCards(d.ministryCards)),
   )
@@ -310,11 +308,10 @@ export function mergeBackup(backup: StudioBackup): void {
     Array.isArray(d.savedVideoTranscripts) ? d.savedVideoTranscripts : [],
   )
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
-    .slice(0, 40)
   const aiMessages = mergeById(
     cur.aiMessages,
     Array.isArray(d.aiMessages) ? d.aiMessages : [],
-  ).slice(-200)
+  )
 
   useAppStore.setState({
     settings,

@@ -186,7 +186,7 @@ function sync(config: ICloudConfig): Promise<void> {
       return
     }
   }).catch((error: unknown) => {
-    if (current()) setStatus('error', error instanceof Error ? error.message : 'Sync iCloud non riuscita')
+    if (current()) setStatus('error', error instanceof Error ? error.message : 'Sincronizzazione iCloud non riuscita')
   })
   return pending
 }

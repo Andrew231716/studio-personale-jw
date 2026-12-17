@@ -50,7 +50,7 @@ export function discourseToPreachOutline(note: DiscourseNote, language = 'I'): s
     `# ${note.title || 'Discorso'}`,
     discourseDurationLabel(note),
     '',
-    '## Outline per predicare',
+    '## Schema per predicare',
     '',
   ]
   // I tempi per blocco compaiono solo se Andrea ha impostato obiettivi:
@@ -96,7 +96,7 @@ export function downloadDiscoursePreachOutline(note: DiscourseNote, language = '
   const blob = new Blob([discourseToPreachOutline(note, language)], {
     type: 'text/plain;charset=utf-8',
   })
-  return shareOrDownloadFile(blob, `jw-studio-outline-${slug(note.title)}.txt`, note.title || 'Discorso')
+  return shareOrDownloadFile(blob, `jw-studio-schema-predica-${slug(note.title)}.txt`, note.title || 'Discorso')
 }
 
 export async function exportDiscoursePdf(note: DiscourseNote): Promise<SaveFileResult> {
@@ -228,7 +228,7 @@ export async function exportDiscourseEpub(
       const verseBody = (verse?.text || '').replace(/^\d+\s*/, '')
       const textBlock = verse
         ? `<p><span class="wol-vnum">${escapeXml(String(verseNum))}</span> ${escapeXml(verseBody)}</p>`
-        : `<p class="wol-muted">${escapeXml(language === 'E' ? 'Verse text unavailable offline.' : 'Testo non disponibile (offline o non in cache).')}</p>`
+        : `<p class="wol-muted">${escapeXml(language === 'E' ? 'Verse text unavailable offline.' : 'Testo non disponibile (senza rete o non salvato sul telefono).')}</p>`
       return `<aside id="${id}" class="wol-popup" role="dialog" aria-label="${escapeXml(popupTitle)}">
   <header class="wol-popup-bar">
     <span>${escapeXml(popupTitle)}</span>

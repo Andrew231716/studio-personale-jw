@@ -9,6 +9,9 @@ import { normalizeJwItalian } from '../lib/jwItalianTerms'
 import { useAppStore } from '../store/useAppStore'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { SavedNote } from '../components/WorkStatus'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
+import { formatItalianDate, isDueSoon, localDateKey } from '../lib/goalDates'
 
 export function ObiettiviDecisioniView() {
   const decisions = useAppStore((s) => s.decisions)
@@ -18,8 +21,12 @@ export function ObiettiviDecisioniView() {
 
   const [filter, setFilter] = useState<'tutti' | 'da_fare' | 'fatti' | 'scadenza'>('tutti')
   const [newGoalFor, setNewGoalFor] = useState<string | null>(null)
+  // Bozze separate: quella del modulo in alto e quella dentro una
+  // decisione non si devono cancellare a vicenda.
   const [draftTitle, setDraftTitle] = useState('')
   const [draftDue, setDraftDue] = useState('')
+  const [inlineDraftTitle, setInlineDraftTitle] = useState('')
+  const [visibleDecisions, setVisibleDecisions] = useState(LIST_PAGE_SIZE)
   const [pickDecisionId, setPickDecisionId] = useState('')
   const [goalMsg, setGoalMsg] = useState('')
   const searchLanding = useAppStore((state) => state.searchLanding)
@@ -31,7 +38,7 @@ export function ObiettiviDecisioniView() {
     setFilter('tutti')
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateKey()
 
   const rows = decisions
     .map((d) => ({
@@ -57,13 +64,14 @@ export function ObiettiviDecisioniView() {
           title: text,
           done: false,
           notes: '',
-          dueDate: dueDate || draftDue || undefined,
+          dueDate: dueDate || undefined,
           createdAt: new Date().toISOString(),
         },
       ],
     })
     setDraftTitle('')
     setDraftDue('')
+    setInlineDraftTitle('')
     setNewGoalFor(null)
     setPickDecisionId('')
     setFilter('tutti')
@@ -93,6 +101,16 @@ export function ObiettiviDecisioniView() {
     )
   }
 
+  const anyGoalInFilter = rows.some(({ goals }) =>
+    goals.some((g) => {
+      if (filter === 'da_fare') return !g.done
+      if (filter === 'fatti') return g.done
+      if (filter === 'scadenza') return !g.done && isDueSoon(g.dueDate, today)
+      return true
+    }),
+  )
+  const pagedRows = pageOf(rows, visibleDecisions)
+
   return (
     <div className="stack">
       <SectionProgress section="obiettiviDecisioni" />
@@ -100,7 +118,7 @@ export function ObiettiviDecisioniView() {
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <div>
             <p className="section-kicker">Collegato a Decisioni</p>
-            <h2>Obiettivi delle decisioni</h2>
+            <h2>Obiettivi</h2>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni negli Obiettivi">
             <button type="button" onClick={() => setView('decisioni')}>
@@ -109,7 +127,7 @@ export function ObiettiviDecisioniView() {
           </AltroMenu>
         </div>
         <p className="lede">
-          Qui gestisci progresso, modifiche ed eliminazioni degli obiettivi nati dalle decisioni.
+          Qui gestisci progresso, modifiche ed eliminazioni degli obiettivi nati dalle decisioni. «In scadenza» vuol dire: già scaduti, di oggi, o entro 7 giorni.
           {totalGoals > 0 ? ` ${doneGoals}/${totalGoals} completati.` : ''}
         </p>
         <SavedNote />
@@ -186,7 +204,7 @@ export function ObiettiviDecisioniView() {
                   className="btn accent"
                   type="button"
                   disabled={!pickDecisionId || !draftTitle.trim()}
-                  onClick={() => addGoal(pickDecisionId, draftTitle)}
+                  onClick={() => addGoal(pickDecisionId, draftTitle, draftDue || undefined)}
                 >
                   <Plus size={16} /> Aggiungi
                 </button>
@@ -206,12 +224,12 @@ export function ObiettiviDecisioniView() {
           </div>
         </section>
       ) : (
-        rows.map(({ decision, goals }) => {
+        pagedRows.visible.map(({ decision, goals }) => {
           const visible = goals.filter((g) => {
             if (filter === 'da_fare') return !g.done
             if (filter === 'fatti') return g.done
             if (filter === 'scadenza') {
-              return !g.done && !!g.dueDate && g.dueDate <= today
+              return !g.done && isDueSoon(g.dueDate, today)
             }
             return true
           }).sort((a, b) => Number(a.done) - Number(b.done)
@@ -257,16 +275,16 @@ export function ObiettiviDecisioniView() {
                     {newGoalFor === decision.id ? (
                       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                         <input
-                          value={draftTitle}
-                          onChange={(e) => setDraftTitle(e.target.value)}
+                          value={inlineDraftTitle}
+                          onChange={(e) => setInlineDraftTitle(e.target.value)}
                           placeholder="Scrivi l’obiettivo…"
                           style={{ flex: 1, minWidth: 140 }}
                         />
                         <button
                           className="btn secondary small"
                           type="button"
-                          disabled={!draftTitle.trim()}
-                          onClick={() => addGoal(decision.id, draftTitle)}
+                          disabled={!inlineDraftTitle.trim()}
+                          onClick={() => addGoal(decision.id, inlineDraftTitle)}
                         >
                           Salva
                         </button>
@@ -277,7 +295,7 @@ export function ObiettiviDecisioniView() {
                         type="button"
                         onClick={() => {
                           setNewGoalFor(decision.id)
-                          setDraftTitle('')
+                          setInlineDraftTitle('')
                         }}
                       >
                         <Plus size={14} /> Aggiungi obiettivo
@@ -372,7 +390,7 @@ export function ObiettiviDecisioniView() {
                               ? 'Scaduto'
                               : g.dueDate === today
                                 ? 'Scade oggi'
-                                : `Entro il ${g.dueDate}`}
+                                : `Entro il ${formatItalianDate(g.dueDate)}`}
                           </p>
                         )}
                       </div>
@@ -396,8 +414,7 @@ export function ObiettiviDecisioniView() {
                     type="button"
                     onClick={() => {
                       setNewGoalFor(decision.id)
-                      setPickDecisionId(decision.id)
-                      setDraftTitle('')
+                      setInlineDraftTitle('')
                     }}
                   >
                     <Plus size={14} /> Aggiungi obiettivo a questa decisione
@@ -405,8 +422,8 @@ export function ObiettiviDecisioniView() {
                   {newGoalFor === decision.id && (
                     <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                       <input
-                        value={draftTitle}
-                        onChange={(e) => setDraftTitle(e.target.value)}
+                        value={inlineDraftTitle}
+                        onChange={(e) => setInlineDraftTitle(e.target.value)}
                         placeholder="Scrivi l’obiettivo…"
                         style={{ flex: 1, minWidth: 140 }}
                         autoFocus
@@ -414,8 +431,8 @@ export function ObiettiviDecisioniView() {
                       <button
                         className="btn secondary small"
                         type="button"
-                        disabled={!draftTitle.trim()}
-                        onClick={() => addGoal(decision.id, draftTitle)}
+                        disabled={!inlineDraftTitle.trim()}
+                        onClick={() => addGoal(decision.id, inlineDraftTitle)}
                       >
                         Salva
                       </button>
@@ -434,7 +451,16 @@ export function ObiettiviDecisioniView() {
           )
         })
       )}
-
+      {filter !== 'tutti' && totalGoals > 0 && !anyGoalInFilter && (
+        <section className="panel empty" role="status">
+          Nessun obiettivo in questo filtro. Tocca «Tutti» qui sopra per vederli tutti.
+        </section>
+      )}
+      <ShowMoreButton
+        remaining={pagedRows.remaining}
+        label="Mostra altre decisioni"
+        onShowMore={() => setVisibleDecisions((count) => count + LIST_PAGE_SIZE)}
+      />
     </div>
   )
 }

@@ -4,6 +4,8 @@ import { useAppStore } from '../store/useAppStore'
 import { TRASH_DAYS, TRASH_KIND_LABELS, pruneTrash, trashDaysLeft } from '../lib/trash'
 import { AltroMenu } from './AltroMenu'
 import { confirmInApp } from './confirmInApp'
+import { ShowMoreButton } from './ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 /**
  * Cestino: ciò che elimini resta qui 30 giorni. Puoi ripristinarlo
@@ -17,6 +19,7 @@ export function TrashPanel() {
   const emptyTrash = useAppStore((s) => s.emptyTrash)
   const items = pruneTrash(trash)
   const [msg, setMsg] = useState('')
+  const [visibleItems, setVisibleItems] = useState(LIST_PAGE_SIZE)
 
   return (
     <section className="panel" aria-label="Cestino">
@@ -56,7 +59,7 @@ export function TrashPanel() {
       ) : (
         <>
           <div className="stack" style={{ gap: '0.6rem' }}>
-            {items.map((entry) => {
+            {pageOf(items, visibleItems).visible.map((entry) => {
               const days = trashDaysLeft(entry.deletedAt)
               return (
                 <div
@@ -113,8 +116,12 @@ export function TrashPanel() {
                 </div>
               )
             })}
+            <ShowMoreButton
+              remaining={pageOf(items, visibleItems).remaining}
+              label="Mostra altri elementi"
+              onShowMore={() => setVisibleItems((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
-
         </>
       )}
     </section>

@@ -66,11 +66,11 @@ export function PwaInstallHint() {
           </p>
         ) : deferred ? (
           <p style={{ margin: 0 }}>
-            Installa JW Studio sulla Home: funziona meglio offline e si apre come app.
+            Metti JW Studio sulla schermata principale: funziona meglio senza rete e si apre come app.
           </p>
         ) : (
           <p style={{ margin: 0 }}>
-            Su iPhone/iPad: Condividi → <strong>Aggiungi a Home</strong> per usarla offline.
+            Su iPhone/iPad: Condividi → <strong>Aggiungi a Home</strong> (è il nome del pulsante di iPhone) per usarla senza rete.
           </p>
         )}
       </div>

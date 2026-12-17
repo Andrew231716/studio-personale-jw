@@ -7,6 +7,8 @@ import { SectionProgress } from '../components/SectionProgress'
 import { useAppStore } from '../store/useAppStore'
 import type { ContentKind, SavedResource } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 function kindLabel(kind: ContentKind) {
   switch (kind) {
@@ -51,6 +53,9 @@ export function SalvatiView() {
   const [seedNonce, setSeedNonce] = useState(0)
   const [hint, setHint] = useState('')
   const [query, setQuery] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
+  const [visibleSaved, setVisibleSaved] = useState(LIST_PAGE_SIZE)
+  const [visibleSearches, setVisibleSearches] = useState(LIST_PAGE_SIZE)
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: togli i filtri, così il risultato si vede.
@@ -62,6 +67,8 @@ export function SalvatiView() {
     setHandledLanding(searchLanding.request)
     setQuery('')
     setStudyFilter('all')
+    setVisibleSaved(Number.MAX_SAFE_INTEGER)
+    setVisibleSearches(Number.MAX_SAFE_INTEGER)
   }
 
   function removeOneResource(id: string, title: string) {
@@ -82,6 +89,14 @@ export function SalvatiView() {
     showUndoToast(`Ricerca «${text}» rimossa.`, () => useAppStore.setState(snapshot))
   }
   const matches = (title: string) => title.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'))
+
+  const filteredSaved = savedResources.filter(
+    (resource) =>
+      matches(resource.title) &&
+      (studyFilter === 'all' || Boolean(resource.studied) === (studyFilter === 'done')),
+  )
+  const pagedSaved = pageOf(filteredSaved, visibleSaved)
+  const pagedSearches = pageOf(savedSearches, visibleSearches)
 
   const selectedItems = useMemo(
     () => savedResources.filter((r) => selected.includes(r.id)),
@@ -133,34 +148,18 @@ export function SalvatiView() {
   }
 
   return (
-    <div className="stack">
+    <div className="stack" style={selected.length > 0 ? { paddingBottom: '12rem' } : undefined}>
       <SectionProgress section="salvati" />
-      <div className="split">
       <section className="panel">
-        <div className="section-head">
-          <div>
-            <h2 className="page-title">Da leggere</h2>
-            <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Articoli, video e ricerche salvati per dopo. Quando vuoi, li leggi o li aggiungi a uno studio.
-            </p>
-          </div>
-        </div>
-
-        <JwSearch
-          language={language}
-          enableSaveForLater
-          seedQuery={seedQuery}
-          seedNonce={seedNonce}
-          onPickQuery={() => setHint('')}
-        />
+        <h2 className="page-title">Da leggere</h2>
+        <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+          Articoli, video e ricerche salvati per dopo. Quando vuoi, li leggi o li aggiungi a uno studio.
+        </p>
         {hint && (
-          <p className="muted" style={{ marginTop: '0.75rem' }}>
+          <p className="muted" role="status" aria-live="polite">
             {hint}
           </p>
         )}
-      </section>
-
-      <section className="panel">
         <h3>Materiale salvato ({savedResources.length})</h3>
         <div className="list">
           {savedResources.length === 0 && (
@@ -169,14 +168,18 @@ export function SalvatiView() {
             </div>
           )}
           <input type="search" aria-label="Cerca materiali salvati" placeholder="Cerca materiali salvati"
-            value={query} onChange={(event) => setQuery(event.target.value)} />
-          <select aria-label="Stato del materiale" value={studyFilter} onChange={(e) => setStudyFilter(e.target.value)}>
+            value={query} onChange={(event) => { setQuery(event.target.value); setVisibleSaved(LIST_PAGE_SIZE) }} />
+          <select aria-label="Stato del materiale" value={studyFilter} onChange={(e) => { setStudyFilter(e.target.value); setVisibleSaved(LIST_PAGE_SIZE) }}>
             <option value="all">Tutti i materiali</option>
             <option value="pending">Da leggere</option>
             <option value="done">Letti</option>
           </select>
-          {savedResources.filter((resource) => matches(resource.title) &&
-            (studyFilter === 'all' || Boolean(resource.studied) === (studyFilter === 'done'))).map((r) => (
+          {savedResources.length > 0 && filteredSaved.length === 0 && (
+            <div className="empty" role="status">
+              Nessun materiale con questa ricerca o questo stato.
+            </div>
+          )}
+          {pagedSaved.visible.map((r) => (
             <div className="list-item" key={r.id} id={`studio-search-materiale-${r.id}`} tabIndex={-1}>
               <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                 <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
@@ -229,8 +232,14 @@ export function SalvatiView() {
           ))}
         </div>
 
+        <ShowMoreButton
+          remaining={pagedSaved.remaining}
+          label="Mostra altri materiali"
+          onShowMore={() => setVisibleSaved((count) => count + LIST_PAGE_SIZE)}
+        />
+
         {selected.length > 0 && (
-          <div className="stack" style={{ marginTop: '1rem' }}>
+          <div className="stack selection-bar" role="region" aria-label="Materiali selezionati">
             <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <p className="muted" style={{ margin: 0 }}>
                 {selected.length} selezionati
@@ -309,7 +318,7 @@ export function SalvatiView() {
           {savedSearches.length === 0 && (
             <div className="empty">Nessuna ricerca salvata.</div>
           )}
-          {savedSearches.map((s) => (
+          {pagedSearches.visible.map((s) => (
             <div className="list-item" key={s.id} id={`studio-search-ricerca-${s.id}`} tabIndex={-1}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>«{s.query}»</strong>
@@ -337,16 +346,49 @@ export function SalvatiView() {
                 onClick={() => {
                   setSeedQuery(s.query)
                   setSeedNonce((n) => n + 1)
-                  setHint(`Rilancio la ricerca «${s.query}» a sinistra.`)
+                  setShowSearch(true)
+                  setHint(`Rilancio la ricerca «${s.query}» qui sotto, in «Cerca su jw.org».`)
                 }}
               >
                 Usa di nuovo
               </button>
             </div>
           ))}
+          <ShowMoreButton
+            remaining={pagedSearches.remaining}
+            label="Mostra altre ricerche salvate"
+            onShowMore={() => setVisibleSearches((count) => count + LIST_PAGE_SIZE)}
+          />
         </div>
       </section>
-      </div>
+      <section className="panel">
+        <div className="section-head">
+          <div>
+            <h3>Cerca su jw.org</h3>
+            <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+              La ricerca parte chiusa: aprila solo quando vuoi cercare qualcosa di nuovo da salvare.
+            </p>
+          </div>
+        </div>
+
+        <button
+          className="btn secondary"
+          type="button"
+          aria-expanded={showSearch}
+          onClick={() => setShowSearch((value) => !value)}
+        >
+          {showSearch ? 'Chiudi la ricerca' : 'Apri la ricerca su jw.org'}
+        </button>
+        {showSearch && (
+        <JwSearch
+          language={language}
+          enableSaveForLater
+          seedQuery={seedQuery}
+          seedNonce={seedNonce}
+          onPickQuery={() => setHint('')}
+        />
+        )}
+      </section>
     </div>
   )
 }

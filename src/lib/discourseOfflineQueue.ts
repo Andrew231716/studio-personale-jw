@@ -25,7 +25,7 @@ function readQueue(): PendingTranscription[] {
 
 function writeQueue(items: PendingTranscription[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(items.slice(0, 40)))
+    localStorage.setItem(KEY, JSON.stringify(items))
   } catch {
     /* quota */
   }

@@ -100,7 +100,7 @@ test('15 · Letture pulite: capitolo finito senza doppioni, progresso chiaro', (
   assert.match(letture, /Piano di lettura completo/)
   assert.match(css, /\.reading-clean-text \{[^}]*font-size: clamp\(1\.35rem/)
   assert.match(css, /\.reading-bottom-bar \.reading-done \{[^}]*min-height: 56px/)
-  for (const kept of ['Prepara per la lettura offline', 'Fonti jw.org', 'Le mie riflessioni', 'Percorsi salvati']) {
+  for (const kept of ['Prepara per leggere senza rete', 'Fonti jw.org', 'Le mie riflessioni', 'Percorsi salvati']) {
     assert.ok(letture.includes(kept), `resta raggiungibile: ${kept}`)
   }
 })

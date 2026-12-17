@@ -330,7 +330,7 @@ async function fetchChapterHtml(
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    throw new Error('Offline: capitolo non in cache. Scarica tutta la Bibbia dalle Impostazioni.')
+    throw new Error('Senza rete: questo capitolo non è salvato sul telefono. Scarica tutta la Bibbia dalle Impostazioni.')
   }
 
   const url = `/api/jw-bible?language=${encodeURIComponent(language)}&book=${bookNum}&chapter=${chapter}`

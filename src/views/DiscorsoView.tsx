@@ -143,6 +143,8 @@ import type {
   DiscourseSectionKind,
 } from '../types'
 import { useAppStore } from '../store/useAppStore'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { pageOf } from '../lib/listPage'
 
 const LIST_PAGE_SIZE = 30
 
@@ -161,6 +163,10 @@ export function DiscorsoView() {
     loadDiscourseModeFor(listKind),
   )
   const [visibleCount, setVisibleCount] = useState(LIST_PAGE_SIZE)
+  // Trascrizione pigra: chiusa non disegna testo e campi; una aperta alla volta.
+  const [openTranscriptId, setOpenTranscriptId] = useState<string | null>(null)
+  const [visibleRecordings, setVisibleRecordings] = useState<Record<string, number>>({})
+  const [visibleMinistryNotes, setVisibleMinistryNotes] = useState(8)
   const [showSectionsIntro, setShowSectionsIntro] = useState(
     () => !discourseSectionsIntroSeen(),
   )
@@ -823,7 +829,7 @@ export function DiscorsoView() {
         setPartial('')
         setMicLevel(0)
         setRecHint(
-          'Registrazione annullata: nessuna clip salvata, durata del discorso invariata.',
+          'Registrazione annullata: nessuna registrazione salvata, durata del discorso invariata.',
         )
       },
       onWarning: (msg) => setRecHint(msg),
@@ -900,7 +906,7 @@ export function DiscorsoView() {
     setListening(true)
     if (!online) {
       setRecHint(
-        'Modalità offline: registro l’audio in locale. Il testo automatico e la trascrizione riprendono online (coda automatica).',
+        'Senza rete: registro l’audio sul telefono. Il testo automatico e la trascrizione riprendono quando torna la rete.',
       )
     }
   }
@@ -1006,7 +1012,7 @@ export function DiscorsoView() {
           setRecHint(
             next.length
               ? `Registrazione eliminata. Durata dalla registrazione: ${formatDurationSeconds(sumRecordingSeconds(next))}.`
-              : 'Registrazione eliminata. Senza clip, la durata torna non impostata.',
+              : 'Registrazione eliminata. Senza registrazioni, la durata torna non impostata.',
           )
         }
       }
@@ -1547,8 +1553,18 @@ export function DiscorsoView() {
           </button>
         </div>
         {recording.transcript && (
-            <details className="stack">
+            <details
+              className="stack"
+              open={openTranscriptId === recording.id}
+              onToggle={(e) =>
+                setOpenTranscriptId(
+                  (e.target as HTMLDetailsElement).open ? recording.id : null,
+                )
+              }
+            >
             <summary>Leggi, modifica e analizza la trascrizione</summary>
+            {openTranscriptId === recording.id && (
+              <>
             <label className="field">
               <span>Velocità di ascolto</span>
               <select value={playbackRate} onChange={(event) => {
@@ -1670,8 +1686,8 @@ export function DiscorsoView() {
               </details>
             )}
             <div className="row discourse-recording-actions">
-              <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'txt')}>Salva / condividi TXT</button>
-              {!!recording.segments?.length && <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'srt')}>Salva / condividi SRT</button>}
+              <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'txt')}>Salva / condividi testo (TXT)</button>
+              {!!recording.segments?.length && <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'srt')}>Salva / condividi sottotitoli con tempi (SRT)</button>}
               <button type="button" className="btn secondary small" disabled={!online || analysisBusy}
                 onClick={() => void analyzeAudio(recording, 'Riassumi in italiano la trascrizione fornita. Elenca i punti chiave e i riferimenti biblici citati, se presenti.', 'summary')}>
                 {analysisBusy ? 'Sto preparando…' : 'Riassunto AI'}
@@ -1694,6 +1710,8 @@ export function DiscorsoView() {
               </button>
             </form>
             {audioAnalysis?.id === recording.id && <p aria-live="polite">{audioAnalysis.answer}</p>}
+              </>
+            )}
           </details>
         )}
       </div>
@@ -1846,7 +1864,7 @@ export function DiscorsoView() {
       const stats = await getOfflineBibleStats(language)
       setOfflineChapters(stats.chaptersIndexed)
       setPackMsg(
-        `Pacchetto pronto: ${chapters} capitoli. Offline: ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} · cache ${getCachedChapterCount()} cap. · ${getCachedVerseCount()} versetti.`,
+        `Pacchetto pronto: ${chapters} capitoli. Senza rete: ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} capitoli · ${getCachedChapterCount()} capitoli aperti di recente · ${getCachedVerseCount()} versetti.`,
       )
     } catch (e) {
       setPackMsg(toSimpleError(e, 'Download non riuscito. Controlla la connessione e riprova.'))
@@ -1878,7 +1896,7 @@ export function DiscorsoView() {
       setOfflineChapters(stats.chaptersIndexed)
       setPackMsg(
         ctrl.signal.aborted
-          ? `Interrotto · offline ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS}`
+          ? `Interrotto · senza rete ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} capitoli`
           : `Bibbia salvata: ${result.chapters} nuovi · ${result.skipped} già presenti · ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} capitoli.`,
       )
     } catch (e) {
@@ -1959,6 +1977,9 @@ export function DiscorsoView() {
 
   return (
     <div className="stack discourse-page">
+      <div className="page-head">
+        <h1 className="page-title">Discorso</h1>
+      </div>
       <SectionProgress section="discorso" />
 
       {showSectionsIntro && (
@@ -2322,8 +2343,8 @@ export function DiscorsoView() {
                     {discourseDurationLabel(note)}. Si salva da sola mentre
                     scrivi. Lascia vuoto per nessuna durata: la prossima
                     registrazione la imposterà da sola. Se la scrivi tu, le
-                    registrazioni non la cambiano. Se elimini tutte le clip
-                    di una durata dalla registrazione, torna non impostata.
+                    registrazioni non la cambiano. Se elimini tutte le registrazioni
+                    che avevano impostato la durata, torna non impostata.
                   </small>
                 </div>
               </div>
@@ -2500,7 +2521,7 @@ export function DiscorsoView() {
                         return (
                           <span>
                             <Timer size={14} /> Registrato {formatRecordingDuration(recordedMs)}
-                            {clipCount > 1 ? ` · ${clipCount} clip` : clipCount === 1 ? ' · 1 clip' : ''}
+                            {clipCount > 1 ? ` · ${clipCount} registrazioni` : clipCount === 1 ? ' · 1 registrazione' : ''}
                             {!isAscoltato && s.minutes
                               ? recordedMs > s.minutes * 60_000
                                 ? ` · Oltre obiettivo di ${formatRecordingDuration(recordedMs - s.minutes * 60_000)}`
@@ -2780,9 +2801,25 @@ export function DiscorsoView() {
                           }} />
                       </label>
                       </details>
-                      {recordings.filter((item) => item.sectionId === s.id).map((item) =>
-                        renderRecording(item, false),
-                      )}
+                      {pageOf(
+                        recordings.filter((item) => item.sectionId === s.id),
+                        visibleRecordings[s.id] ?? 10,
+                      ).visible.map((item) => renderRecording(item, false))}
+                      <ShowMoreButton
+                        remaining={
+                          pageOf(
+                            recordings.filter((item) => item.sectionId === s.id),
+                            visibleRecordings[s.id] ?? 10,
+                          ).remaining
+                        }
+                        label="Mostra altre registrazioni"
+                        onShowMore={() =>
+                          setVisibleRecordings((prev) => ({
+                            ...prev,
+                            [s.id]: (prev[s.id] ?? 10) + 10,
+                          }))
+                        }
+                      />
                       {!recordings.some((item) => item.sectionId === s.id) && (
                         <p className="muted">{isAscoltato ? 'Tocca «Registra» per registrare il discorso: potrai trascrivere l’audio senza toccare gli appunti.' : 'Registra in questo blocco per trascrivere l’audio.'}</p>
                       )}
@@ -2844,7 +2881,7 @@ export function DiscorsoView() {
 
               {mode === 'scrivi' && (
               <details className="discourse-altro">
-                <summary>Altro: aiuto intelligente, esporta ed elimina</summary>
+                <summary>Altro: aiuto intelligente, salva come file ed elimina</summary>
               <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.6rem' }}>
                 <button
                   className="btn secondary"
@@ -2913,7 +2950,7 @@ export function DiscorsoView() {
                       .catch(() => setRecHint('File non riuscito. Tocca di nuovo il pulsante per riprovare.'))
                   }}
                 >
-                  <Download size={16} /> Outline predica
+                  <Download size={16} /> Schema della predica
                 </button>
                 <button
                   className="btn danger"
@@ -3017,7 +3054,7 @@ export function DiscorsoView() {
                     ? 'Sto registrando solo l’audio: i tuoi appunti non vengono toccati. Tocca «Ferma» quando il discorso finisce.'
                     : online
                       ? 'Microfono attivo: testo automatico; pause corte → virgola, pause più lunghe → punto. Audio salvato in locale.'
-                      : 'Offline: sto registrando l’audio in locale. Al termine riascoltalo o attendi la rete per trascrivere.'}
+                      : 'Senza rete: sto registrando l’audio sul telefono. Al termine riascoltalo o aspetta la rete per trascrivere.'}
                 </p>
               )}
 
@@ -3035,9 +3072,29 @@ export function DiscorsoView() {
                       </button>
                     )}
                   </div>
-                  {recordings.filter((item) => !sections.some((section) => section.id === item.sectionId)).map((item) =>
-                    renderRecording(item, true),
-                  )}
+                  {pageOf(
+                    recordings.filter(
+                      (item) => !sections.some((section) => section.id === item.sectionId),
+                    ),
+                    visibleRecordings.__unlinked ?? 10,
+                  ).visible.map((item) => renderRecording(item, true))}
+                  <ShowMoreButton
+                    remaining={
+                      pageOf(
+                        recordings.filter(
+                          (item) => !sections.some((section) => section.id === item.sectionId),
+                        ),
+                        visibleRecordings.__unlinked ?? 10,
+                      ).remaining
+                    }
+                    label="Mostra altre registrazioni"
+                    onShowMore={() =>
+                      setVisibleRecordings((prev) => ({
+                        ...prev,
+                        __unlinked: (prev.__unlinked ?? 10) + 10,
+                      }))
+                    }
+                  />
                 </div>
               )}
             </div>
@@ -3069,7 +3126,7 @@ export function DiscorsoView() {
                 Crea un discorso da una scheda già preparata.
               </p>
               <div className="list">
-                {ministryNotes.slice(0, 8).map((m) => (
+                {pageOf(ministryNotes, visibleMinistryNotes).visible.map((m) => (
                   <div className="list-item" key={m.id}>
                     <strong>{m.title}</strong>
                     <button
@@ -3082,6 +3139,11 @@ export function DiscorsoView() {
                     </button>
                   </div>
                 ))}
+                <ShowMoreButton
+                  remaining={pageOf(ministryNotes, visibleMinistryNotes).remaining}
+                  label="Mostra altre schede"
+                  onShowMore={() => setVisibleMinistryNotes((count) => count + 8)}
+                />
               </div>
             </section>
           )}
@@ -3089,10 +3151,10 @@ export function DiscorsoView() {
           {mode === 'scrivi' && !isAscoltato && (
           <section className="panel discourse-side-compact">
             <details>
-              <summary><strong>Bibbia offline</strong></summary>
+              <summary><strong>Bibbia senza rete</strong></summary>
             <p className="muted" style={{ marginTop: 0 }}>
-              {offlineChapters}/{TOTAL_BIBLE_CHAPTERS} capitoli · cache{' '}
-              {getCachedChapterCount()} · {getCachedVerseCount()} versetti.
+              {offlineChapters}/{TOTAL_BIBLE_CHAPTERS} capitoli salvati sul telefono ·{' '}
+              {getCachedChapterCount()} capitoli aperti di recente · {getCachedVerseCount()} versetti.
             </p>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <button

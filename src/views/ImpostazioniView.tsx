@@ -42,6 +42,7 @@ import { useAppStore, VIEW_LABELS } from '../store/useAppStore'
 import { HowItWorks } from '../components/HowItWorks'
 import { eveningLabel, resolveEvening } from '../lib/eveningMode'
 import { CALM_THEMES, resolveCalmThemeId } from '../lib/calmThemes'
+import { toSimpleError } from '../lib/simpleError'
 
 const FEATURE_KEYS: Array<keyof FeatureFlags> = [
   'home',
@@ -142,11 +143,11 @@ export function ImpostazioniView() {
       setLastBackup(getLastBackupAt())
       setBackupMsg(
         result.shared
-          ? `Backup pronto: ${result.filename}. Lo hai salvato dove hai scelto nel foglio di condivisione (per esempio in File).`
-          : `Backup scaricato: ${result.filename}. Su iPhone lo trovi in File, nella cartella Download.`,
+          ? `Copia di sicurezza pronta: ${result.filename}. L’hai salvata dove hai scelto nel foglio di condivisione (per esempio in File).`
+          : `Copia di sicurezza scaricata: ${result.filename}. Su iPhone la trovi in File, nella cartella Download.`,
       )
     } catch (e) {
-      setBackupMsg(e instanceof Error ? e.message : 'Esportazione non riuscita')
+      setBackupMsg(toSimpleError(e, 'Copia di sicurezza non riuscita. Riprova tra poco.'))
     }
   }
 
@@ -162,7 +163,7 @@ export function ImpostazioniView() {
       if (importMode === 'replace') {
         const ok = await confirmInApp({
           title: 'Sostituire tutti i dati?',
-          message: `I dati di questo dispositivo verranno cancellati e sostituiti con il backup del ${when}. Questa azione non si può annullare.`,
+          message: `I dati di questo dispositivo verranno cancellati e sostituiti con la copia di sicurezza del ${when}. Questa azione non si può annullare.`,
           confirmLabel: 'Sostituisci',
           danger: true,
         })
@@ -171,11 +172,11 @@ export function ImpostazioniView() {
           return
         }
         applyBackup(backup)
-        setBackupMsg('Backup importato. I dati sono stati sostituiti.')
+        setBackupMsg('Copia di sicurezza importata. I dati sono stati sostituiti.')
       } else {
         const ok = await confirmInApp({
-          title: 'Unire il backup ai tuoi dati?',
-          message: `Il backup del ${when} verrà unito ai dati di questo dispositivo. Se un elemento è presente in entrambi, resta la versione più recente.`,
+          title: 'Unire la copia di sicurezza ai tuoi dati?',
+          message: `La copia di sicurezza del ${when} verrà unita ai dati di questo dispositivo. Se un elemento è presente in entrambi, resta la versione più recente.`,
           confirmLabel: 'Unisci',
         })
         if (!ok) {
@@ -183,10 +184,10 @@ export function ImpostazioniView() {
           return
         }
         mergeBackup(backup)
-        setBackupMsg('Backup unito. I dati locali e quelli del file sono stati combinati.')
+        setBackupMsg('Copia di sicurezza unita. I dati locali e quelli del file sono stati combinati.')
       }
     } catch (e) {
-      setBackupMsg(e instanceof Error ? e.message : 'Importazione non riuscita')
+      setBackupMsg(toSimpleError(e, 'Importazione non riuscita. Controlla di aver scelto la copia di sicurezza di questa app.'))
     } finally {
       setBackupBusy(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -240,7 +241,7 @@ export function ImpostazioniView() {
             <button type="button" className="settings-entry" onClick={() => setSection('dati')}>
               <span>
                 <strong>I tuoi dati</strong>
-                <span className="muted">Backup, Cestino, versioni salvate</span>
+                <span className="muted">Copia di sicurezza, Cestino, versioni salvate</span>
               </span>
               <span aria-hidden="true">›</span>
             </button>
@@ -423,17 +424,17 @@ export function ImpostazioniView() {
           {section === 'dati' && (
             <>
       <details className="panel study-options settings-sub">
-        <summary>Backup</summary>
+        <summary>Copia di sicurezza (backup)</summary>
         <div className="stack settings-sub-body">
       <section className="panel">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <h2 id="settings-data">Backup degli studi</h2>
+          <h2 id="settings-data">Copia di sicurezza degli studi</h2>
         </div>
         {lastBackup && <p className="muted">Ultima copia salvata · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
         <p className="lede">
-          Salva una copia di tutto: studi, diario, decisioni e impostazioni.
-          Tienila al sicuro.
-          Ti serve se cambi telefono o se qualcosa va storto.
+          Salva una copia di sicurezza (backup) di tutto: studi, diario, decisioni
+          e impostazioni, in un unico file. Tienila al sicuro: ti serve se cambi
+          telefono o se qualcosa va storto.
         </p>
         <div className="field">
           <label>Modalità importazione</label>
@@ -447,7 +448,7 @@ export function ImpostazioniView() {
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn accent" type="button" onClick={() => void exportBackup()}>
-            <Download size={16} /> Salva / condividi backup (JSON)
+            <Download size={16} /> Salva / condividi copia di sicurezza
           </button>
           <button
             className="btn secondary"
@@ -492,10 +493,10 @@ export function ImpostazioniView() {
         </div>
       </details>
       <details className="panel study-options settings-sub">
-        <summary>Bibbia offline</summary>
+        <summary>Bibbia senza rete</summary>
         <div className="stack settings-sub-body">
           <section className="study-settings-section">
-            <h2 id="settings-offline">Bibbia offline</h2>
+            <h2 id="settings-offline">Bibbia senza rete</h2>
             <p className="lede">
               Scarica la Bibbia su questo dispositivo.
               Così i versetti si aprono anche senza rete.
@@ -503,7 +504,7 @@ export function ImpostazioniView() {
             </p>
             <p className="muted">
               Salvati: {bibleStats.chaptersIndexed} / {bibleStats.totalChapters} capitoli
-              {bibleStats.complete ? ' · completa' : ''} · cache rapida {getCachedChapterCount()} cap. ·{' '}
+              {bibleStats.complete ? ' · completa' : ''} · capitoli aperti di recente {getCachedChapterCount()} · ·{' '}
               {getCachedVerseCount()} versetti aperti di recente.
             </p>
             {fullBusy && (
@@ -551,7 +552,7 @@ export function ImpostazioniView() {
                         )
                       }
                     } catch (e) {
-                      setFullMsg(e instanceof Error ? e.message : 'Download non riuscito')
+                      setFullMsg(toSimpleError(e, 'Scaricamento non riuscito. Controlla la connessione e riprova.'))
                     } finally {
                       fullAbortRef.current = null
                       setFullBusy(false)
@@ -594,7 +595,7 @@ export function ImpostazioniView() {
                       setPackMsg(`Pacchetto frequente: ${chapters} capitoli salvati.`)
                       await refreshBibleStats()
                     } catch (e) {
-                      setPackMsg(e instanceof Error ? e.message : 'Download non riuscito')
+                      setPackMsg(toSimpleError(e, 'Scaricamento non riuscito. Controlla la connessione e riprova.'))
                     } finally {
                       setPackBusy(false)
                     }
@@ -609,7 +610,7 @@ export function ImpostazioniView() {
                 disabled={fullBusy || packBusy || bibleStats.chaptersIndexed === 0}
                 onClick={async () => {
                   const ok = await confirmInApp({
-                    title: 'Eliminare la Bibbia offline?',
+                    title: 'Eliminare la Bibbia senza rete?',
                     message: 'La copia salvata su questo dispositivo verrà eliminata. Per leggere i versetti servirà di nuovo la rete, finché non la scarichi ancora.',
                     confirmLabel: 'Elimina',
                     danger: true,
@@ -617,13 +618,13 @@ export function ImpostazioniView() {
                   if (!ok) return
                   void (async () => {
                     await clearOfflineBible(language)
-                    setFullMsg('Bibbia offline eliminata.')
+                    setFullMsg('Bibbia senza rete eliminata.')
                     setPackMsg('')
                     await refreshBibleStats()
                   })()
                 }}
               >
-                Elimina Bibbia offline
+                Elimina Bibbia senza rete
               </button>
             </div>
             {!navigator.onLine && (
@@ -662,7 +663,7 @@ export function ImpostazioniView() {
               onClick={async () => {
                 const ok = await confirmInApp({
                   title: 'Cancellare tutti i dati locali?',
-                  message: 'Studi, diario, decisioni e impostazioni di questo dispositivo verranno cancellati. Non si può annullare: se ti serve, prima scarica un backup.',
+                  message: 'Studi, diario, decisioni e impostazioni di questo dispositivo verranno cancellati. Non si può annullare: se ti serve, prima salva una copia di sicurezza.',
                   confirmLabel: 'Cancella tutto',
                   danger: true,
                 })
@@ -703,7 +704,7 @@ export function ImpostazioniView() {
               Senza chiavi, l’app prova comunque i servizi gratuiti.
             </p>
             <div className="field">
-              <label htmlFor="ai-provider">Provider preferito</label>
+              <label htmlFor="ai-provider">Servizio AI preferito</label>
               <select
                 id="ai-provider"
                 value={settings.ai?.provider || 'free'}
@@ -755,7 +756,7 @@ export function ImpostazioniView() {
               </select>
             </div>
             <div className="field">
-              <label htmlFor="groq-key">Groq — chiave (testo + Whisper)</label>
+              <label htmlFor="groq-key">Groq — chiave (testo e trascrizione audio)</label>
               <input
                 id="groq-key"
                 type="password"
@@ -845,7 +846,7 @@ export function ImpostazioniView() {
             })()}
             <p className="muted" style={{ margin: '0.65rem 0 0' }}>
               Per i testi l’app prova in ordine: Gemini, Groq, OpenRouter, poi il servizio gratuito. Trascrizione lunga (fino a{' '}
-              {estimateTranscribeCapacity(settings.ai).target} min): Groq Whisper → Gemini, con
+              {estimateTranscribeCapacity(settings.ai).target} min): prima Groq, poi Gemini, con
               ripresa automatica. Chiavi:{' '}
               <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
                 Gemini
@@ -872,17 +873,17 @@ export function ImpostazioniView() {
                     .then((r) => {
                       setAiProbeMsg(
                         r.ok
-                          ? `OK — motore «${r.engine}»: ${r.text.slice(0, 80)}`
-                          : `Errore — ${r.text.slice(0, 220)}`,
+                          ? `Funziona — motore «${r.engine}»: ${r.text.slice(0, 80)}`
+                          : `Non funziona ancora: ${r.text.slice(0, 220)}`,
                       )
                     })
                     .catch((e) => {
-                      setAiProbeMsg(e instanceof Error ? e.message : 'Prova AI non riuscita')
+                      setAiProbeMsg(toSimpleError(e, 'Prova AI non riuscita. Controlla le chiavi e riprova.'))
                     })
                     .finally(() => setAiProbeBusy(false))
                 }}
               >
-                {aiProbeBusy ? 'Verifica…' : 'Prova AI (pochi token)'}
+                {aiProbeBusy ? 'Verifica…' : 'Prova AI'}
               </button>
             </div>
             {aiProbeMsg ? (
@@ -1017,7 +1018,7 @@ export function ImpostazioniView() {
             <h2>Identità dell’app</h2>
             <div className="grid-2">
               <div className="field">
-                <label>Nome brand</label>
+                <label>Nome dell’app</label>
                 <input
                   value={settings.brandName}
                   onChange={(e) => updateSettings({ brandName: e.target.value })}
@@ -1035,7 +1036,7 @@ export function ImpostazioniView() {
               </div>
             </div>
             <div className="field">
-              <label>Tagline</label>
+              <label>Frase sotto il nome</label>
               <input
                 value={settings.tagline}
                 onChange={(e) => updateSettings({ tagline: e.target.value })}
@@ -1114,37 +1115,37 @@ export function ImpostazioniView() {
 function featureLabel(key: keyof FeatureFlags) {
   switch (key) {
     case 'home':
-      return 'Oggi (Home)'
+      return 'Oggi'
     case 'argomenti':
       return 'Argomenti'
     case 'sessione':
-      return 'Sessione guidata'
+      return 'Sessione'
     case 'studio':
       return 'Quaderno'
     case 'diario':
-      return 'Diario studi'
+      return 'Diario'
     case 'pdfJwpub':
       return 'PDF → EPUB'
     case 'videoStudio':
-      return 'Video → studio (trascrizione)'
+      return 'Video → studio'
     case 'salvati':
       return 'Da leggere'
     case 'lettureBibbia':
-      return 'Letture della Bibbia'
+      return 'Letture Bibbia'
     case 'ministero':
       return 'Ministero'
     case 'discorso':
-      return 'Discorso (appunti + microfono)'
+      return 'Discorso'
     case 'decisioni':
       return 'Decisioni'
     case 'obiettiviDecisioni':
-      return 'Obiettivi decisioni'
+      return 'Obiettivi'
     case 'assistente':
       return 'Assistente'
     case 'impostazioni':
       return 'Impostazioni'
     case 'recentJwFeed':
-      return 'Feed video recenti jw.org'
+      return 'Video recenti jw.org'
     case 'schedule':
       return 'Programma di studio'
   }

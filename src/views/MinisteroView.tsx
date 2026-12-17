@@ -38,6 +38,8 @@ import { uid } from '../lib/id'
 import type { JwResult, MinistryAssistKind } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus } from '../components/WorkStatus'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 
 export function MinisteroView() {
@@ -71,6 +73,11 @@ export function MinisteroView() {
   const [videos, setVideos] = useState<LatestMediaItem[]>([])
   const [articles, setArticles] = useState<JwResult[]>([])
   const [videoNonce, setVideoNonce] = useState(0)
+  const [visibleNotes, setVisibleNotes] = useState(LIST_PAGE_SIZE)
+  const [visibleArticles, setVisibleArticles] = useState(LIST_PAGE_SIZE)
+  const [visibleVideos, setVisibleVideos] = useState(LIST_PAGE_SIZE)
+  const [visibleLinkedResources, setVisibleLinkedResources] = useState(LIST_PAGE_SIZE)
+  const [notesOpen, setNotesOpen] = useState(false)
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: apri la scheda o la nota giusta.
@@ -80,6 +87,8 @@ export function MinisteroView() {
     if (searchLanding.ministryKind === 'nota') {
       setTab('visite')
       setActiveId(searchLanding.id)
+      setNotesOpen(true)
+      setVisibleNotes(Number.MAX_SAFE_INTEGER)
     } else {
       setTab('conversazioni')
     }
@@ -564,12 +573,12 @@ export function MinisteroView() {
                         type="button"
                         disabled={editing}
                         onClick={() => {
-                          for (const r of active.resources.slice(0, 5)) {
+                          for (const r of active.resources) {
                             saveResource(r, active.topic)
                           }
                         }}
                       >
-                        <BookmarkPlus size={14} /> Salva materiali
+                        <BookmarkPlus size={14} /> Salva tutti i materiali
                       </button>
                     )}
                   </AltroMenu>
@@ -581,7 +590,7 @@ export function MinisteroView() {
                   </summary>
                   <div className="decision-fold-body archive-topic-body">
                     <div className="list">
-                      {(active.resources || []).map((r) => (
+                      {pageOf(active.resources || [], visibleLinkedResources).visible.map((r) => (
                         <div className="list-item" key={r.id}>
                           <strong style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                             {ministryDisplayTitle(r.title)}
@@ -606,6 +615,13 @@ export function MinisteroView() {
                       {!active.resources.length && (
                         <div className="empty">Nessun materiale collegato a questa scheda.</div>
                       )}
+                      <ShowMoreButton
+                        remaining={pageOf(active.resources || [], visibleLinkedResources).remaining}
+                        label="Mostra altri materiali"
+                        onShowMore={() =>
+                          setVisibleLinkedResources((count) => count + LIST_PAGE_SIZE)
+                        }
+                      />
                     </div>
                   </div>
                 </details>
@@ -621,14 +637,20 @@ export function MinisteroView() {
             )}
           </section>
 
-          <details className="decision-fold archive-topic-fold panel" style={{ padding: '0.85rem 1rem' }}>
+          <details
+            className="decision-fold archive-topic-fold panel"
+            style={{ padding: '0.85rem 1rem' }}
+            open={notesOpen}
+            onToggle={(e) => setNotesOpen((e.target as HTMLDetailsElement).open)}
+          >
             <summary className="decision-fold-summary">
               Note visita salvate ({notes.length})
             </summary>
+            {notesOpen && (
             <div className="decision-fold-body" style={{ marginTop: '0.75rem' }}>
               <div className="list">
                 {notes.length === 0 && <div className="empty">Nessuna nota visita ancora.</div>}
-                {notes.map((n) => {
+                {pageOf(notes, visibleNotes).visible.map((n) => {
                   const cardTitle = ministryDisplayTitle(
                     n.title,
                     ministryDisplayTitle(n.sourceTitle, ministryDisplayTitle(n.topic, 'Nota visita')),
@@ -699,8 +721,14 @@ export function MinisteroView() {
                     </div>
                   )
                 })}
+                <ShowMoreButton
+                  remaining={pageOf(notes, visibleNotes).remaining}
+                  label="Mostra altre note visita"
+                  onShowMore={() => setVisibleNotes((count) => count + LIST_PAGE_SIZE)}
+                />
               </div>
             </div>
+            )}
           </details>
         </div>
       )}
@@ -715,7 +743,7 @@ export function MinisteroView() {
           </p>
           {searchBusy && <BusyStatus message="Sto cercando su tutto jw.org…" />}
           <div className="list">
-            {articles.map((a) => (
+            {pageOf(articles, visibleArticles).visible.map((a) => (
               <div className="list-item" key={a.id + a.url}>
                 <strong>{a.title}</strong>
                 {(a.context || a.snippet) && (
@@ -762,6 +790,11 @@ export function MinisteroView() {
                 Scrivi un tema sopra e tocca <strong>Cerca</strong>.
               </div>
             )}
+            <ShowMoreButton
+              remaining={pageOf(articles, visibleArticles).remaining}
+              label="Mostra altri articoli"
+              onShowMore={() => setVisibleArticles((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
         </section>
       )}
@@ -794,7 +827,7 @@ export function MinisteroView() {
           </div>
           {videoBusy && <BusyStatus message="Sto preparando i video…" />}
           <div className="list">
-            {videos.map((v) => (
+            {pageOf(videos, visibleVideos).visible.map((v) => (
               <div className="list-item" key={v.guid}>
                 <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
                   {v.image && (
@@ -846,6 +879,11 @@ export function MinisteroView() {
             {!videoBusy && videos.length === 0 && (
               <div className="empty">Nessun video in questa categoria.</div>
             )}
+            <ShowMoreButton
+              remaining={pageOf(videos, visibleVideos).remaining}
+              label="Mostra altri video"
+              onShowMore={() => setVisibleVideos((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
         </section>
       )}

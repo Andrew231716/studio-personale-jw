@@ -165,7 +165,7 @@ function syncRequest(key: string, options?: { snapshot: ICloudSnapshot; revision
 async function pull(key: string) {
   const res = await syncRequest(key)
   if (res.status === 404) return null
-  return readApiJson<{ snapshot: ICloudSnapshot; updatedAt: string }>(res, 'Lettura cloud non riuscita')
+  return readApiJson<{ snapshot: ICloudSnapshot; updatedAt: string }>(res, 'Lettura dei dati in rete non riuscita')
 }
 
 let pending: Promise<void> = Promise.resolve()
@@ -185,7 +185,7 @@ function sync(key: string): Promise<void> {
       const res = await syncRequest(key, { snapshot, revision: remote?.updatedAt ?? null })
       if (key !== currentKey()) return
       if (res.status === 409) continue
-      const result = await readApiJson<{ updatedAt: string }>(res, 'Invio cloud non riuscito')
+      const result = await readApiJson<{ updatedAt: string }>(res, 'Invio dei dati in rete non riuscito')
       lastSyncedAt = result.updatedAt
       setStatus('ready')
       return
@@ -195,7 +195,7 @@ function sync(key: string): Promise<void> {
     if (key !== currentKey()) return
     setStatus(
       typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error',
-      error instanceof Error ? error.message : 'Sync non riuscita',
+      error instanceof Error ? error.message : 'Sincronizzazione non riuscita',
     )
     throw error
   })
@@ -253,7 +253,7 @@ export async function enableCloudSync(): Promise<void> {
 export async function adoptSyncKey(rawKey: string): Promise<void> {
   const key = String(rawKey || '').trim()
   if (!isValidSyncKey(key)) throw new Error('Chiave non valida. Formato: JWS-xxxxxxxxxxxx-…')
-  if (!(await pull(key))) throw new Error('Nessun dato cloud per questa chiave. Sincronizza prima l’altro dispositivo.')
+  if (!(await pull(key))) throw new Error('Nessun dato in rete per questa chiave. Sincronizza prima l’altro dispositivo.')
   useAppStore.getState().updateSettings({ cloudSync: { enabled: true, consent: true, syncKey: key } })
   await syncCloudNow()
 }
