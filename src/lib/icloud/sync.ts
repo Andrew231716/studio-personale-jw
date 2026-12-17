@@ -65,13 +65,13 @@ export function resolveICloudConfig(settings: AppSettings): ICloudConfig {
     enabled: fromSettings?.enabled ?? true,
     containerId:
       fromSettings?.containerId?.trim() ||
-      String(import.meta.env.VITE_CLOUDKIT_CONTAINER_ID || '').trim(),
+      String(import.meta.env?.VITE_CLOUDKIT_CONTAINER_ID || '').trim(),
     apiToken:
       fromSettings?.apiToken?.trim() ||
-      String(import.meta.env.VITE_CLOUDKIT_API_TOKEN || '').trim(),
+      String(import.meta.env?.VITE_CLOUDKIT_API_TOKEN || '').trim(),
     environment:
       fromSettings?.environment ||
-      (import.meta.env.VITE_CLOUDKIT_ENVIRONMENT === 'production'
+      (import.meta.env?.VITE_CLOUDKIT_ENVIRONMENT === 'production'
         ? 'production'
         : 'development'),
   }

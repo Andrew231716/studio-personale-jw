@@ -258,6 +258,12 @@ export interface DiscourseSection {
   revision?: { text: string; source: 'ai' | 'local'; recordingId?: string }
 }
 
+/**
+ * Sezione di Discorso: «mio» = discorso che preparo io,
+ * «ascoltato» = discorso di un altro relatore (appunti e registrazione).
+ */
+export type DiscourseKind = 'mio' | 'ascoltato'
+
 /** Bozza appunti per un discorso pubblico. */
 export interface DiscourseNote {
   id: string
@@ -266,6 +272,15 @@ export interface DiscourseNote {
   body: string
   sections?: DiscourseSection[]
   estimatedMinutes?: number
+  /**
+   * Sezione del discorso. Assente nei discorsi salvati prima delle due
+   * sezioni: si leggono come «mio», senza riscrivere i dati.
+   */
+  kind?: DiscourseKind
+  /** Relatore, solo per i discorsi ascoltati. */
+  speaker?: string
+  /** Data in cui il discorso è stato fatto o ascoltato (AAAA-MM-GG). */
+  talkDate?: string
   /** Scheda Ministero da cui è nata la bozza. */
   sourceMinistryNoteId?: string
   createdAt: string
