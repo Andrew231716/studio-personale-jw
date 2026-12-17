@@ -17,6 +17,8 @@ export interface PendingSessionStart {
   requestedTopicId: string | null
   requestedTitle: string
   mode?: 'rapida' | 'completa'
+  /** Obiettivo preciso della richiesta (es. tappa del percorso). */
+  seedGoal?: string
 }
 
 export function sessionTopicTitle(
@@ -49,6 +51,7 @@ export function pendingSessionStart(input: {
   draftTopicId: string | null
   requestedTopicId: string | null
   mode?: 'rapida' | 'completa'
+  seedGoal?: string
   topics: Array<{ id: string; title: string }>
 }): PendingSessionStart {
   return {
@@ -57,5 +60,6 @@ export function pendingSessionStart(input: {
     requestedTopicId: input.requestedTopicId,
     requestedTitle: sessionTopicTitle(input.requestedTopicId, input.topics),
     mode: input.mode,
+    seedGoal: input.seedGoal,
   }
 }

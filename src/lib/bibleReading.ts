@@ -194,6 +194,29 @@ export function filterCatalog(
   )
 }
 
+/** Voci del catalogo mostrate per volta (i 66 libri non si renderizzano tutti). */
+export const CATALOG_PAGE_SIZE = 12
+
+export interface CatalogPage {
+  visible: BibleCatalogEntry[]
+  total: number
+  remaining: number
+}
+
+/** Una pagina del catalogo: le prime `count` voci, con quante ne restano. */
+export function pageCatalog(
+  entries: BibleCatalogEntry[],
+  count: number,
+): CatalogPage {
+  const total = Array.isArray(entries) ? entries.length : 0
+  const shown = Math.min(Math.max(Math.floor(count) || 0, 0), total)
+  return {
+    visible: entries.slice(0, shown),
+    total,
+    remaining: total - shown,
+  }
+}
+
 export async function searchBibleTopic(params: {
   query: string
   language?: string

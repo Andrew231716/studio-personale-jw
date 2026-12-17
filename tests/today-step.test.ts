@@ -63,7 +63,7 @@ test('studio programmato oggi', () => {
     }),
   )
   assert.equal(step.kind, 'studio-oggi')
-  assert.match(step.detail, /ore 17:00/)
+  assert.match(step.detail, /oggi alle 17:00/)
   assert.doesNotMatch(step.detail, /\*/)
 })
 

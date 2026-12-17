@@ -4141,3 +4141,30 @@ body.evening-mode .reading-clean-text { font-size: clamp(1.45rem, 6vw, 1.85rem);
 .jw-search-state {
   margin: 0;
 }
+
+/* Pacchetto 7 «Continua da dove eri»: altre cose senza doppioni,
+   porte come scorciatoie alle singole sezioni, selettore percorso
+   compatto in Leggi, percorsi settimanali chiusi. */
+.today-other h2 { margin-top: 0; }
+.today-other-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.today-other-item > div { flex: 1 1 200px; min-width: 0; }
+.home-door { cursor: default; }
+.home-door-links { flex-wrap: wrap; gap: 6px; margin-top: .35rem; }
+.home-door-links .chip { min-height: 40px; }
+.reading-plan-picker { margin-top: .65rem; max-width: 420px; }
+.study-paths-summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media print {
+  .today-other, .study-paths-panel { display: none !important; }
+}

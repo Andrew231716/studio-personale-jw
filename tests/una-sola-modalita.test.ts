@@ -92,7 +92,7 @@ test('funzioni prima nascoste ora raggiungibili in Altro o pannelli chiusi', () 
     ]],
     ['src/views/DiarioView.tsx', ['La tua costanza', 'Condividi una scheda', 'Esporta riepilogo']],
     ['src/views/HomeView.tsx', [
-      'Altro: programma, ultima sessione e video recenti',
+      'Altro: programma e video recenti',
       'Programma il prossimo studio',
       'Ultima sessione',
     ]],

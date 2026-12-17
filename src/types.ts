@@ -95,6 +95,8 @@ export interface StudyTopic {
   createdAt: string
   updatedAt: string
   objectives: string[]
+  /** Casella «raggiunto» per obiettivo, stessa posizione di objectives. */
+  objectivesDone?: boolean[]
   reflections: ReflectionPoint[]
   questions: StudyQuestion[]
   practices: PracticeItem[]

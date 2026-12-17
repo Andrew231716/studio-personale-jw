@@ -57,19 +57,12 @@ export function StudioView() {
   const [archiveMsg, setArchiveMsg] = useState('')
   const [editingTitle, setEditingTitle] = useState(false)
   // 13 · Quaderno a schede: una alla volta (Obiettivi · Domande · Pratiche + Appunti, Materiali).
-  const [notebookTab, setNotebookTab] = useState<NotebookTab>('obiettivi')
-  useEffect(() => {
-    function openLinkedPanel() {
-      const hash = window.location.hash
-      const linkedTab = notebookTabForHash(hash)
-      if (!linkedTab) return
-      setNotebookTab(linkedTab)
-      requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }))
-    }
-    openLinkedPanel()
-    window.addEventListener('hashchange', openLinkedPanel)
-    return () => window.removeEventListener('hashchange', openLinkedPanel)
-  }, [])
+  // La scheda attiva si ricorda per argomento: riaprendo il Quaderno o
+  // cambiando argomento si torna alla scheda lasciata per quello.
+  const notebookTabsByTopic = useAppStore((s) => s.notebookTabsByTopic)
+  const setNotebookTabStore = useAppStore((s) => s.setNotebookTab)
+  const [notebookTab, setNotebookTabState] = useState<NotebookTab>('obiettivi')
+  const [tabTopicId, setTabTopicId] = useState<string | null>(null)
   const [titleDraft, setTitleDraft] = useState('')
   const [exportBusy, setExportBusy] = useState<'pdf' | 'epub' | null>(null)
   const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
@@ -81,6 +74,29 @@ export function StudioView() {
     const preferred = openList.find((t) => t.id === activeTopicId) || openList[0] || null
     return preferred
   }, [activeTopicId, openList])
+
+  if (topic && topic.id !== tabTopicId) {
+    setTabTopicId(topic.id)
+    setNotebookTabState(notebookTabsByTopic[topic.id] ?? 'obiettivi')
+  }
+  function changeNotebookTab(tab: NotebookTab) {
+    setNotebookTabState(tab)
+    if (topic) setNotebookTabStore(topic.id, tab)
+  }
+  useEffect(() => {
+    function openLinkedPanel() {
+      const hash = window.location.hash
+      const linkedTab = notebookTabForHash(hash)
+      if (!linkedTab) return
+      setNotebookTabState(linkedTab)
+      const currentTopicId = useAppStore.getState().activeTopicId
+      if (currentTopicId) setNotebookTabStore(currentTopicId, linkedTab)
+      requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }))
+    }
+    openLinkedPanel()
+    window.addEventListener('hashchange', openLinkedPanel)
+    return () => window.removeEventListener('hashchange', openLinkedPanel)
+  }, [setNotebookTabStore])
 
   // Se l’attivo punta a un archiviato, passa al primo argomento aperto (o nessuno).
   useEffect(() => {
@@ -388,9 +404,14 @@ export function StudioView() {
                     <div className="field">
                       <label>Obiettivi</label>
                       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
-                        {objectives.map((o, i) => (
-                          <li key={`${t.id}-o-${i}`}>{o}</li>
-                        ))}
+                        {t.objectives.map((o, i) =>
+                          o.trim() ? (
+                            <li key={`${t.id}-o-${i}`}>
+                              {o}
+                              {t.objectivesDone?.[i] ? ' · raggiunto ✓' : ''}
+                            </li>
+                          ) : null,
+                        )}
                       </ul>
                     </div>
                   )}
@@ -649,7 +670,7 @@ export function StudioView() {
         <SimpleTabs
           tabs={NOTEBOOK_TABS}
           value={notebookTab}
-          onChange={setNotebookTab}
+          onChange={changeNotebookTab}
           ariaLabel="Schede del Quaderno"
         />
         {notebookTab === 'appunti' && (
@@ -769,10 +790,31 @@ export function StudioView() {
           <div className="section-head">
             <h3>Obiettivi</h3>
           </div>
+          {topic.objectives.length === 0 && (
+            <p className="muted" style={{ margin: '0 0 0.65rem' }}>
+              Nessun obiettivo ancora. Aggiungine uno qui sotto e spunta
+              «Raggiunto» quando lo completi.
+            </p>
+          )}
           <div className="stack">
             {topic.objectives.map((obj, idx) => (
               <div key={`obj-${idx}`} id={`notebook-objective-${idx}`} className="stack">
-                <div className="row" style={{ justifyContent: 'flex-end' }}>
+                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <label className="row">
+                    <input
+                      type="checkbox"
+                      checked={topic.objectivesDone?.[idx] === true}
+                      aria-label={`Obiettivo ${idx + 1} raggiunto`}
+                      onChange={(e) => {
+                        const objectivesDone = topic.objectives.map(
+                          (_, i) => topic.objectivesDone?.[i] === true,
+                        )
+                        objectivesDone[idx] = e.target.checked
+                        updateTopic(topic.id, { objectivesDone })
+                      }}
+                    />
+                    <span className="muted">Raggiunto</span>
+                  </label>
                   <button
                     className="btn discreto danger small"
                     type="button"
@@ -780,6 +822,9 @@ export function StudioView() {
                     onClick={() =>
                       removeSmall(`Obiettivo ${idx + 1} eliminato.`, {
                         objectives: topic.objectives.filter((_, i) => i !== idx),
+                        objectivesDone: topic.objectives
+                          .map((_, i) => topic.objectivesDone?.[i] === true)
+                          .filter((_, i) => i !== idx),
                       })
                     }
                   >
@@ -793,7 +838,12 @@ export function StudioView() {
                   onChange={(value) => {
                     const objectives = [...topic.objectives]
                     objectives[idx] = value
-                    updateTopic(topic.id, { objectives })
+                    updateTopic(topic.id, {
+                      objectives,
+                      objectivesDone: topic.objectives.map(
+                        (_, i) => topic.objectivesDone?.[i] === true,
+                      ),
+                    })
                   }}
                   narrate
                 />
@@ -806,6 +856,10 @@ export function StudioView() {
                 const index = topic.objectives.length
                 updateTopic(topic.id, {
                   objectives: [...topic.objectives, ''],
+                  objectivesDone: [
+                    ...topic.objectives.map((_, i) => topic.objectivesDone?.[i] === true),
+                    false,
+                  ],
                 })
                 focusNewField(`notebook-objective-${index}`)
               }}
