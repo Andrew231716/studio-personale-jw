@@ -243,6 +243,13 @@ type JwTest = {
       reviewProgress: Array<{ stage: number }>
       studyPaths: Array<{ id: string; steps: unknown[] }>
       discourseTrials: unknown[]
+      discourseNotes: Array<{
+        id: string
+        title: string
+        durationSeconds?: number
+        durationSource?: string
+        estimatedMinutes?: number
+      }>
       addDiscourseNote: (title?: string) => string
       removeTopic: (id: string) => void
     }
@@ -421,6 +428,65 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       'tre modi in alto',
     )
     assert.equal(modeButtons[0].getAttribute('aria-pressed'), 'true', 'Scrivi attivo')
+    // Durata vera (Pacchetto 2): nuovo discorso senza durata, niente
+    // 8:00 inventato; si scrive a mano in minuti/secondi e si svuota.
+    assert.ok(text(window).includes('Durata non impostata'), 'durata non impostata')
+    assert.ok(!text(window).includes('8:00'), 'niente 8 minuti preimpostati')
+    assert.ok(!text(window).includes('Obiettivo totale'), 'niente obiettivo inventato')
+    const setInput = (selector: string, value: string) => {
+      const input = window.document.querySelector(selector) as HTMLInputElement
+      assert.ok(input, `campo ${selector}`)
+      const inputSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )?.set
+      inputSetter?.call(input, value)
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    }
+    setInput('input[aria-label="Minuti della durata"]', '12')
+    setInput('input[aria-label="Secondi della durata"]', '30')
+    await waitFor(
+      window,
+      () =>
+        jw.store.getState().discourseNotes.some(
+          (item) => item.durationSeconds === 750 && item.durationSource === 'manuale',
+        ),
+      'durata manuale salvata da sola',
+    )
+    setInput('input[aria-label="Minuti della durata"]', '')
+    setInput('input[aria-label="Secondi della durata"]', '')
+    await waitFor(
+      window,
+      () =>
+        jw.store.getState().discourseNotes.every(
+          (item) => item.durationSeconds === undefined,
+        ),
+      'durata svuotata',
+    )
+    // Copia testo del discorso: senza clipboard (jsdom) apre il
+    // fallback col testo selezionato, niente errore tecnico.
+    const bodyArea = window.document.querySelector(
+      'textarea[aria-label="Testo originale"]',
+    ) as HTMLTextAreaElement
+    assert.ok(bodyArea, 'editor blocco presente')
+    const areaSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value',
+    )?.set
+    areaSetter?.call(bodyArea, 'Geova ci sostiene sempre.')
+    bodyArea.dispatchEvent(new window.Event('input', { bubbles: true }))
+    await clickButton(window, 'Copia testo del discorso')
+    await waitFor(
+      window,
+      () => text(window).includes('Tieni premuto e tocca Copia'),
+      'fallback copia con testo selezionato',
+    )
+    const fallbackArea = window.document.querySelector(
+      'textarea.copy-text-area',
+    ) as HTMLTextAreaElement
+    assert.ok(fallbackArea, 'pannello fallback presente')
+    assert.ok(fallbackArea.value.includes('Discorso di prova'))
+    assert.ok(fallbackArea.value.includes('Geova ci sostiene sempre.'))
     // Registra: solo registrazioni e trascrizione.
     modeButtons[2].click()
     await waitFor(window, () => text(window).includes('Detta e registra'), 'modo Registra')
@@ -433,6 +499,10 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     // Prova: timer e valutazione, senza editor.
     modeButtons[1].click()
     await waitFor(window, () => text(window).includes('Prova con timer'), 'pannello prova discorso')
+    assert.ok(
+      text(window).includes('Senza obiettivo'),
+      'prova senza obiettivo dichiarata',
+    )
     assert.ok(!text(window).includes('Detta e registra'), 'registrazione fuori dal modo Prova')
     await clickButton(window, 'Inizia la prova')
     await clickButton(window, 'Finisci e salva')

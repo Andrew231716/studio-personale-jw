@@ -34,6 +34,9 @@ export function DiscourseTrialPanel({ note, sections, recordings }: {
 
   const current = sections[index] || null
   const sectionElapsed = elapsed - Object.values(sectionSeconds).reduce((n, s) => n + s, 0)
+  // Obiettivo facoltativo: senza obiettivi la prova mostra solo
+  // durata e ritmo, niente «oltre obiettivo».
+  const hasObjective = sections.some((section) => section.minutes)
 
   function start() {
     setRunning(true); setPaused(false); setIndex(0); setElapsed(0); setSectionSeconds({})
@@ -73,6 +76,8 @@ export function DiscourseTrialPanel({ note, sections, recordings }: {
       <h3><Timer size={16} /> Prova con timer</h3>
       <p className="muted" style={{ marginTop: 0 }}>
         Prova il discorso blocco per blocco. Alla fine vedi durata, ritmo e un consiglio gentile, senza voti.
+        {!hasObjective &&
+          ' Senza obiettivo: vedrai solo quanto è durata la prova e il ritmo, senza confronti con un obiettivo.'}
       </p>
       {!running ? (
         <button type="button" className="btn accent" onClick={start} disabled={!sections.length}>

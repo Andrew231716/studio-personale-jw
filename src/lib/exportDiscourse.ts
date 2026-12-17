@@ -5,7 +5,8 @@ import {
   type ParsedScriptureRef,
   type ScriptureVerseResult,
 } from './bibleText'
-import { SECTION_KIND_LABEL, ensureSections, totalMinutes } from './discourseStructure'
+import { SECTION_KIND_LABEL, ensureSections } from './discourseStructure'
+import { discourseDurationLabel } from './discourseDuration'
 import { EPUB_PAGE_CSS } from './epubPageCss'
 import { pdfSafeText } from './pdfSafeText'
 import type { DiscourseNote } from '../types'
@@ -22,13 +23,11 @@ function slug(title: string) {
 
 export function discourseToPlainText(note: DiscourseNote): string {
   const sections = ensureSections(note)
-  const lines = [
-    note.title || 'Discorso',
-    `Durata stimata: ${totalMinutes(sections)} min`,
-    '',
-  ]
+  const lines = [note.title || 'Discorso', discourseDurationLabel(note), '']
   for (const s of sections) {
-    lines.push(`## ${s.title || SECTION_KIND_LABEL[s.kind]} (${s.minutes} min)`)
+    lines.push(
+      `## ${s.title || SECTION_KIND_LABEL[s.kind]}${s.minutes ? ` (obiettivo ${s.minutes} min)` : ''}`,
+    )
     lines.push(s.body.trim() || '(vuoto)')
     lines.push('')
   }
@@ -49,18 +48,23 @@ export function discourseToPreachOutline(note: DiscourseNote, language = 'I'): s
   const sections = ensureSections(note)
   const lines = [
     `# ${note.title || 'Discorso'}`,
-    `Durata stimata: ${totalMinutes(sections)} min`,
+    discourseDurationLabel(note),
     '',
     '## Outline per predicare',
     '',
   ]
+  // I tempi per blocco compaiono solo se Andrea ha impostato obiettivi:
+  // senza obiettivi nessun minuto inventato.
+  const hasObjectives = sections.some((section) => section.minutes)
   let elapsed = 0
   for (const s of sections) {
     const startMin = Math.floor(elapsed)
     elapsed += s.minutes || 0
     const endMin = Math.floor(elapsed)
     const head = s.title.trim() || SECTION_KIND_LABEL[s.kind]
-    lines.push(`### ${startMin}–${endMin} min · ${head}`)
+    lines.push(
+      hasObjectives ? `### ${startMin}–${endMin} min · ${head}` : `### ${head}`,
+    )
     const body = s.body.trim()
     if (body) {
       // Anteprima breve del punto
@@ -119,7 +123,7 @@ export async function exportDiscoursePdf(note: DiscourseNote): Promise<void> {
   doc.setFontSize(10)
   doc.setTextColor(80)
   doc.text(
-    pdfSafeText(`Durata stimata: ${totalMinutes(sections)} min · JW Studio`),
+    pdfSafeText(`${discourseDurationLabel(note)} · JW Studio`),
     margin,
     y,
   )
@@ -134,7 +138,7 @@ export async function exportDiscoursePdf(note: DiscourseNote): Promise<void> {
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(12)
     const heading = pdfSafeText(
-      `${s.title || SECTION_KIND_LABEL[s.kind]} · ${s.minutes} min`,
+      `${s.title || SECTION_KIND_LABEL[s.kind]}${s.minutes ? ` · obiettivo ${s.minutes} min` : ''}`,
     )
     const headLines = doc.splitTextToSize(heading, width) as string[]
     for (const line of headLines) {
@@ -211,7 +215,7 @@ export async function exportDiscourseEpub(
   const body = sections
     .map((s) => {
       const linked = linkifyBody(s.body || '(vuoto)', popupIdByKey)
-      return `<section><h2>${escapeXml(s.title || SECTION_KIND_LABEL[s.kind])} <small>(${s.minutes} min)</small></h2><p>${linked}</p></section>`
+      return `<section><h2>${escapeXml(s.title || SECTION_KIND_LABEL[s.kind])}${s.minutes ? ` <small>(obiettivo ${s.minutes} min)</small>` : ''}</h2><p>${linked}</p></section>`
     })
     .join('\n')
 
@@ -273,7 +277,7 @@ export async function exportDiscourseEpub(
 <body>
 <a id="wol-close" class="wol-anchor-close" aria-hidden="true"></a>
 <h1>${escapeXml(title)}</h1>
-<p class="meta">Durata stimata: ${totalMinutes(sections)} min · JW Studio</p>
+<p class="meta">${escapeXml(discourseDurationLabel(note))} · JW Studio</p>
 ${body}
 ${popupsHtml}
 <script type="text/javascript">${script}</script>

@@ -16,7 +16,6 @@ export function defaultSections(seedBody = ''): DiscourseSection[] {
       kind: 'libera',
       title: '',
       body: seedBody,
-      minutes: 8,
     },
   ]
 }
@@ -68,7 +67,7 @@ export function joinSections(sections: DiscourseSection[]): string {
     .trim()
 }
 
-/** Durata obiettivo del blocco (minuti pianificati), mai sostituita dalla registrazione. */
+/** Obiettivo facoltativo del blocco in secondi; 0 se non impostato. */
 export function sectionDurationSeconds(section: DiscourseSection): number {
   return (Number(section.minutes) || 0) * 60
 }
@@ -80,7 +79,8 @@ export function sectionRecordedSeconds(section: DiscourseSection): number {
     : Math.round(section.recordedDurationMs / 1000)
 }
 
-export function totalMinutes(sections: DiscourseSection[]): number {
+/** Somma degli obiettivi dei blocchi (minuti); 0 se nessuno è impostato. */
+export function totalObjectiveMinutes(sections: DiscourseSection[]): number {
   return sections.reduce((n, s) => n + sectionDurationSeconds(s), 0) / 60
 }
 
@@ -89,7 +89,10 @@ export function sectionIndexForElapsed(
   sections: DiscourseSection[],
   elapsedSec: number,
 ): number {
-  if (!sections.length) return 0
+  if (!sections.length) return -1
+  // Senza obiettivi non si può sapere a che blocco si è arrivati:
+  // nessun blocco evidenziato, invece di saltare all'ultimo.
+  if (!sections.some((section) => sectionDurationSeconds(section) > 0)) return -1
   let acc = 0
   for (let i = 0; i < sections.length; i++) {
     acc += sectionDurationSeconds(sections[i])
@@ -121,14 +124,12 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
           kind: 'introduzione',
           title: 'Introduzione',
           body: text,
-          minutes: 3,
         },
         {
           id: uid('dsec'),
           kind: 'conclusione',
           title: 'Conclusione',
           body: '',
-          minutes: 2,
         },
       ]
     }
@@ -147,7 +148,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
         kind: 'introduzione',
         title: 'Introduzione',
         body: intro,
-        minutes: 2,
       },
     ]
     points.forEach((chunk, i) => {
@@ -158,7 +158,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
         kind: 'punto',
         title: `Punto ${i + 1}`,
         body: body.trim(),
-        minutes: 4,
       })
     })
     secs.push({
@@ -166,7 +165,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
       kind: 'conclusione',
       title: 'Conclusione',
       body: concl,
-      minutes: 2,
     })
     return secs
   }
@@ -180,7 +178,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
       kind: 'introduzione',
       title: 'Introduzione',
       body: intro,
-      minutes: 2,
     },
   ]
   if (middle.length === 0 && paras.length === 2) {
@@ -189,7 +186,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
       kind: 'punto',
       title: 'Punto 1',
       body: '',
-      minutes: 4,
     })
   } else {
     middle.forEach((p, i) => {
@@ -198,7 +194,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
         kind: 'punto',
         title: `Punto ${i + 1}`,
         body: p,
-        minutes: 4,
       })
     })
   }
@@ -207,7 +202,6 @@ export function localStructureSections(fullText: string): DiscourseSection[] {
     kind: 'conclusione',
     title: 'Conclusione',
     body: concl,
-    minutes: 2,
   })
   return secs
 }
@@ -383,7 +377,6 @@ export function sectionsFromUnits(
     kind: 'introduzione',
     title: 'Introduzione',
     body: join(plan.introduzione),
-    minutes: 2,
   })
   plan.punti.forEach((p, i) => {
     const body = join(p.units)
@@ -393,7 +386,6 @@ export function sectionsFromUnits(
       kind: 'punto',
       title: p.title || `Punto ${i + 1}`,
       body,
-      minutes: 4,
     })
   })
   sections.push({
@@ -401,7 +393,6 @@ export function sectionsFromUnits(
     kind: 'conclusione',
     title: 'Conclusione',
     body: join(plan.conclusione),
-    minutes: 2,
   })
 
   const covered = new Set([

@@ -252,8 +252,11 @@ export interface DiscourseSection {
   kind: DiscourseSectionKind
   title: string
   body: string
-  /** Minuti stimati per questa sezione. */
-  minutes: number
+  /**
+   * Obiettivo facoltativo del blocco, in minuti. Vuoto = nessun obiettivo:
+   * mai preimpostato, si imposta solo se lo scrive Andrea.
+   */
+  minutes?: number
   recordedDurationMs?: number
   revision?: { text: string; source: 'ai' | 'local'; recordingId?: string }
 }
@@ -271,7 +274,26 @@ export interface DiscourseNote {
   /** Testo unificato (compatibilità / export). */
   body: string
   sections?: DiscourseSection[]
+  /**
+   * Dato vecchio (somma dei minuti dei blocchi): non è la durata del
+   * discorso e non viene più mostrato né ricalcolato. Resta solo nei
+   * discorsi salvati prima, finché una modifica ai blocchi lo toglie.
+   */
   estimatedMinutes?: number
+  /**
+   * Durata del discorso in secondi. Assente = durata non impostata:
+   * nessun valore inventato. La imposta Andrea a mano oppure si
+   * aggiorna da sola con la somma delle registrazioni.
+   */
+  durationSeconds?: number
+  /** Da dove viene la durata: scritta a mano o dalle registrazioni. */
+  durationSource?: 'manuale' | 'registrazione'
+  /**
+   * La migrazione dei vecchi 8 minuti preimpostati è già stata valutata
+   * per questo discorso (o è nato dopo): un obiettivo di 8 minuti scelto
+   * a mano non deve mai essere cancellato come fosse il vecchio preset.
+   */
+  durationMigrated?: boolean
   /**
    * Sezione del discorso. Assente nei discorsi salvati prima delle due
    * sezioni: si leggono come «mio», senza riscrivere i dati.
