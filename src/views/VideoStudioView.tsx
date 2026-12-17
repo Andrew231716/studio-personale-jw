@@ -974,7 +974,7 @@ export function VideoStudioView() {
             </button>
           </div>
           <details className="step-altro" style={{ marginTop: '0.5rem' }}>
-            <summary>Altro</summary>
+            <summary>Altro: salva e apri Sessione, o torna indietro</summary>
             <div className="step-altro-body">
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <button className="btn discreto" type="button" onClick={() => saveToNotebook(true)}>

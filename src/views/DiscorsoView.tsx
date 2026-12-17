@@ -2595,7 +2595,7 @@ export function DiscorsoView() {
                       </div>
                     </div>
                       <details className="discourse-block-altro">
-                        <summary>Altro per questo blocco</summary>
+                        <summary>Altro per questo blocco: revisione e tagli</summary>
                         <div className="stack" style={{ marginTop: '0.6rem' }}>
                           {s.recordedDurationMs != null && s.minutes != null && s.recordedDurationMs > s.minutes * 60_000 && (
                             <div className="row">
@@ -2777,7 +2777,7 @@ export function DiscorsoView() {
 
               {mode === 'scrivi' && (
               <details className="discourse-altro">
-                <summary>Altro: aiuto intelligente ed esporta</summary>
+                <summary>Altro: aiuto intelligente, esporta ed elimina</summary>
               <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.6rem' }}>
                 <button
                   className="btn secondary"

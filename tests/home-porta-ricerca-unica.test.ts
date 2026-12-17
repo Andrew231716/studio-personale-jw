@@ -65,7 +65,7 @@ test('Oggi è la porta unica e da ogni sezione si torna a Oggi', () => {
   for (const label of ['Studia', 'Quaderno', 'Prepara', 'Altro']) {
     assert.ok(home.includes(`label: '${label}'`), `porta ${label}`)
   }
-  // Le porte non stanno in «Altro» chiuso: visibili anche in Semplice.
+  // Le porte non stanno in «Altro» chiuso: sempre visibili.
   assert.ok(home.indexOf('home-doors') < home.indexOf('home-more'), 'porte prima di Altro chiuso')
   const app = read('src/App.tsx')
   assert.match(app, /Torna a Oggi/)

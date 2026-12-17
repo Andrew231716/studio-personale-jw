@@ -216,7 +216,7 @@ export function DiarioView() {
           <div>
             <h2>Sessioni già fatte</h2>
           </div>
-          <AltroMenu advancedOnly ariaLabel="Altro: altre azioni nel Diario">
+          <AltroMenu ariaLabel="Altro: altre azioni nel Diario">
             <button type="button" onClick={() => setShowStats((value) => !value)}>
               {showStats ? 'Nascondi la tua costanza' : 'La tua costanza'}
             </button>
@@ -470,7 +470,7 @@ export function DiarioView() {
 
       {showStats && (
       <>
-      <section className="panel advanced-only" aria-label="La tua costanza">
+      <section className="panel" aria-label="La tua costanza">
         <h3>La tua costanza</h3>
         <p className="muted">{stats.encouragement}</p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
@@ -489,7 +489,7 @@ export function DiarioView() {
       </>
       )}
       {showShare && (
-      <section className="panel advanced-only" aria-label="Condividi una scheda">
+      <section className="panel" aria-label="Condividi una scheda">
         <h3>Condividi una scheda</h3>
         <p className="muted">Un PDF pulito di una sola scheda, senza i tuoi appunti privati. Su iPhone scegli tu dove inviarlo.</p>
         <div className="grid-2">
@@ -518,7 +518,7 @@ export function DiarioView() {
       </section>
       )}
       {showExport && (
-      <section className="panel advanced-only">
+      <section className="panel">
         <p className="section-kicker">Esporta</p>
         <h2>Riepilogo in un unico file</h2>
         <p className="lede">

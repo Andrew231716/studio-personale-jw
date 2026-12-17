@@ -3902,50 +3902,11 @@ body.evening-mode .reading-clean-text { font-size: clamp(1.45rem, 6vw, 1.85rem);
   .simple-tabs, .simple-steps, .step-nav-bar, .reading-bottom-bar { display: none !important; }
 }
 
-/* Modalità Semplice/Completa (proposta 19): in Semplice spariscono
-   ovunque i pannelli avanzati e le sezioni «Altro» secondarie già
-   chiuse di default. Niente è rimosso: in Completa torna tutto. */
-body.mode-semplice .advanced-only,
-body.mode-semplice .home-more,
-body.mode-semplice .step-altro,
-body.mode-semplice .session-altro,
-body.mode-semplice .discourse-altro,
-body.mode-semplice .discourse-block-altro,
-body.mode-semplice .jw-view-index,
-body.mode-semplice .bible-study-details {
-  display: none !important;
-}
-.display-mode-panel h2 { margin-top: 0; }
-.display-mode-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .75rem;
-  margin-top: .75rem;
-}
-.display-mode-option {
-  display: grid;
-  gap: .35rem;
-  text-align: left;
-  min-height: 64px;
-  padding: .9rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-}
-.display-mode-option.active {
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
-}
-@media (max-width: 560px) {
-  .display-mode-switch { grid-template-columns: 1fr; }
-}
+/* Una sola modalità: le azioni secondarie stanno in «Altro» o in
+   pannelli chiusi apribili, mai nascoste del tutto. */
 
 /* Proposta 20: Oggi come unica porta + ricerca unica da ovunque.
-   Le porte restano visibili anche in modalità Semplice: sono la via
-   principale, non un pannello avanzato. */
+   Le porte sono la via principale e restano sempre visibili. */
 .home-doors h2 { margin-top: 0; }
 .home-doors-grid {
   display: grid;
@@ -4138,3 +4099,9 @@ body.mode-semplice .bible-study-details {
   outline: 3px solid var(--accent); outline-offset: 2px;
 }
 @media print { .proto-overlay { display: none !important; } }
+
+/* Una sola modalità: pausa/ricomincia e contesto Assistente sempre visibili. */
+.session-pause-row { margin-top: .75rem; }
+.session-pause-row .btn { min-height: 44px; }
+.assistant-context-line { font-size: .92rem; }
+.assistant-context-line .btn { min-height: 44px; }

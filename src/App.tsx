@@ -35,7 +35,6 @@ import type { StudySearchResult } from './lib/studySearch'
 import { resolveEvening } from './lib/eveningMode'
 import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes'
 import { navGroupForView, visibleNavGroups, type NavGroup, type NavGroupId } from './lib/navGroups'
-import { normalizeDisplayMode } from './lib/displayMode'
 import { WelcomeGuide } from './components/WelcomeGuide'
 import { DesignPrototype } from './components/DesignPrototype'
 import { hasUserData, shouldShowWelcomeGuide } from './lib/onboarding'
@@ -229,14 +228,6 @@ export default function App() {
     document.title = settings.brandName
   }, [settings.theme, settings.brandName, evening])
 
-  // Modalità Semplice/Completa: la classe sul body fa sparire ovunque i
-  // pannelli avanzati (vedi index.css). I dati non si toccano.
-  const displayMode = normalizeDisplayMode(settings.displayMode)
-  useEffect(() => {
-    document.body.classList.toggle('mode-semplice', displayMode === 'semplice')
-    document.body.classList.toggle('mode-completa', displayMode === 'completa')
-    document.body.dataset.displayMode = displayMode
-  }, [displayMode])
 
   useEffect(() => {
     const boot = () => {

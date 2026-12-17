@@ -1,4 +1,4 @@
-/** Sincronizzazione unica semplificata: una strada consigliata, il resto in avanzate. */
+/** Sincronizzazione unica: una strada consigliata, l'altra in un pannello chiuso. */
 
 export type SyncRoute = 'icloud' | 'chiave' | 'nessuna'
 

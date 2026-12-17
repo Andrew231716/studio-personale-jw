@@ -29,7 +29,7 @@ test('3. Home alleggerita: titolo grande, una scheda Oggi, backup riga discreta'
 
 test('4. Impostazioni elenco corto: 4 voci, tutto raggiungibile', () => {
   const settings = read('src/views/ImpostazioniView.tsx')
-  for (const label of ['Aspetto', 'I tuoi dati', 'Sincronizzazione', 'Avanzate']) {
+  for (const label of ['Aspetto', 'I tuoi dati', 'Sincronizzazione', 'Altre impostazioni']) {
     assert.ok(settings.includes(`<strong>${label}</strong>`), `voce «${label}»`)
   }
   assert.ok(settings.includes('Tutte le impostazioni'), 'ritorno all’elenco')
@@ -66,8 +66,8 @@ test('5. Assistente solo chat: campo grande, esempi, fonti piccole', () => {
   assert.ok(assistant.includes('assistant-examples'), 'domande esempio a chat vuota')
   assert.ok(assistant.includes('assistant-sources'), 'fonti piccole sotto la risposta')
   assert.ok(
-    assistant.includes('Motore e chiavi (Impostazioni → Avanzate)'),
-    'motore e chiavi solo in Impostazioni → Avanzate',
+    assistant.includes('Motore e chiavi (Impostazioni → Altre impostazioni)'),
+    'motore e chiavi solo in Impostazioni → Altre impostazioni',
   )
   assert.ok(!assistant.includes('ai-provider'), 'niente scelta motore nella chat')
   assert.ok(!assistant.includes('type="password"'), 'niente campi chiave nella chat')

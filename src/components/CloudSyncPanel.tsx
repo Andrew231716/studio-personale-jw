@@ -134,7 +134,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
         Se attivi il cloud, l’app salva online appunti, diario, chat AI, bozze, materiali
         e impostazioni di studio per ritrovarli sugli altri dispositivi. Conserva la chiave
         di sincronizzazione in un posto sicuro. Le chiavi API (Gemini/Groq/…) si sincronizzano
-        solo se le attivi in Impostazioni → Avanzate.
+        solo se le attivi in Impostazioni → Altre impostazioni.
       </p>
 
       {hasSavedKey ? (

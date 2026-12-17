@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BookmarkPlus } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { confirmInApp } from '../components/confirmInApp'
 import { JwOpenButtons } from '../components/JwOpenButtons'
 import { NarrateButton } from '../components/NarrateButton'
 import { SectionProgress } from '../components/SectionProgress'
@@ -204,11 +205,18 @@ export function AssistenteView() {
             </button>
             )}
           <button type="button" onClick={() => setView('impostazioni')}>
-            Motore e chiavi (Impostazioni → Avanzate)
+            Motore e chiavi (Impostazioni → Altre impostazioni)
           </button>
           <button
             type="button" className="danger"
-            onClick={() => {
+            onClick={async () => {
+              const ok = await confirmInApp({
+                title: 'Pulire la chat?',
+                message: 'Le domande e le risposte di questa chat verranno cancellate. I tuoi studi nel Quaderno non si toccano.',
+                confirmLabel: 'Pulisci chat',
+                danger: true,
+              })
+              if (!ok) return
               clearAi()
               setSections([])
               setQueriesUsed([])
@@ -220,41 +228,6 @@ export function AssistenteView() {
           </AltroMenu>
 
         </div>
-
-        {showContext && (
-        <div className="grid-2" style={{ marginBottom: '0.75rem' }}>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="ai-ctx-topic">Contesto argomento</label>
-            <select
-              id="ai-ctx-topic"
-              value={ctxTopicId}
-              onChange={(e) => setCtxTopicId(e.target.value)}
-            >
-              <option value="">Nessuno</option>
-              {topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="ai-ctx-decision">Contesto decisione</label>
-            <select
-              id="ai-ctx-decision"
-              value={ctxDecisionId}
-              onChange={(e) => setCtxDecisionId(e.target.value)}
-            >
-              <option value="">Nessuna</option>
-              {decisions.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        )}
 
         <div className="chat">
           {messages.length === 0 && (
@@ -313,6 +286,64 @@ export function AssistenteView() {
           <p className="muted" style={{ margin: '0.65rem 0 0' }}>
             {searchError}
           </p>
+        )}
+
+        <div
+          className="row assistant-context-line"
+          style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.9rem', alignItems: 'center' }}
+          role="status"
+        >
+          <span className="muted">
+            Contesto:{' '}
+            {topic || decision
+              ? [topic ? `argomento «${topic.title}»` : '', decision ? `decisione «${decision.title}»` : '']
+                  .filter(Boolean)
+                  .join(' · ')
+              : 'nessuno'}
+            {' '}— la domanda viene inviata con questo contesto.
+          </span>
+          <button
+            type="button"
+            className="btn discreto small"
+            aria-expanded={showContext}
+            onClick={() => setShowContext((value) => !value)}
+          >
+            {showContext ? 'Nascondi' : 'Cambia'}
+          </button>
+        </div>
+        {showContext && (
+        <div className="grid-2" style={{ marginTop: '0.75rem' }}>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="ai-ctx-topic">Contesto argomento</label>
+            <select
+              id="ai-ctx-topic"
+              value={ctxTopicId}
+              onChange={(e) => setCtxTopicId(e.target.value)}
+            >
+              <option value="">Nessuno</option>
+              {topics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="ai-ctx-decision">Contesto decisione</label>
+            <select
+              id="ai-ctx-decision"
+              value={ctxDecisionId}
+              onChange={(e) => setCtxDecisionId(e.target.value)}
+            >
+              <option value="">Nessuna</option>
+              {decisions.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         )}
 
         <div className="field" style={{ marginTop: '0.9rem' }}>

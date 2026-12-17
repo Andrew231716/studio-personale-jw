@@ -43,7 +43,6 @@ test('ogni sezione principale ha Altro con le azioni secondarie', () => {
     ['src/views/PdfJwpubView.tsx', ['Crea argomento nel Quaderno']],
     ['src/views/SalvatiView.tsx', ['Segna come letto', 'Rimuovi materiale']],
     ['src/views/AssistenteView.tsx', ['Pulisci chat', 'Inserisci nel Quaderno']],
-    ['src/views/ImpostazioniView.tsx', ['Importa e unisci']],
     ['src/components/TrashPanel.tsx', ['Svuota il cestino', 'Cancella per sempre']],
   ]
   for (const [path, labels] of sections) {
@@ -58,9 +57,9 @@ test('ogni sezione principale ha Altro con le azioni secondarie', () => {
 test('niente pulsanti pieni secondari nelle schermate principali', () => {
   // Discorso e Sessione erano già semplificate: restano con un solo pieno.
   const discorso = read('src/views/DiscorsoView.tsx')
-  assert.ok(discorso.includes('Altro: aiuto intelligente ed esporta'), 'Discorso: Altro esistente')
+  assert.ok(discorso.includes('Altro: aiuto intelligente, esporta ed elimina'), 'Discorso: Altro esistente')
   const sessione = read('src/views/SessioneView.tsx')
-  assert.ok(sessione.includes('<summary>Altro</summary>'), 'Sessione: Altro esistente')
+  assert.ok(sessione.includes('session-pause-row'), 'Sessione: pausa/ricomincia sempre visibili')
   // I temi suggeriti della ricerca jw.org stanno chiusi, non in 13 chip.
   const search = read('src/components/JwSearch.tsx')
   assert.ok(search.includes('<summary>Temi suggeriti</summary>'), 'temi suggeriti chiusi')

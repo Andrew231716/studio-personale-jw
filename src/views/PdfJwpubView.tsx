@@ -270,7 +270,7 @@ export function PdfJwpubView() {
               </button>
             </div>
             <details className="step-altro" style={{ marginTop: '0.5rem' }}>
-              <summary>Altro</summary>
+              <summary>Altro: altre azioni per il PDF</summary>
               <div className="step-altro-body">
                 <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <button
@@ -310,7 +310,7 @@ export function PdfJwpubView() {
               solo immagini, prima applica OCR.
             </p>
             <details className="step-altro" style={{ marginTop: '0.5rem' }}>
-              <summary>Altro</summary>
+              <summary>Altro: altre azioni per il PDF</summary>
               <div className="step-altro-body">
                 <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <button className="btn discreto" type="button" onClick={createTopicFromExtract}>

@@ -276,9 +276,9 @@ test('vista Discorso: due sezioni, creazione, sposta, lista prima dell’editor'
   assert.ok(phone.indexOf('"elenco"') < phone.indexOf('"editor"'))
   // Spazio in fondo sul telefono per barra menu e barra registrazione.
   assert.match(phone, /\.discourse-page\s*\{[^}]*padding-bottom/)
-  // In Semplice le nuove funzioni essenziali non spariscono.
-  assert.ok(!css.includes('mode-semplice .discourse-list-panel'))
-  assert.ok(!css.includes('mode-semplice .discourse-sections-intro'))
+  // Una sola modalità: nessuna regola nasconde le funzioni essenziali.
+  assert.ok(!css.includes('discourse-list-panel {\n  display: none'))
+  assert.ok(!css.includes('mode-semplice') && !css.includes('mode-completa'))
   // Ascoltati: la registrazione non detta negli appunti.
   assert.match(view, /dictate = discourseKindOf\(note\) === 'mio'/)
   const capture = read('../src/lib/discourseCapture.ts')

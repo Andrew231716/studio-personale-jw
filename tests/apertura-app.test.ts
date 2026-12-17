@@ -659,14 +659,14 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.equal(jw.store.getState().topics.length, 0)
     assert.equal(jw.store.getState().trash.length, 1)
     await clickNav(window, 'Altro', 'Impostazioni')
-    // Elenco corto: Aspetto / I tuoi dati / Sincronizzazione / Avanzate.
+    // Elenco corto: Aspetto / I tuoi dati / Sincronizzazione / Altre impostazioni.
     await waitFor(window, () => text(window).includes('I tuoi dati'), 'elenco corto Impostazioni')
     const settingsEntries = [
       ...window.document.querySelectorAll('.settings-entry strong'),
     ].map((b) => (b.textContent || '').trim())
     assert.deepEqual(
       settingsEntries,
-      ['Aspetto', 'I tuoi dati', 'Sincronizzazione', 'Avanzate'],
+      ['Aspetto', 'I tuoi dati', 'Sincronizzazione', 'Altre impostazioni'],
       'quattro voci in Impostazioni',
     )
     await clickButton(window, 'I tuoi dati')
@@ -733,7 +733,9 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       text(window).includes('rafforzare la mia fede'),
       'domande esempio a chat vuota',
     )
-    assert.ok(!text(window).includes('Motore AI'), 'motore solo in Impostazioni → Avanzate')
+    assert.ok(!text(window).includes('Motore AI'), 'motore solo in Impostazioni → Altre impostazioni')
+    assert.ok(text(window).includes('Contesto:'), 'riga contesto sempre visibile in Assistente')
+    assert.ok(text(window).includes('Cambia'), 'contesto cambiabile prima di inviare')
     for (const view of ['argomenti', 'decisioni', 'discorso', 'salvati', 'studio', 'ministero', 'lettureBibbia', 'videoStudio', 'pdfJwpub', 'diario', 'home']) {
       jw.store.setState({ view })
       await new Promise((resolve) => setTimeout(resolve, 250))
@@ -748,11 +750,12 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
   }
 })
 
-test('19 · interruttore Semplice/Completa toccato davvero in Impostazioni', async () => {
-  const dom = openApp()
+test('19 · una sola modalità: vecchia preferenza ignorata, niente nascosto', async () => {
+  // Seed con la vecchia preferenza «semplice» salvata: deve essere
+  // ignorata, senza interruttore e senza funzioni nascoste (390px).
+  const dom = openApp(true, { displayMode: 'semplice', welcomeGuideDone: true })
   const { window } = dom
   try {
-    // Il CSS vero dell'app, per vedere cosa sparisce davvero in Semplice.
     const style = window.document.createElement('style')
     style.textContent = readFileSync(join(root, 'src/index.css'), 'utf8')
     window.document.head.appendChild(style)
@@ -762,31 +765,99 @@ test('19 · interruttore Semplice/Completa toccato davvero in Impostazioni', asy
       'menu principale',
     )
     await waitFor(window, () => text(window).includes('Lettura del giorno'), 'Home pronta')
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    assert.equal(window.innerWidth, 390)
+    // Oggi: programma e ultima sessione raggiungibili da Altro chiuso.
+    const homeAltro = [...window.document.querySelectorAll('summary')].find((el) =>
+      (el.textContent || '').includes('programma, ultima sessione'),
+    ) as HTMLElement | undefined
+    assert.ok(homeAltro, 'Altro di Oggi con programma e ultima sessione')
+    assert.notEqual(window.getComputedStyle(homeAltro!).display, 'none', 'Altro di Oggi visibile')
+    await new Promise((resolve) => setTimeout(resolve, 300))
     await clickNav(window, 'Altro', 'Impostazioni')
-    await waitFor(window, () => text(window).includes('Come vuoi vedere l’app?'), 'interruttore modalità')
-    // Default Semplice: classe sul body e voce Avanzate nascosta.
-    assert.ok(window.document.body.classList.contains('mode-semplice'), 'parte in Semplice')
-    const avanzate = () =>
-      [...window.document.querySelectorAll('button')].find((b) =>
-        (b.textContent || '').includes('Motore AI e chiavi'),
-      ) as HTMLButtonElement
-    assert.equal(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate nascosta in Semplice')
-    // Tocco Completa: Avanzate torna visibile.
-    await clickButton(window, 'Completa')
-    await waitFor(window, () => window.document.body.classList.contains('mode-completa'), 'modalità Completa')
-    assert.notEqual(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate visibile in Completa')
-    // Tocco Semplice: sparisce di nuovo, interruttore sempre raggiungibile.
-    await clickButton(window, 'Semplice')
-    await waitFor(window, () => window.document.body.classList.contains('mode-semplice'), 'di nuovo Semplice')
-    assert.equal(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate nascosta di nuovo')
-    assert.ok(text(window).includes('Come vuoi vedere l’app?'), 'interruttore sempre visibile')
-    // Diario in Semplice: niente menu statistiche/condivisione/esportazione.
+    await waitFor(window, () => text(window).includes('Altre impostazioni'), 'Impostazioni')
+    assert.ok(!text(window).includes('Come vuoi vedere l’app?'), 'nessun interruttore modalità')
+    assert.ok(!window.document.querySelector('.display-mode-switch'), 'nessun interruttore nel DOM')
+    assert.ok(!window.document.body.classList.contains('mode-semplice'), 'nessuna classe modalità')
+    assert.ok(!window.document.body.classList.contains('mode-completa'), 'nessuna classe modalità')
+    assert.equal(window.document.body.dataset.displayMode, undefined, 'nessun dataset modalità')
+    const altre = [...window.document.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('Di solito non serve toccarle'),
+    ) as HTMLButtonElement
+    assert.ok(altre, 'voce Altre impostazioni presente')
+    assert.notEqual(window.getComputedStyle(altre).display, 'none', 'Altre impostazioni visibile')
+    // Il tocco cambia davvero schermata: chiavi, funzioni e lingua dentro.
+    altre.click()
+    await waitFor(window, () => text(window).includes('Funzioni attive'), 'Altre impostazioni aperta')
+    assert.ok(text(window).includes('Motore AI, chiavi e voce'), 'chiavi AI raggiungibili')
+    assert.ok(text(window).includes('Personalizzazione'), 'lingua raggiungibile')
+    await clickButton(window, 'Tutte le impostazioni')
+    await waitFor(window, () => text(window).includes('Guida di benvenuto'), 'ritorno elenco')
+    assert.ok(!text(window).includes('Guarda il prototipo'), 'prototipo non prominente in elenco')
+
+    // Diario: statistiche/condivisione/export raggiungibili da Altro.
     await clickNav(window, 'Altro', 'Diario')
     await waitFor(window, () => text(window).includes('Sessioni già fatte'), 'Diario aperto')
-    const diarioAltro = window.document.querySelector('.altro-menu.advanced-only')
-    assert.ok(diarioAltro, 'menu avanzato del Diario presente nel codice')
-    assert.equal(window.getComputedStyle(diarioAltro!).display, 'none', 'menu avanzato nascosto in Semplice')
+    const diarioAltro = [...window.document.querySelectorAll('button')].find((b) =>
+      (b.getAttribute('aria-label') || '').includes('altre azioni nel Diario'),
+    ) as HTMLButtonElement
+    assert.ok(diarioAltro, 'menu Altro del Diario presente')
+    assert.notEqual(window.getComputedStyle(diarioAltro).display, 'none', 'Altro Diario visibile')
+    diarioAltro.click()
+    await clickButton(window, 'La tua costanza')
+    await waitFor(window, () => text(window).includes('Sessioni totali'), 'statistiche Diario visibili')
+
+    const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
+    // Video: trascrizioni salvate raggiungibili dal pannello Altro.
+    jw.store.setState({
+      savedVideoTranscripts: [
+        {
+          id: 'video-salvato',
+          title: 'Video salvato di prova',
+          lank: 'pub-test',
+          sourceUrl: 'https://www.jw.org/it/biblioteca/video/',
+          language: 'I',
+          cues: [{ start: '00:00', end: '00:05', text: 'Testo' }],
+          transcript: 'Testo della trascrizione salvata',
+          timedText: '',
+          rangeStartSec: 0,
+          rangeEndSec: 5,
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      view: 'videoStudio',
+    })
+    await waitFor(
+      window,
+      () => text(window).includes('trascrizioni salvate e video da scegliere'),
+      'pannello trascrizioni salvate',
+    )
+    const videoSummary = [...window.document.querySelectorAll('summary')].find((el) =>
+      (el.textContent || '').includes('trascrizioni salvate'),
+    ) as HTMLElement
+    assert.notEqual(window.getComputedStyle(videoSummary).display, 'none', 'trascrizioni salvate visibili')
+    videoSummary.click()
+    await waitFor(window, () => text(window).includes('Video salvato di prova'), 'trascrizione salvata aperta')
+
+    // Discorso: elimina raggiungibile dal pannello Altro.
+    const discourseId = jw.store.getState().addDiscourseNote('Discorso di prova')
+    assert.ok(discourseId, 'discorso creato')
+    jw.store.setState({ view: 'discorso' })
+    await waitFor(
+      window,
+      () => text(window).includes('aiuto intelligente, esporta ed elimina'),
+      'pannello Altro del Discorso',
+    )
+    const discorsoSummary = [...window.document.querySelectorAll('summary')].find((el) =>
+      (el.textContent || '').includes('esporta ed elimina'),
+    ) as HTMLElement
+    assert.notEqual(window.getComputedStyle(discorsoSummary).display, 'none', 'Altro Discorso visibile')
+    discorsoSummary.click()
+    await waitFor(window, () => text(window).includes('Elimina discorso'), 'elimina discorso raggiungibile')
+    const elimina = [...window.document.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('Elimina discorso'),
+    ) as HTMLButtonElement
+    assert.notEqual(window.getComputedStyle(elimina).display, 'none', 'elimina discorso visibile')
     assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
   } finally {
     window.close()
@@ -863,7 +934,20 @@ test('22 · prototipo nuovo aspetto: si apre da Impostazioni, cinque schermate, 
       'menu principale',
     )
     await clickNav(window, 'Altro', 'Impostazioni')
-    await waitFor(window, () => text(window).includes('Guarda il prototipo'), 'prototipo in Impostazioni')
+    await waitFor(window, () => text(window).includes('Altre impostazioni'), 'Impostazioni')
+    assert.ok(!text(window).includes('Guarda il prototipo'), 'prototipo non prominente')
+    await clickButton(window, 'Altre impostazioni')
+    await waitFor(
+      window,
+      () => text(window).includes('Prototipo del nuovo aspetto'),
+      'prototipo in Altre impostazioni',
+    )
+    const protoSummary = [...window.document.querySelectorAll('summary')].find(
+      (el) => (el.textContent || '').trim() === 'Prototipo del nuovo aspetto',
+    ) as HTMLElement
+    assert.ok(protoSummary, 'pannello prototipo chiuso')
+    protoSummary.click()
+    await waitFor(window, () => text(window).includes('Guarda il prototipo'), 'prototipo apribile')
     const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
     const before = JSON.stringify(
       (jw.store.getState() as unknown as { settings: unknown }).settings,
@@ -907,7 +991,7 @@ test('22 · prototipo nuovo aspetto: si apre da Impostazioni, cinque schermate, 
   }
 })
 
-test('aspetto in Impostazioni: tema e modalità cambiano subito a schermo, anche con lettura serale attiva', async () => {
+test('aspetto in Impostazioni: tema cambia subito a schermo, anche con lettura serale attiva', async () => {
   // Lettura serale attiva (come di notte): prima il tocco sul tema
   // salvava la scelta ma i colori restavano quelli serali, senza
   // nessun cambiamento visibile («non cambia nulla»).
@@ -927,16 +1011,13 @@ test('aspetto in Impostazioni: tema e modalità cambiano subito a schermo, anche
       'menu principale',
     )
     await clickNav(window, 'Altro', 'Impostazioni')
-    await waitFor(window, () => text(window).includes('Come vuoi vedere l’app?'), 'Impostazioni')
-    // Modalità: Completa fa comparire Avanzate, Semplice la nasconde.
-    const avanzate = () =>
-      [...window.document.querySelectorAll('button')].find((b) =>
-        (b.textContent || '').includes('Motore AI e chiavi'),
-      ) as HTMLButtonElement
-    assert.equal(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate nascosta in Semplice')
-    await clickButton(window, 'Completa')
-    await waitFor(window, () => window.document.body.classList.contains('mode-completa'), 'Completa')
-    assert.notEqual(window.getComputedStyle(avanzate()).display, 'none', 'Avanzate visibile in Completa')
+    await waitFor(window, () => text(window).includes('Altre impostazioni'), 'Impostazioni')
+    // Vecchia preferenza «semplice» nel seed: ignorata, niente nascosto.
+    assert.ok(!text(window).includes('Come vuoi vedere l’app?'), 'nessun interruttore modalità')
+    const altre = [...window.document.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('Di solito non serve toccarle'),
+    ) as HTMLButtonElement
+    assert.notEqual(window.getComputedStyle(altre).display, 'none', 'Altre impostazioni visibile')
     // Aspetto → Tema, con lettura serale attiva: avviso chiaro prima del tocco.
     await clickButton(window, 'Aspetto')
     await waitFor(window, () => text(window).includes('Tre temi curati'), 'schede tema')
@@ -957,7 +1038,7 @@ test('aspetto in Impostazioni: tema e modalità cambiano subito a schermo, anche
     const saved = JSON.parse(window.localStorage.getItem('studio-personale-jw-v1') || '{}')
     assert.equal(saved.state.settings.theme.preset, 'chiaro', 'tema salvato')
     assert.equal(saved.state.settings.theme.eveningMode, 'mai', 'lettura serale spenta salvata')
-    assert.equal(saved.state.settings.displayMode, 'completa', 'modalità salvata')
+    assert.equal(saved.state.settings.displayMode, 'semplice', 'vecchia preferenza conservata e ignorata')
     assert.ok(!text(window).includes('Qualcosa è andato storto'), 'nessuna schermata d’errore')
   } finally {
     window.close()

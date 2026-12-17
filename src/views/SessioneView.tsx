@@ -245,10 +245,10 @@ export function SessioneView() {
               Sessione rapida
             </button>
             <button className="btn discreto" type="button" onClick={() => startSession((selectedTopicId ?? focusTopic?.id) || null, 'completa')}>
-              Sessione completa
+              Sessione guidata
             </button>
           </div>
-          <p className="muted">Rapida: leggi, rifletti, applica. Completa: otto passi guidati.</p>
+          <p className="muted">Rapida: leggi, rifletti, applica. Guidata: otto passi, uno alla volta.</p>
 
           {lastLog && (
             <div className="footnote">
@@ -525,11 +525,10 @@ export function SessioneView() {
           </div>
         )}
 
-        <details className="session-more session-altro">
-          <summary>Altro</summary>
+        <div className="session-pause-row">
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             <button className="btn secondary small" type="button" onClick={() => setView('home')}>
-              Salva e torna alla Home
+              Pausa: salva e torna a Oggi
             </button>
             <button
               className="btn secondary small"
@@ -544,11 +543,11 @@ export function SessioneView() {
                 if (ok) abandonSession()
               }}
             >
-              Inizia una nuova sessione
+              Ricomincia da capo
             </button>
           </div>
-          <p className="muted">Gli appunti si salvano da soli, passo dopo passo.</p>
-        </details>
+          <p className="muted">Pausa: gli appunti si salvano da soli, passo dopo passo, e ritrovi la sessione quando torni.</p>
+        </div>
       </section>
 
       <div className="session-bottom-bar">
