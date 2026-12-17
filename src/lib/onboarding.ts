@@ -21,7 +21,7 @@ export const WELCOME_STEPS = [
 
 /** Sezioni facoltative che si possono spegnere nella guida.
  * Spente non si perdono: si riaccendono rivedendo la guida da
- * Impostazioni, oppure in Completa → Avanzate → Funzioni. */
+ * Impostazioni → Altre impostazioni → Funzioni attive. */
 export const WELCOME_OPTIONAL_SECTIONS: Array<{
   key: keyof FeatureFlags
   label: string

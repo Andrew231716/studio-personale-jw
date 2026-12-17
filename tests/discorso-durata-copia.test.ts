@@ -440,7 +440,7 @@ test('export testo: durata onesta, nessun minuto inventato', () => {
   assert.match(source, /obiettivo \$\{s\.minutes\} min/)
 })
 
-test('vista Discorso: durata, copia, pausa/annulla e Riprova raggiungibili in Semplice', () => {
+test('vista Discorso: durata, copia, pausa/annulla e Riprova sempre raggiungibili', () => {
   const view = read('../src/views/DiscorsoView.tsx')
   const css = read('../src/index.css')
   const button = read('../src/components/CopyTextButton.tsx')
@@ -466,15 +466,8 @@ test('vista Discorso: durata, copia, pausa/annulla e Riprova raggiungibili in Se
   assert.match(view, /inputMode="numeric"/)
   assert.ok(!view.includes('Number(e.target.value) || 1'), 'obiettivo svuotabile')
   assert.ok(!view.includes('<details className="stack" open>'), 'trascrizioni chiuse di default')
-  // In Semplice le nuove funzioni non spariscono.
-  for (const hidden of [
-    'mode-semplice .discourse-copy-row',
-    'mode-semplice .discourse-duration-field',
-    'mode-semplice .discourse-mic-error',
-    'mode-semplice .copy-text',
-  ]) {
-    assert.ok(!css.includes(hidden), `${hidden} non deve nascondere funzioni`)
-  }
+  // Una sola modalità: le nuove funzioni non spariscono mai.
+  assert.ok(!css.includes('mode-semplice') && !css.includes('mode-completa'), 'nessuna classe modalità che nasconde funzioni')
   // Conferma copia e fallback selezione/share, mai errore tecnico.
   assert.ok(button.includes('Copiato ✓'))
   assert.ok(button.includes('aria-live="polite"'))

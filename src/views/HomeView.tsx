@@ -269,7 +269,7 @@ export function HomeView() {
       </section>
 
       <details className="home-more">
-        <summary>Altro</summary>
+        <summary>Altro: programma, ultima sessione e video recenti</summary>
         <div className="stack home-more-body">
       <section className={`hero ${settings.theme.heroStyle === 'morbido' ? 'morbido' : ''}`}>
         <img className="hero-logo" src="/logo.svg" alt="" width={56} height={56} />

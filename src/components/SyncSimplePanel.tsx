@@ -15,7 +15,7 @@ import { useAppStore } from '../store/useAppStore'
 
 /**
  * Sincronizzazione unica semplificata: una strada consigliata in grande,
- * l'altra nelle opzioni avanzate. Non spegne niente di già attivo.
+ * l'altra in un pannello chiuso. Non spegne niente di già attivo.
  * In più: cronologia versioni locale ripristinabile.
  */
 export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'versions' } = {}) {
@@ -33,12 +33,12 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
 
   const recommendedPanel =
     recommendation.recommended === 'icloud' ? <ICloudSyncPanel /> : <CloudSyncPanel />
-  const advancedPanel =
+  const otherPanel =
     recommendation.recommended === 'icloud' ? <CloudSyncPanel /> : <ICloudSyncPanel />
-  const advancedLabel =
+  const otherLabel =
     recommendation.recommended === 'icloud'
-      ? 'Altra strada: chiave di sincronizzazione (avanzate)'
-      : 'Altra strada: iCloud (avanzate)'
+      ? 'Altra strada: chiave di sincronizzazione'
+      : 'Altra strada: iCloud'
 
   async function handleRestore(version: SavedVersion) {
     const ok = await confirmInApp({
@@ -70,13 +70,13 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
 
       {recommendedPanel}
 
-      <details className="panel study-options advanced-only">
-        <summary>{advancedLabel}</summary>
+      <details className="panel study-options">
+        <summary>{otherLabel}</summary>
         <p className="muted">
           Serve solo in casi particolari. Se l’hai già attiva, continua a funzionare: qui non si
           spegne niente.
         </p>
-        {advancedPanel}
+        {otherPanel}
       </details>
         </>
       )}

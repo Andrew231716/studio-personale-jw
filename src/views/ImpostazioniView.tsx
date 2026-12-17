@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, BookOpen, Download, Square, Upload } from 'lucide-react'
-import { AltroMenu } from '../components/AltroMenu'
 import { SyncSimplePanel } from '../components/SyncSimplePanel'
 import { TrashPanel } from '../components/TrashPanel'
 import {
@@ -43,7 +42,6 @@ import { useAppStore, VIEW_LABELS } from '../store/useAppStore'
 import { HowItWorks } from '../components/HowItWorks'
 import { eveningLabel, resolveEvening } from '../lib/eveningMode'
 import { CALM_THEMES, resolveCalmThemeId } from '../lib/calmThemes'
-import { DISPLAY_MODE_OPTIONS, normalizeDisplayMode } from '../lib/displayMode'
 
 const FEATURE_KEYS: Array<keyof FeatureFlags> = [
   'home',
@@ -73,7 +71,7 @@ export function ImpostazioniView() {
   const updateTheme = useAppStore((s) => s.updateTheme)
   const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
-  const [section, setSection] = useState<null | 'aspetto' | 'dati' | 'sync' | 'avanzate'>(null)
+  const [section, setSection] = useState<null | 'aspetto' | 'dati' | 'sync' | 'altre'>(null)
   const [backupMsg, setBackupMsg] = useState('')
   const [lastBackup, setLastBackup] = useState(() => getLastBackupAt())
   const [backupBusy, setBackupBusy] = useState(false)
@@ -217,32 +215,6 @@ export function ImpostazioniView() {
       </div>
       {section === null ? (
         <>
-          <section className="panel display-mode-panel" aria-label="Modalità dell’app">
-            <h2>Come vuoi vedere l’app?</h2>
-            <p className="muted">
-              In <strong>Semplice</strong> vedi solo le cose principali, in ogni sezione.
-              In <strong>Completa</strong> vedi anche statistiche, esportazioni e opzioni
-              avanzate. I tuoi studi non cambiano: puoi passare da una all’altra quando vuoi.
-            </p>
-            <div className="display-mode-switch" role="radiogroup" aria-label="Modalità Semplice o Completa">
-              {DISPLAY_MODE_OPTIONS.map((option) => {
-                const active = normalizeDisplayMode(settings.displayMode) === option.id
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`display-mode-option${active ? ' active' : ''}`}
-                    onClick={() => updateSettings({ displayMode: option.id })}
-                  >
-                    <strong>{option.label}{active ? ' · attiva' : ''}</strong>
-                    <span className="muted">{option.description}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
           <section className="panel" aria-label="Guida di benvenuto">
             <h2>Guida di benvenuto</h2>
             <p className="muted">
@@ -255,21 +227,6 @@ export function ImpostazioniView() {
               onClick={() => setWelcomeGuideForced(true)}
             >
               Rivedi la guida
-            </button>
-          </section>
-          <section className="panel" aria-label="Prototipo del nuovo aspetto">
-            <h2>Prototipo del nuovo aspetto</h2>
-            <p className="muted">
-              Cinque schermate nuove da guardare e giudicare: Oggi, Studia,
-              Quaderno, Prepara e Altro. È solo un’anteprima: non cambia
-              nulla nei tuoi studi e si esce quando vuoi.
-            </p>
-            <button
-              type="button"
-              className="btn discreto"
-              onClick={() => setDesignPrototypeOpen(true)}
-            >
-              Guarda il prototipo
             </button>
           </section>
           <nav className="settings-list" aria-label="Categorie delle impostazioni">
@@ -294,10 +251,10 @@ export function ImpostazioniView() {
               </span>
               <span aria-hidden="true">›</span>
             </button>
-            <button type="button" className="settings-entry advanced-only" onClick={() => setSection('avanzate')}>
+            <button type="button" className="settings-entry" onClick={() => setSection('altre')}>
               <span>
-                <strong>Avanzate</strong>
-                <span className="muted">Motore AI e chiavi, funzioni, ordine del menu</span>
+                <strong>Altre impostazioni</strong>
+                <span className="muted">Di solito non serve toccarle: motore AI e chiavi, funzioni, lingua</span>
               </span>
               <span aria-hidden="true">›</span>
             </button>
@@ -323,7 +280,7 @@ export function ImpostazioniView() {
                   ? 'I tuoi dati'
                   : section === 'sync'
                     ? 'Sincronizzazione'
-                    : 'Avanzate'}
+                    : 'Altre impostazioni'}
             </h2>
           </div>
           {section === 'aspetto' && (
@@ -471,16 +428,6 @@ export function ImpostazioniView() {
       <section className="panel">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <h2 id="settings-data">Backup degli studi</h2>
-          <AltroMenu ariaLabel="Altro: altre azioni per il backup">
-            <button type="button" disabled={backupBusy} onClick={() => fileRef.current?.click()}>
-              <Upload size={16} />{' '}
-              {backupBusy
-                ? 'Importo…'
-                : importMode === 'merge'
-                  ? 'Importa e unisci'
-                  : 'Importa e sostituisci'}
-            </button>
-          </AltroMenu>
         </div>
         {lastBackup && <p className="muted">Ultima copia salvata · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
         <p className="lede">
@@ -501,6 +448,19 @@ export function ImpostazioniView() {
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn accent" type="button" onClick={() => void exportBackup()}>
             <Download size={16} /> Esporta backup JSON
+          </button>
+          <button
+            className="btn secondary"
+            type="button"
+            disabled={backupBusy}
+            onClick={() => fileRef.current?.click()}
+          >
+            <Upload size={16} />{' '}
+            {backupBusy
+              ? 'Importo…'
+              : importMode === 'merge'
+                ? 'Importa e unisci'
+                : 'Importa e sostituisci'}
           </button>
           <input
             ref={fileRef}
@@ -730,7 +690,7 @@ export function ImpostazioniView() {
             </>
           )}
           {section === 'sync' && <SyncSimplePanel part="sync" />}
-          {section === 'avanzate' && (
+          {section === 'altre' && (
             <>
       <details className="panel study-options settings-sub">
         <summary>Motore AI, chiavi e voce</summary>
@@ -1117,6 +1077,26 @@ export function ImpostazioniView() {
                 {notifMsg}
               </p>
             )}
+          </section>
+        </div>
+      </details>
+      <details className="panel study-options settings-sub">
+        <summary>Prototipo del nuovo aspetto</summary>
+        <div className="stack settings-sub-body">
+          <section className="study-settings-section" aria-label="Prototipo del nuovo aspetto">
+            <h2>Prototipo del nuovo aspetto</h2>
+            <p className="muted">
+              Cinque schermate nuove da guardare e giudicare: Oggi, Studia,
+              Quaderno, Prepara e Altro. È solo un’anteprima: non cambia
+              nulla nei tuoi studi e si esce quando vuoi.
+            </p>
+            <button
+              type="button"
+              className="btn discreto"
+              onClick={() => setDesignPrototypeOpen(true)}
+            >
+              Guarda il prototipo
+            </button>
           </section>
         </div>
       </details>

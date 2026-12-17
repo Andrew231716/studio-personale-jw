@@ -615,7 +615,11 @@ export type NarrationVoicePref =
 export type NarrationEnginePref = 'neural' | 'device'
 
 export interface AppSettings {
-  /** Semplice (default) nasconde i pannelli avanzati; Completa mostra tutto. */
+  /**
+   * @deprecated Vecchia preferenza di visualizzazione: resta solo per
+   * compatibilità con backup e sincronizzazioni vecchie. Viene ignorata:
+   * l'app ha una sola modalità e nessuna funzione è nascosta.
+   */
   displayMode?: 'semplice' | 'completa'
   /** Guida di benvenuto già vista o saltata: non si mostra più da sola. */
   welcomeGuideDone?: boolean

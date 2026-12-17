@@ -14,7 +14,6 @@ import { normalizeMinistryCards } from '../lib/ministryCards'
 import { normalizeReviewProgress } from '../lib/review'
 import { normalizeStudyPaths } from '../lib/studyPaths'
 import { normalizeDiscourseTrials } from '../lib/discourseTrials'
-import { normalizeDisplayMode } from '../lib/displayMode'
 import {
   normalizeTrash,
   pruneTrash,
@@ -74,7 +73,6 @@ const defaultTheme: ThemeConfig = {
 }
 
 const defaultSettings: AppSettings = {
-  displayMode: 'semplice',
   welcomeGuideDone: false,
   language: 'I',
   theme: defaultTheme,
@@ -367,7 +365,8 @@ export function mergeAppSettings(
   return {
     ...base,
     ...incoming,
-    displayMode: normalizeDisplayMode(incoming.displayMode ?? base.displayMode),
+    // displayMode (vecchia preferenza) passa dallo spread qui sopra e
+    // resta ignorata: una sola modalità, nessuna funzione nascosta.
     welcomeGuideDone: incoming.welcomeGuideDone ?? base.welcomeGuideDone ?? false,
     features: {
       ...base.features,
@@ -1241,9 +1240,7 @@ export const useAppStore = create<AppState>()(
             ...(p.settings || {}),
             // Impostazioni vecchie senza i campi nuovi: si completano con
             // i valori di partenza, mai undefined (es. density, eveningMode).
-            displayMode: normalizeDisplayMode(
-              p.settings?.displayMode ?? current.settings.displayMode,
-            ),
+            // displayMode vecchia: conservata dallo spread, ignorata.
             theme: {
               ...current.settings.theme,
               ...(p.settings?.theme || {}),
