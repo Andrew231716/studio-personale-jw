@@ -83,7 +83,7 @@ export function ScheduleNextStudy({
         ...patch,
       } as ScheduledStudy)
       setEditingId(null)
-      setFeedback('Evento aggiornato e .ics scaricato di nuovo.')
+      setFeedback('Evento aggiornato. Su iPhone si apre la richiesta di aggiungerlo al Calendario; se invece scarichi il file .ics, lo trovi in File, nella cartella Download.')
       return
     }
     const event: ScheduledStudy = {
@@ -100,7 +100,7 @@ export function ScheduleNextStudy({
     addSchedule(event)
     downloadAppleCalendarEvent(event)
     setFeedback(
-      'Evento salvato qui e scaricato come .ics: aprilo per aggiungerlo al Calendario Apple.',
+      'Evento salvato qui. Su iPhone si apre la richiesta di aggiungerlo al Calendario; se invece scarichi il file .ics, lo trovi in File, nella cartella Download, e da lì lo apri per aggiungerlo al Calendario Apple.',
     )
   }
 
@@ -284,7 +284,7 @@ export function ScheduleNextStudy({
                   type="button"
                   onClick={() => {
                     downloadAppleCalendarEvent(s)
-                    setFeedback('File .ics scaricato di nuovo.')
+                    setFeedback('Su iPhone si apre la richiesta di aggiungerlo al Calendario; se invece scarichi il file .ics, lo trovi in File, nella cartella Download.')
                   }}
                 >
                   <span className="row" style={{ gap: 6 }}>

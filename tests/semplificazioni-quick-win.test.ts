@@ -48,7 +48,7 @@ test('4. Impostazioni elenco corto: 4 voci, tutto raggiungibile', () => {
     '<summary>Ordine del menu</summary>',
     '<summary>Personalizzazione</summary>',
     '<summary>Promemoria</summary>',
-    'Esporta backup JSON',
+    'Salva / condividi backup (JSON)',
     'Importa e unisci',
     'Cancella tutti i dati locali',
   ]) {

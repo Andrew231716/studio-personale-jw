@@ -35,8 +35,6 @@ export function DiarioView() {
   const startSession = useAppStore((s) => s.startSession)
   const setActiveTopic = useAppStore((s) => s.setActiveTopic)
   const updateTopic = useAppStore((s) => s.updateTopic)
-  const updateDecision = useAppStore((s) => s.updateDecision)
-  const updateSessionLog = useAppStore((s) => s.updateSessionLog)
   const archiveTopic = useAppStore((s) => s.archiveTopic)
   const reopenTopic = useAppStore((s) => s.reopenTopic)
   const removeSessionLog = useAppStore((s) => s.removeSessionLog)
@@ -74,15 +72,17 @@ export function DiarioView() {
   const shareItems =
     shareKind === 'studio' ? topics : shareKind === 'decisione' ? decisions
     : shareKind === 'discorso' ? discourseNotes : ministryCards
+  const shareItem = shareItems.find((i) => i.id === shareId) || shareItems[0]
+  const sharePreview = shareItem ? buildShareCard(shareKind, shareItem) : null
   async function runShare() {
-    const item = shareItems.find((i) => i.id === shareId) || shareItems[0]
+    const item = shareItem
     if (!item || shareBusy) return
     setShareBusy(true); setShareMessage('')
     try {
-      const result = await shareCardPdf(buildShareCard(shareKind, item))
+      const result = await shareCardPdf(sharePreview || buildShareCard(shareKind, item))
       setShareMessage(result.message)
     } catch {
-      setShareMessage('Non sono riuscito a preparare il PDF. Riprova tra poco.')
+      setShareMessage('Non sono riuscito a preparare il PDF. Tocca di nuovo «Condividi come PDF» per riprovare.')
     } finally { setShareBusy(false) }
   }
 
@@ -163,60 +163,24 @@ export function DiarioView() {
     if (busy) return
     setBusy(kind)
     setFailedExport(null)
-    setMessage('Revisiono il documento prima dell’export…')
+    setMessage('Preparo il file: se serve sistemo grammatica e parole solo nel file, i tuoi dati restano come hai scritto…')
     try {
-      const { summary: revised, meta, topicPatches, decisionPatches, sessionPatches } =
+      // Revisione solo nella copia per il file: Diario, Quaderno e
+      // Decisioni salvati non vengono mai modificati dall'export.
+      const { summary: revised, meta } =
         await reviseSummaryForExport(summary, 'riepilogo', language)
-      for (const t of topicPatches) {
-        updateTopic(t.id, {
-          title: t.title,
-          interest: t.interest,
-          objectives: t.objectives,
-          reflections: t.reflections,
-          questions: t.questions,
-          practices: t.practices,
-        })
-      }
-      for (const d of decisionPatches) {
-        updateDecision(d.id, {
-          title: d.title,
-          context: d.context,
-          chosenDecision: d.chosenDecision,
-          honestMotivations: d.honestMotivations,
-          conclusionsSummary: d.conclusionsSummary,
-          nextStepsPlan: d.nextStepsPlan,
-          conclusion: d.conclusion,
-          aiElaboration: d.aiElaboration,
-          lucidityAnalysis: d.lucidityAnalysis,
-          prayerNotes: d.prayerNotes,
-        })
-      }
-      for (const s of sessionPatches) {
-        updateSessionLog(s.id, {
-          prayer: s.prayer,
-          goal: s.goal,
-          highlight: s.highlight,
-          reflection: s.reflection,
-          question: s.question,
-          answer: s.answer,
-          practice: s.practice,
-          gratitude: s.gratitude,
-          keyVerse: s.keyVerse,
-        })
-      }
-      if (kind === 'pdf') await exportSummaryPdf(revised)
-      if (kind === 'epub') await exportSummaryEpub(revised)
+      const result = kind === 'pdf'
+        ? await exportSummaryPdf(revised)
+        : await exportSummaryEpub(revised)
       setMessage(
-        `${meta.message} ${
-          kind === 'epub'
-            ? 'EPUB scaricato. Aprilo con Libri / Apple Books.'
-            : 'File PDF scaricato.'
-        }`,
+        result.cancelled
+          ? `${result.message} I tuoi dati restano come hai scritto.`
+          : `${meta.message} ${result.message}${kind === 'epub' ? ' Aprilo con Libri / Apple Books.' : ''}`,
       )
     } catch (e) {
       setMessage('')
       setFailedExport({
-        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        message: toSimpleError(e, `File ${kind.toUpperCase()} non riuscito. I tuoi dati restano come sono.`),
         retry: () => void runExport(kind),
       })
     } finally {
@@ -515,7 +479,11 @@ export function DiarioView() {
       {showShare && (
       <section className="panel" aria-label="Condividi una scheda">
         <h3>Condividi una scheda</h3>
-        <p className="muted">Un PDF pulito di una sola scheda, senza i tuoi appunti privati. Su iPhone scegli tu dove inviarlo.</p>
+        <p className="muted">
+          Un PDF di una sola scheda. Prima di condividerlo vedi qui sotto l’elenco vero di
+          cosa contiene e cosa resta fuori: nel PDF va solo ciò che vedi nell’anteprima.
+          Su iPhone scegli tu dove inviarlo o salvarlo.
+        </p>
         <div className="grid-2">
           <div className="field">
             <label htmlFor="share-kind">Tipo di scheda</label>
@@ -534,6 +502,30 @@ export function DiarioView() {
             </select>
           </div>
         </div>
+        {sharePreview && (
+          <div className="list-item" aria-label="Anteprima della scheda da condividere">
+            <strong>Anteprima: {sharePreview.title}</strong>
+            <p className="muted" style={{ margin: '0.35rem 0' }}>
+              Nel PDF ci sarà: titolo
+              {sharePreview.included.length
+                ? `, ${sharePreview.included.join(', ').toLocaleLowerCase('it')}`
+                : ' (nessun altro contenuto: la scheda è vuota)'}.
+              {sharePreview.excluded.length
+                ? ` Resta fuori: ${sharePreview.excluded.join(', ')}.`
+                : ''}
+            </p>
+            {sharePreview.sections.map((section) => (
+              <div key={section.label}>
+                <strong>{section.label}</strong>
+                <ul style={{ margin: '0.25rem 0 0.5rem' }}>
+                  {section.lines.map((line, index) => (
+                    <li key={`${section.label}-${index}`}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
         <button className="btn secondary" type="button" disabled={shareBusy || shareItems.length === 0} onClick={() => void runShare()}>
           {shareBusy ? 'Sto preparando…' : 'Condividi come PDF'}
         </button>
@@ -547,7 +539,9 @@ export function DiarioView() {
         <h2>Riepilogo in un unico file</h2>
         <p className="lede">
           Un documento chiaro da rileggere o condividere: sessioni, quaderno e decisioni del
-          periodo, senza link lunghi né testo confuso.
+          periodo. Se serve, grammatica e parole vengono sistemate solo nel file: i tuoi
+          dati nell’app restano come hai scritto. Su iPhone scegli tu dove salvare il file;
+          se lo scarichi, lo trovi in File, nella cartella Download.
         </p>
 
         <div className="grid-2">
@@ -589,7 +583,7 @@ export function DiarioView() {
             disabled={!!busy}
             onClick={() => void runExport('epub')}
           >
-            <BookMarked size={16} /> {busy === 'epub' ? 'Sto preparando l’EPUB…' : 'Scarica EPUB'}
+            <BookMarked size={16} /> {busy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
           </button>
           <button
             className="btn discreto"
@@ -597,7 +591,7 @@ export function DiarioView() {
             disabled={!!busy}
             onClick={() => void runExport('pdf')}
           >
-            <FileText size={16} /> {busy === 'pdf' ? 'Sto preparando il PDF…' : 'Scarica PDF'}
+            <FileText size={16} /> {busy === 'pdf' ? 'Sto preparando il PDF…' : 'Salva / condividi PDF'}
           </button>
         </div>
 

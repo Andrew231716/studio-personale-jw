@@ -64,6 +64,7 @@ import { reviseDiscourseForExport } from '../lib/exportRevise'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { shareOrDownloadFile } from '../lib/saveFile'
 import {
   SECTION_KIND_LABEL,
   ensureSections,
@@ -243,6 +244,15 @@ export function DiscorsoView() {
   const [micLevel, setMicLevel] = useState(0)
   const [polishBusy, setPolishBusy] = useState(false)
   const [polishHint, setPolishHint] = useState('')
+  // Struttura proposta dall'AI in attesa: sostituisce i blocchi solo
+  // se Andrea tocca «Sostituisci i blocchi». Con «Annulla» resta tutto.
+  const [pendingStructure, setPendingStructure] = useState<{
+    noteId: string
+    sections: DiscourseSection[]
+    source: string
+    inWords: number
+    outWords: number
+  } | null>(null)
   const [online, setOnline] = useState(
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
@@ -1012,17 +1022,20 @@ export function DiscorsoView() {
 
   async function downloadRecording(id: string) {
     const blob = await getDiscourseRecordingBlob(id)
-    if (!blob) return
+    if (!blob) {
+      setRecHint('Registrazione non trovata su questo dispositivo.')
+      return
+    }
     const meta = recordings.find((r) => r.id === id)
     const mime = meta?.mimeType || blob.type
     const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
-    const a = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    a.href = url
     const name = meta?.title?.replace(/[\\/:*?"<>|]/g, '-').trim() || `discorso-${(meta?.createdAt || id).slice(0, 19).replace(/[:T]/g, '-')}`
-    a.download = meta?.fileName || `${name}.${ext}`
-    a.click()
-    URL.revokeObjectURL(url)
+    try {
+      const result = await shareOrDownloadFile(blob, meta?.fileName || `${name}.${ext}`, meta?.title || 'Registrazione')
+      setRecHint(result.message)
+    } catch {
+      setRecHint('Salvataggio della registrazione non riuscito. Tocca di nuovo per riprovare.')
+    }
   }
 
   function addSection(kind: DiscourseSectionKind = 'libera') {
@@ -1059,17 +1072,25 @@ export function DiscorsoView() {
         setPolishHint('Il discorso è cambiato. Avvia di nuovo l’analisi.')
         return
       }
-      persistSections(next)
-      setActiveSectionId(next[0]?.id || null)
       const outWords = flattenSectionBodies(next).split(/\s+/).filter(Boolean).length
       const inWords = full.trim().split(/\s+/).filter(Boolean).length
+      // Anteprima prima di sostituire: i blocchi attuali restano
+      // finché Andrea non tocca «Sostituisci i blocchi».
+      setPendingStructure({
+        noteId: note.id,
+        sections: next,
+        source,
+        inWords,
+        outWords,
+      })
       setPolishHint(
-        source === 'ai'
-          ? `Struttura AI applicata · ${outWords}/${inWords} parole conservate. Salvata automaticamente: puoi modificare i blocchi.`
-          : online
-            ? `Struttura locale · ${outWords}/${inWords} parole conservate. Puoi modificare e salvare.`
-            : 'Offline: struttura locale. Contenuto conservato. Puoi modificare e salvare.',
+        `Struttura proposta pronta (${outWords}/${inWords} parole conservate): guardala qui sotto e scegli se sostituire i blocchi.`,
       )
+      requestAnimationFrame(() => {
+        document
+          .getElementById('discourse-structure-preview')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
     } catch (e) {
       setPolishHint('')
       setFailedAction({
@@ -1183,7 +1204,7 @@ export function DiscorsoView() {
     })
   }
 
-  function exportTranscript(recording: DiscourseRecordingMeta, format: 'txt' | 'srt' | 'summary') {
+  async function exportTranscript(recording: DiscourseRecordingMeta, format: 'txt' | 'srt' | 'summary') {
     const timecode = (seconds: number) => new Date(Math.max(0, seconds) * 1000).toISOString().slice(11, 23).replace('.', ',')
     const segments = recording.segments || []
     const content = format === 'srt'
@@ -1193,12 +1214,17 @@ export function DiscorsoView() {
         }).join('\n\n')
       : format === 'summary' ? recording.summary : recording.transcript
     if (!content) return
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${(recording.title || 'trascrizione').replace(/[^\p{L}\p{N} _-]/gu, '-')}${format === 'summary' ? '-riassunto' : ''}.${format === 'srt' ? 'srt' : 'txt'}`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const filename = `${(recording.title || 'trascrizione').replace(/[^\p{L}\p{N} _-]/gu, '-')}${format === 'summary' ? '-riassunto' : ''}.${format === 'srt' ? 'srt' : 'txt'}`
+    try {
+      const result = await shareOrDownloadFile(
+        new Blob([content], { type: 'text/plain;charset=utf-8' }),
+        filename,
+        recording.title || 'Trascrizione',
+      )
+      setRecHint(result.message)
+    } catch {
+      setRecHint('Salvataggio del file non riuscito. Tocca di nuovo per riprovare.')
+    }
   }
 
   async function analyzeAudio(recording: DiscourseRecordingMeta, prompt: string, field?: 'summary' | 'translation') {
@@ -1509,7 +1535,7 @@ export function DiscorsoView() {
             </button>
           )}
           {!remoteOnly && (
-            <button className="btn secondary small" type="button" aria-label="Scarica registrazione"
+            <button className="btn secondary small" type="button" aria-label="Salva o condividi la registrazione"
               onClick={() => void downloadRecording(recording.id)}>
               <Download size={14} />
             </button>
@@ -1644,8 +1670,8 @@ export function DiscorsoView() {
               </details>
             )}
             <div className="row discourse-recording-actions">
-              <button type="button" className="btn secondary small" onClick={() => exportTranscript(recording, 'txt')}>TXT</button>
-              {!!recording.segments?.length && <button type="button" className="btn secondary small" onClick={() => exportTranscript(recording, 'srt')}>SRT</button>}
+              <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'txt')}>Salva / condividi TXT</button>
+              {!!recording.segments?.length && <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'srt')}>Salva / condividi SRT</button>}
               <button type="button" className="btn secondary small" disabled={!online || analysisBusy}
                 onClick={() => void analyzeAudio(recording, 'Riassumi in italiano la trascrizione fornita. Elenca i punti chiave e i riferimenti biblici citati, se presenti.', 'summary')}>
                 {analysisBusy ? 'Sto preparando…' : 'Riassunto AI'}
@@ -1655,7 +1681,7 @@ export function DiscorsoView() {
                 Traduci in {language === 'E' ? 'inglese' : 'italiano'}
               </button>
             </div>
-            {recording.summary && <><h4>Riassunto</h4><p>{recording.summary}</p><button type="button" className="btn secondary small" onClick={() => exportTranscript(recording, 'summary')}>Scarica riassunto</button></>}
+            {recording.summary && <><h4>Riassunto</h4><p>{recording.summary}</p><button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'summary')}>Salva / condividi riassunto</button></>}
             {recording.translation && <><h4>Traduzione</h4><p>{recording.translation}</p></>}
             <form className="stack" onSubmit={(event) => {
               event.preventDefault()
@@ -1772,27 +1798,30 @@ export function DiscorsoView() {
     if (!note || exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setPolishHint('Revisiono il documento prima dell’export…')
+    setPolishHint('Preparo il file: se serve sistemo grammatica e parole solo nel file, il discorso resta come hai scritto…')
     try {
       const draft = {
         ...note,
         sections,
         body: joinSections(sections),
       }
+      // Revisione solo nella copia per il file: il discorso salvato
+      // non viene mai modificato dall'export.
       const { note: revised, meta } = await reviseDiscourseForExport(draft, language)
-      updateNote(revised.id, {
-        title: revised.title,
-        sections: revised.sections,
-        body: revised.body,
-      })
-      if (kind === 'pdf') await exportDiscoursePdf(revised)
-      else if (kind === 'epub') await exportDiscourseEpub(revised, { language })
-      else downloadDiscourseText(revised)
-      setPolishHint(`${meta.message} File ${kind.toUpperCase()} scaricato.`)
+      const result = kind === 'pdf'
+        ? await exportDiscoursePdf(revised)
+        : kind === 'epub'
+          ? await exportDiscourseEpub(revised, { language })
+          : await downloadDiscourseText(revised)
+      setPolishHint(
+        result.cancelled
+          ? `${result.message} Il discorso resta come hai scritto.`
+          : `${meta.message} ${result.message}`,
+      )
     } catch (e) {
       setPolishHint('')
       setFailedAction({
-        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. Il discorso resta salvato.`),
+        message: toSimpleError(e, `File ${kind.toUpperCase()} non riuscito. Il discorso resta salvato.`),
         retry: () => void runExport(kind),
       })
     } finally {
@@ -2853,7 +2882,7 @@ export function DiscorsoView() {
                   disabled={!!exportBusy}
                   onClick={() => void runExport('pdf')}
                 >
-                  <FileText size={16} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'PDF'}
+                  <FileText size={16} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Salva / condividi PDF'}
                 </button>
                 <button
                   className="btn secondary"
@@ -2862,7 +2891,7 @@ export function DiscorsoView() {
                   title="I popup dei versetti funzionano meglio in lettori come Apple Books o Thorium; altri possono ignorare lo script."
                   onClick={() => void runExport('epub')}
                 >
-                  <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'EPUB'}
+                  <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
                 </button>
                 <button
                   className="btn secondary"
@@ -2870,18 +2899,18 @@ export function DiscorsoView() {
                   disabled={!!exportBusy}
                   onClick={() => void runExport('txt')}
                 >
-                  <Download size={16} /> {exportBusy === 'txt' ? 'Sto preparando il TXT…' : 'TXT'}
+                  <Download size={16} /> {exportBusy === 'txt' ? 'Sto preparando il TXT…' : 'Salva / condividi TXT'}
                 </button>
                 <button
                   className="btn secondary"
                   type="button"
                   onClick={() => {
                     if (!note) return
-                    downloadDiscoursePreachOutline(
+                    void downloadDiscoursePreachOutline(
                       { ...note, sections, title: titleDraft || note.title },
                       language,
-                    )
-                    setRecHint('Outline per predicare scaricato (tempi, scritture, checklist).')
+                    ).then((result) => setRecHint(result.message))
+                      .catch(() => setRecHint('File non riuscito. Tocca di nuovo il pulsante per riprovare.'))
                   }}
                 >
                   <Download size={16} /> Outline predica
@@ -2938,6 +2967,50 @@ export function DiscorsoView() {
                 <p className="muted">{supportNote}</p>
               )}
               {polishHint && <p className="muted" role="status" aria-live="polite">{polishHint}</p>}
+              {pendingStructure && pendingStructure.noteId === note.id && (
+                <section
+                  id="discourse-structure-preview"
+                  className="panel"
+                  aria-label="Anteprima struttura proposta"
+                >
+                  <h3>Blocchi proposti {pendingStructure.source === 'ai' ? 'dall’AI' : 'in locale'}</h3>
+                  <p className="muted">
+                    {pendingStructure.outWords}/{pendingStructure.inWords} parole conservate.
+                    I blocchi che hai già restano finché non tocchi «Sostituisci i blocchi».
+                    Con «Annulla» non cambia niente.
+                  </p>
+                  {pendingStructure.sections.map((section, index) => (
+                    <div key={section.id || index}>
+                      <strong>{section.title || SECTION_KIND_LABEL[section.kind]}</strong>
+                      <p style={{ whiteSpace: 'pre-wrap' }}>{section.body || '(vuoto)'}</p>
+                    </div>
+                  ))}
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      className="btn accent"
+                      type="button"
+                      onClick={() => {
+                        persistSections(pendingStructure.sections)
+                        setActiveSectionId(pendingStructure.sections[0]?.id || null)
+                        setPendingStructure(null)
+                        setPolishHint('Fatto: blocchi sostituiti con la struttura proposta. Puoi modificarli quando vuoi.')
+                      }}
+                    >
+                      Sostituisci i blocchi
+                    </button>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      onClick={() => {
+                        setPendingStructure(null)
+                        setPolishHint('Annullato: i blocchi che avevi restano come sono.')
+                      }}
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                </section>
+              )}
               {mode === 'registra' && listening && (
                 <p className="muted">
                   {isAscoltato

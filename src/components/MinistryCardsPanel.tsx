@@ -619,8 +619,13 @@ export function MinistryCardsPanel() {
                 </AltroMenu>
               </div>
               <p className="muted no-print" style={{ marginBottom: 0 }}>
-                La stampa mostra solo questa scheda, pulita. Su iPhone si apre l’anteprima: da lì
-                puoi stampare o salvare in PDF.
+                La stampa include solo questa scheda: titolo
+                {selected.sourceTitle
+                  ? ', articolo su jw.org con anteprima e link'
+                  : ''}
+                , punti principali, domande frequenti, Scritture collegate e i tuoi
+                appunti per la visita. Su iPhone si apre l’anteprima: da lì puoi
+                stampare o salvare in PDF scegliendo dove metterlo.
               </p>
             </>
           )}

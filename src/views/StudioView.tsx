@@ -253,33 +253,28 @@ export function StudioView() {
     if (!topic || exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setArchiveMsg('Revisiono il documento prima dell’export…')
+    setArchiveMsg('Preparo il file: se serve sistemo grammatica e parole solo nel file, l’argomento resta come hai scritto…')
     try {
       const draft = buildTopicOnlySummary(topic, sessionLogs)
-      const { summary, meta, topicPatches } = await reviseSummaryForExport(
+      // Revisione solo nella copia per il file: l'argomento salvato
+      // non viene mai modificato dall'export.
+      const { summary, meta } = await reviseSummaryForExport(
         draft,
         'argomento',
         settings.language,
       )
-      for (const t of topicPatches) {
-        updateTopic(t.id, {
-          title: t.title,
-          interest: t.interest,
-          objectives: t.objectives,
-          reflections: t.reflections,
-          questions: t.questions,
-          practices: t.practices,
-        })
-      }
-      if (kind === 'pdf') await exportSummaryPdf(summary)
-      else await exportSummaryEpub(summary)
+      const result = kind === 'pdf'
+        ? await exportSummaryPdf(summary)
+        : await exportSummaryEpub(summary)
       setArchiveMsg(
-        `${meta.message} ${kind === 'pdf' ? 'PDF' : 'EPUB'} dell’argomento scaricato.`,
+        result.cancelled
+          ? `${result.message} L’argomento resta come hai scritto.`
+          : `${meta.message} ${result.message}`,
       )
     } catch (e) {
       setArchiveMsg('')
       setFailedAction({
-        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        message: toSimpleError(e, `File ${kind.toUpperCase()} non riuscito. I tuoi dati restano come sono.`),
         retry: () => void exportTopic(kind),
       })
     } finally {
@@ -291,33 +286,28 @@ export function StudioView() {
     if (exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setArchiveMsg('Revisiono il documento prima dell’export…')
+    setArchiveMsg('Preparo il file: se serve sistemo grammatica e parole solo nel file, l’argomento resta come hai scritto…')
     try {
       const draft = buildTopicOnlySummary(target, sessionLogs)
-      const { summary, meta, topicPatches } = await reviseSummaryForExport(
+      // Revisione solo nella copia per il file: l'argomento salvato
+      // non viene mai modificato dall'export.
+      const { summary, meta } = await reviseSummaryForExport(
         draft,
         'argomento',
         settings.language,
       )
-      for (const t of topicPatches) {
-        updateTopic(t.id, {
-          title: t.title,
-          interest: t.interest,
-          objectives: t.objectives,
-          reflections: t.reflections,
-          questions: t.questions,
-          practices: t.practices,
-        })
-      }
-      if (kind === 'pdf') await exportSummaryPdf(summary)
-      else await exportSummaryEpub(summary)
+      const result = kind === 'pdf'
+        ? await exportSummaryPdf(summary)
+        : await exportSummaryEpub(summary)
       setArchiveMsg(
-        `${meta.message} ${kind === 'pdf' ? 'PDF' : 'EPUB'} dell’argomento scaricato.`,
+        result.cancelled
+          ? `${result.message} L’argomento resta come hai scritto.`
+          : `${meta.message} ${result.message}`,
       )
     } catch (e) {
       setArchiveMsg('')
       setFailedAction({
-        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        message: toSimpleError(e, `File ${kind.toUpperCase()} non riuscito. I tuoi dati restano come sono.`),
         retry: () => void exportArchivedTopic(target, kind),
       })
     } finally {
@@ -376,10 +366,10 @@ export function StudioView() {
                     </button>
                     <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
                       <button type="button" disabled={!!exportBusy} onClick={() => void exportArchivedTopic(t, 'pdf')}>
-                        <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
+                        <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Salva / condividi PDF'}
                       </button>
                       <button type="button" disabled={!!exportBusy} onClick={() => void exportArchivedTopic(t, 'epub')}>
-                        <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
+                        <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
                       </button>
                       <button type="button" className="danger" onClick={() => deleteTopicById(t)}>
                         <Trash2 size={14} /> Elimina argomento
@@ -581,10 +571,10 @@ export function StudioView() {
                 <BookMarked size={16} /> Diario{topicSessions.length > 0 ? ` (${topicSessions.length})` : ''}
               </button>
               <button type="button" disabled={!!exportBusy} onClick={() => void exportTopic('pdf')}>
-                <FileText size={16} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
+                <FileText size={16} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Salva / condividi PDF'}
               </button>
               <button type="button" disabled={!!exportBusy} onClick={() => void exportTopic('epub')}>
-                <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
+                <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
               </button>
               <button
                 type="button"

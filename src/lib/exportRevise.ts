@@ -86,7 +86,8 @@ function mapChanged(
   return after.some((p) => (b.get(p.id) || '') !== p.text.trim())
 }
 
-/** Revisione discorso: corregge titolo e sezioni, pronto per PDF/EPUB e UI. */
+/** Revisione discorso SOLO per il file: corregge titolo e sezioni in una copia.
+ * I dati salvati nell'app non vengono mai modificati dall'export. */
 export async function reviseDiscourseForExport(
   note: DiscourseNote,
   language = 'I',
@@ -114,10 +115,8 @@ export async function reviseDiscourseForExport(
     title: nextTitle,
     sections: nextSections,
     body: joinSections(nextSections),
-    // La durata vera (manuale o dalla registrazione) resta quella di
-    // Andrea: la revisione per l'export non la tocca.
-    estimatedMinutes: undefined,
-    updatedAt: new Date().toISOString(),
+    // Copia solo per il file: durata, date e resto restano quelli di
+    // Andrea, e questa copia non viene mai salvata nell'app.
   }
 
   const changed = mapChanged(before, revised)
@@ -128,9 +127,9 @@ export async function reviseDiscourseForExport(
       changed,
       message: changed
         ? engine === 'ai'
-          ? 'Documento revisionato (grammatica, struttura e terminologia) prima dell’export.'
-          : 'Documento ripulito in locale prima dell’export.'
-        : 'Documento già in ordine: export avviato.',
+          ? 'Nel file ho sistemato grammatica e parole con l’AI: il discorso nell’app resta come hai scritto.'
+          : 'Nel file ho sistemato grammatica e parole: il discorso nell’app resta come hai scritto.'
+        : 'Il discorso nell’app resta come hai scritto.',
     },
   }
 }
@@ -221,7 +220,6 @@ function applyPiecesToSummary(summary: StudySummary, byId: Map<string, string>):
       action: byId.get(`topic:${t.id}:prac:${p.id}:action`) ?? p.action,
       outcome: byId.get(`topic:${t.id}:prac:${p.id}:outcome`) ?? p.outcome,
     })),
-    updatedAt: new Date().toISOString(),
   }))
 
   const decisions: DecisionItem[] = summary.decisions.map((d) => {
@@ -238,7 +236,6 @@ function applyPiecesToSummary(summary: StudySummary, byId: Map<string, string>):
       aiElaboration: get('aiElaboration') ?? d.aiElaboration,
       lucidityAnalysis: get('lucidityAnalysis') ?? d.lucidityAnalysis,
       prayerNotes: get('prayerNotes') ?? d.prayerNotes,
-      updatedAt: new Date().toISOString(),
     }
   })
 
@@ -268,8 +265,10 @@ function applyPiecesToSummary(summary: StudySummary, byId: Map<string, string>):
 }
 
 /**
- * Revisione riepilogo (Quaderno / Decisioni / Diario) prima di PDF/EPUB.
- * Restituisce il summary corretto e le patch da applicare allo store.
+ * Revisione riepilogo (Quaderno / Decisioni / Diario) SOLO per il file.
+ * Restituisce una copia corretta da mettere in PDF/EPUB: i dati salvati
+ * nell'app non vengono mai modificati dall'export, quindi qui non ci
+ * sono patch da applicare allo store.
  */
 export async function reviseSummaryForExport(
   summary: StudySummary,
@@ -278,9 +277,6 @@ export async function reviseSummaryForExport(
 ): Promise<{
   summary: StudySummary
   meta: ExportReviseMeta
-  topicPatches: StudyTopic[]
-  decisionPatches: DecisionItem[]
-  sessionPatches: StudySessionLog[]
 }> {
   const pieces = collectSummaryPieces(summary)
   const before = pieces.map((p) => ({ ...p }))
@@ -291,17 +287,14 @@ export async function reviseSummaryForExport(
 
   return {
     summary: next,
-    topicPatches: next.topics,
-    decisionPatches: next.decisions,
-    sessionPatches: next.sessions,
     meta: {
       engine,
       changed,
       message: changed
         ? engine === 'ai'
-          ? 'Documento revisionato in automatico (struttura, grammatica, terminologia) prima dell’export.'
-          : 'Documento ripulito in automatico prima dell’export.'
-        : 'Documento già in ordine: export avviato.',
+          ? 'Nel file ho sistemato grammatica e parole con l’AI: i tuoi dati nell’app restano come hai scritto.'
+          : 'Nel file ho sistemato grammatica e parole: i tuoi dati nell’app restano come hai scritto.'
+        : 'I tuoi dati nell’app restano come hai scritto.',
     },
   }
 }

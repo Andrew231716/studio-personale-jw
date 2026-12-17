@@ -1,11 +1,16 @@
 import type { DecisionItem, DiscourseNote, MinistryConversationCard, StudyTopic } from '../types'
 import { pdfSafeText } from './pdfSafeText'
+import { shareOrDownloadFile } from './saveFile'
 
 export interface ShareCard {
   title: string
   kindLabel: string
   sections: Array<{ label: string; lines: string[] }>
   filename: string
+  /** Elenco vero di ciò che il PDF contiene (etichette delle sezioni). */
+  included: string[]
+  /** Ciò che resta fuori dal PDF, dichiarato prima di condividere. */
+  excluded: string[]
 }
 
 function lines(value: unknown): string[] {
@@ -15,15 +20,29 @@ function slug(title: string): string {
   return title.toLocaleLowerCase('it').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'scheda'
 }
-function card(title: string, kindLabel: string, sections: ShareCard['sections']): ShareCard {
+function card(
+  title: string,
+  kindLabel: string,
+  sections: ShareCard['sections'],
+  excluded: string[] = [],
+): ShareCard {
   const clean = sections.filter((s) => s.lines.length > 0)
-  return { title: title.trim() || 'Scheda', kindLabel, sections: clean, filename: `${slug(title)}.pdf` }
+  return {
+    title: title.trim() || 'Scheda',
+    kindLabel,
+    sections: clean,
+    filename: `${slug(title)}.pdf`,
+    included: clean.map((section) => section.label),
+    excluded,
+  }
 }
 
 /**
- * Scheda pulita da inviare: niente appunti privati.
- * Decisioni: fuori preghiera, motivazioni oneste e analisi personale.
- * Ministero: fuori gli appunti per la visita. Studio: fuori le riflessioni personali.
+ * Scheda da inviare, con elenco onesto di cosa contiene.
+ * La situazione, i pro/contro e la decisione presa SONO inclusi e
+ * dichiarati nell'anteprima; restano fuori solo le parti elencate in
+ * `excluded` (preghiera, motivazioni oneste, analisi personale,
+ * appunti per la visita, riflessioni personali, registrazioni).
  */
 export function buildShareCard(
   kind: 'studio' | 'decisione' | 'discorso' | 'ministero',
@@ -37,6 +56,10 @@ export function buildShareCard(
       { label: 'Domande', lines: (t.questions || []).map((q) => q?.question).filter(Boolean) },
       { label: 'Cose pratiche da provare', lines: (t.practices || []).map((p) => p?.action).filter(Boolean) },
       { label: 'Materiale su jw.org', lines: (t.resources || []).map((r) => `${r.title} — ${r.url}`).filter(Boolean) },
+    ], [
+      ...((t.reflections || []).some((r) => r.response?.trim()) ? ['le tue riflessioni personali'] : []),
+      ...((t.questions || []).some((q) => q.answer?.trim()) ? ['le tue risposte alle domande'] : []),
+      ...((t.practices || []).some((pr) => pr.outcome?.trim()) ? ['come sono andate le prove pratiche'] : []),
     ])
   }
   if (kind === 'decisione') {
@@ -48,6 +71,11 @@ export function buildShareCard(
       { label: 'Decisione presa', lines: lines(d.chosenDecision) },
       { label: 'Prossimi passi', lines: lines(d.nextStepsPlan) },
       { label: 'Materiale su jw.org', lines: (d.relatedResources || []).map((r) => `${r.title} — ${r.url}`).filter(Boolean) },
+    ], [
+      ...(d.honestMotivations?.trim() ? ['le tue motivazioni oneste'] : []),
+      ...(d.prayerNotes?.trim() ? ['i tuoi appunti di preghiera'] : []),
+      ...(d.aiElaboration?.trim() || d.lucidityAnalysis?.trim() ? ['le analisi personali'] : []),
+      ...(d.conclusionsSummary?.trim() || d.conclusion?.trim() ? ['il riassunto delle conclusioni'] : []),
     ])
   }
   if (kind === 'discorso') {
@@ -55,7 +83,7 @@ export function buildShareCard(
     const sections = (n.sections || []).length
       ? (n.sections || []).map((s) => ({ label: s.title || 'Parte', lines: lines(s.body) }))
       : [{ label: 'Testo', lines: lines(n.body) }]
-    return card(n.title, 'Discorso', sections)
+    return card(n.title, 'Discorso', sections, ['le registrazioni audio e le trascrizioni'])
   }
   const c = item as MinistryConversationCard
   return card(c.title, 'Scheda conversazione', [
@@ -70,6 +98,9 @@ export function buildShareCard(
     { label: 'Punti principali', lines: lines(c.points) },
     { label: 'Domande frequenti', lines: lines(c.questions) },
     { label: 'Scritture collegate', lines: lines(c.verses) },
+  ], [
+    ...(c.visitNotes?.trim() ? ['i tuoi appunti per la visita'] : []),
+    ...(c.sourceSnippet?.trim() ? ['l’anteprima dell’articolo'] : []),
   ])
 }
 
@@ -100,30 +131,5 @@ export async function shareCardPdf(share: ShareCard): Promise<{ shared: boolean;
   }
   write('Scheda preparata con Studio Personale JW. Controlla sempre su jw.org.', 8, false, 0)
   const blob = doc.output('blob') as Blob
-
-  const nav = navigator as Navigator & {
-    canShare?: (d: { files: File[] }) => boolean
-    share?: (d: { files: File[]; title?: string }) => Promise<void>
-  }
-  if (typeof File !== 'undefined' && nav.share && nav.canShare) {
-    const file = new File([blob], share.filename, { type: 'application/pdf' })
-    if (nav.canShare({ files: [file] })) {
-      try {
-        await nav.share({ files: [file], title: share.title })
-        return { shared: true, cancelled: false, message: 'Fatto: hai scelto tu dove inviare o salvare il PDF.' }
-      } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') {
-          return { shared: false, cancelled: true, message: 'Condivisione annullata. La scheda non è stata inviata.' }
-        }
-      }
-    }
-  }
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url; a.download = share.filename; a.click()
-  URL.revokeObjectURL(url)
-  return {
-    shared: false, cancelled: false,
-    message: `PDF «${share.filename}» scaricato. Su iPhone lo trovi in File, nella cartella Download.`,
-  }
+  return shareOrDownloadFile(blob, share.filename, share.title)
 }

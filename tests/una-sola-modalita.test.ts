@@ -56,7 +56,7 @@ test('una sola modalità: nessun interruttore, nessuna classe che nasconde', () 
   // Import backup visibile accanto a Esporta, non solo in Altro.
   assert.ok(impostazioni.includes('Importa e unisci'), 'import backup resta')
   assert.ok(
-    impostazioni.indexOf('Esporta backup JSON') < impostazioni.indexOf('Importa e unisci'),
+    impostazioni.indexOf('Salva / condividi backup (JSON)') < impostazioni.indexOf('Importa e unisci'),
     'import accanto a export',
   )
 })

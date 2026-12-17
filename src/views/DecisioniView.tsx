@@ -88,6 +88,15 @@ export function DecisioniView() {
   const [materialFilter, setMaterialFilter] = useState<'tutti' | 'bible' | 'video' | 'article'>('tutti')
   // 12 · Decisioni a passi: un passo alla volta, tutto raggiungibile dai passi in alto.
   const [stepPick, setStepPick] = useState<{ decisionId: string; step: DecisionStep } | null>(null)
+  // Proposta AI in attesa: sostituisce il testo attuale solo se Andrea
+  // tocca «Sostituisci». Con «Annulla» non cambia niente.
+  const [pendingAi, setPendingAi] = useState<{
+    decisionId: string
+    title: string
+    text: string
+    note?: string
+    apply: () => void
+  } | null>(null)
 
   const decision = useMemo(
     () => decisions.find((d) => d.id === activeDecisionId) || decisions[0] || null,
@@ -99,6 +108,7 @@ export function DecisioniView() {
     setAiText('')
     setStatusHint('')
     setFailedAction(null)
+    setPendingAi(null)
   }, [decision?.id])
 
   const linkedIds = useMemo(
@@ -153,37 +163,28 @@ export function DecisioniView() {
     if (!decision || exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setStatusHint('Revisiono il documento prima dell’export…')
+    setStatusHint('Preparo il file: se serve sistemo grammatica e parole solo nel file, la decisione resta come hai scritto…')
     try {
       const draft = buildDecisionOnlySummary(decision)
-      const { summary, meta, decisionPatches } = await reviseSummaryForExport(
+      // Revisione solo nella copia per il file: la decisione salvata
+      // non viene mai modificata dall'export.
+      const { summary, meta } = await reviseSummaryForExport(
         draft,
         'decisione',
         language,
       )
-      for (const d of decisionPatches) {
-        updateDecision(d.id, {
-          title: d.title,
-          context: d.context,
-          chosenDecision: d.chosenDecision,
-          honestMotivations: d.honestMotivations,
-          conclusionsSummary: d.conclusionsSummary,
-          nextStepsPlan: d.nextStepsPlan,
-          conclusion: d.conclusion,
-          aiElaboration: d.aiElaboration,
-          lucidityAnalysis: d.lucidityAnalysis,
-          prayerNotes: d.prayerNotes,
-        })
-      }
-      if (kind === 'pdf') await exportSummaryPdf(summary)
-      else await exportSummaryEpub(summary)
+      const result = kind === 'pdf'
+        ? await exportSummaryPdf(summary)
+        : await exportSummaryEpub(summary)
       setStatusHint(
-        `${meta.message} ${kind === 'pdf' ? 'PDF' : 'EPUB'} della decisione scaricato.`,
+        result.cancelled
+          ? `${result.message} La decisione resta come hai scritto.`
+          : `${meta.message} ${result.message}`,
       )
     } catch (e) {
       setStatusHint('')
       setFailedAction({
-        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        message: toSimpleError(e, `File ${kind.toUpperCase()} non riuscito. I tuoi dati restano come sono.`),
         retry: () => void exportDecision(kind),
         area: 'export',
       })
@@ -192,17 +193,40 @@ export function DecisioniView() {
     }
   }
 
+  function proposeAiReplacement(
+    title: string,
+    currentText: string | undefined,
+    proposedText: string,
+    apply: () => void,
+    note?: string,
+  ) {
+    if (!decision) return
+    if (!currentText?.trim()) {
+      // Campo vuoto: non si perde niente, si può inserire subito.
+      apply()
+      return
+    }
+    setPendingAi({ decisionId: decision.id, title, text: proposedText, note, apply })
+    requestAnimationFrame(() => {
+      document
+        .getElementById('decision-ai-preview')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
   async function runSituationPoint() {
     if (!decision || situationBusy) return
     setSituationBusy(true)
     setFailedAction(null)
     try {
       const text = await generateSituationPoint({ decision, linkedTopics })
-      updateDecision(decision.id, { conclusionsSummary: text })
-      requestAnimationFrame(() => {
-        document
-          .getElementById('decision-conclusions')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      proposeAiReplacement('Riassunto della situazione', decision.conclusionsSummary, text, () => {
+        updateDecision(decision.id, { conclusionsSummary: text })
+        requestAnimationFrame(() => {
+          document
+            .getElementById('decision-conclusions')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        })
       })
     } catch (e) {
       setFailedAction({
@@ -222,15 +246,23 @@ export function DecisioniView() {
     try {
       const text = await generateNextStepsAndConsequences({ decision, linkedTopics })
       const imported = goalsFromTitles(extractGoalsFromPlan(text))
-      updateDecision(decision.id, {
-        nextStepsPlan: text,
-        goals: mergeGoals(decision.goals, imported),
-      })
-      requestAnimationFrame(() => {
-        document
-          .getElementById('decision-next-steps')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-      })
+      proposeAiReplacement(
+        'Prossimi passi',
+        decision.nextStepsPlan,
+        text,
+        () => {
+          updateDecision(decision.id, {
+            nextStepsPlan: text,
+            goals: mergeGoals(decision.goals, imported),
+          })
+          requestAnimationFrame(() => {
+            document
+              .getElementById('decision-next-steps')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+          })
+        },
+        'Se sostituisci, aggiungo anche gli obiettivi ricavati dai passi, senza togliere quelli che hai già.',
+      )
     } catch (e) {
       setFailedAction({
         message: toSimpleError(e, 'Passi successivi non riusciti. Riprova tra poco.'),
@@ -350,8 +382,10 @@ export function DecisioniView() {
         ...linkedTopics.flatMap((t) => t.resources.map((r) => r.url).filter(Boolean)),
       ]
       const answer = await askAi({ prompt, context, allowedUrls })
-      setAiText(answer)
-      updateDecision(decision.id, { aiElaboration: answer })
+      proposeAiReplacement('Elaborazione AI', decision.aiElaboration, answer, () => {
+        setAiText(answer)
+        updateDecision(decision.id, { aiElaboration: answer })
+      })
     } catch (e) {
       setFailedAction({
         message: toSimpleError(e, 'Elaborazione AI non riuscita. Riprova tra poco.'),
@@ -373,18 +407,20 @@ export function DecisioniView() {
         language,
         linkedTopics,
       })
-      setLuciditySources(sources)
-      updateDecision(decision.id, {
-        lucidityAnalysis: analysis,
-        lucidityAnalyzedAt: new Date().toISOString(),
-        // L’analisi valuta la scelta: resta in valutazione finché non la segni come decisa.
-        status: decision.status === 'decisa' ? 'decisa' : 'in_valutazione',
-      })
-      setStatusHint('')
-      requestAnimationFrame(() => {
-        document
-          .getElementById('decision-lucidity-result')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      proposeAiReplacement('Analisi di lucidità', decision.lucidityAnalysis, analysis, () => {
+        setLuciditySources(sources)
+        updateDecision(decision.id, {
+          lucidityAnalysis: analysis,
+          lucidityAnalyzedAt: new Date().toISOString(),
+          // L’analisi valuta la scelta: resta in valutazione finché non la segni come decisa.
+          status: decision.status === 'decisa' ? 'decisa' : 'in_valutazione',
+        })
+        setStatusHint('')
+        requestAnimationFrame(() => {
+          document
+            .getElementById('decision-lucidity-result')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        })
       })
     } catch (e) {
       setFailedAction({
@@ -532,6 +568,45 @@ export function DecisioniView() {
                       : ''
                 }
               />
+              {pendingAi && pendingAi.decisionId === decision.id && (
+                <section
+                  id="decision-ai-preview"
+                  className="panel"
+                  aria-label={`Anteprima ${pendingAi.title}`}
+                  style={{ marginTop: '0.75rem' }}
+                >
+                  <h3>{pendingAi.title}: testo proposto dall’AI</h3>
+                  <p className="muted">
+                    Leggilo con calma: il testo che hai già resta finché non tocchi
+                    «Sostituisci». Con «Annulla» non cambia niente.
+                  </p>
+                  <p style={{ whiteSpace: 'pre-wrap' }}>{pendingAi.text}</p>
+                  {pendingAi.note && <p className="muted">{pendingAi.note}</p>}
+                  <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      className="btn accent"
+                      type="button"
+                      onClick={() => {
+                        pendingAi.apply()
+                        setPendingAi(null)
+                        setStatusHint('Fatto: ho sostituito il testo con quello proposto.')
+                      }}
+                    >
+                      Sostituisci
+                    </button>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      onClick={() => {
+                        setPendingAi(null)
+                        setStatusHint('Annullato: il testo che avevi resta com’era.')
+                      }}
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                </section>
+              )}
               {statusHint && step !== 'conclusione' && (
                 <p className="muted" role="status" aria-live="polite" style={{ margin: '0.5rem 0 0' }}>
                   {statusHint}
@@ -570,14 +645,14 @@ export function DecisioniView() {
                         disabled={!!exportBusy}
                         onClick={() => void exportDecision('pdf')}
                       >
-                        <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
+                        <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Salva / condividi PDF'}
                       </button>
                       <button
                         type="button"
                         disabled={!!exportBusy}
                         onClick={() => void exportDecision('epub')}
                       >
-                        <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
+                        <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
                       </button>
                       <button
                         type="button"
@@ -721,14 +796,14 @@ export function DecisioniView() {
                     disabled={!!exportBusy}
                     onClick={() => void exportDecision('pdf')}
                   >
-                    <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
+                    <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Salva / condividi PDF'}
                   </button>
                   <button
                     type="button"
                     disabled={!!exportBusy}
                     onClick={() => void exportDecision('epub')}
                   >
-                    <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
+                    <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
                   </button>
                   <button
                     className="danger"
