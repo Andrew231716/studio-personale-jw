@@ -41,6 +41,8 @@ import {
 import { useAppStore } from '../store/useAppStore'
 import type { SavedVideoTranscript } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 
 type Phase = 'pick' | 'transcript' | 'guide'
 
@@ -82,6 +84,30 @@ export function VideoStudioView() {
   const [editingTranscript, setEditingTranscript] = useState(false)
   const [draftTranscript, setDraftTranscript] = useState('')
   const [mediaRefreshBusy, setMediaRefreshBusy] = useState(false)
+  const [resultsOpen, setResultsOpen] = useState(false)
+  const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: apri l'elenco delle salvate, evidenziata.
+  useEffect(() => {
+    if (searchLanding?.kind !== 'video') return
+    setPhase('pick')
+    setResultsOpen(true)
+  }, [searchLanding])
+
+  async function loadLatest() {
+    try {
+      const items = await fetchLatestVideos(language)
+      setLatest(items.filter((v) => v.lank))
+      setFailedAction(null)
+    } catch (e) {
+      setLatest([])
+      setFailedAction({
+        message: `Video recenti non disponibili: ${toSimpleError(e, 'controlla la connessione e riprova.')}`,
+        retry: () => void loadLatest(),
+      })
+    }
+  }
 
   const totalSec = useMemo(() => cuesDurationSeconds(allCues), [allCues])
 
@@ -102,50 +128,38 @@ export function VideoStudioView() {
   }, [allCues, range.startSec, range.endSec, totalSec])
 
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const items = await fetchLatestVideos(language)
-        if (!cancelled) {
-          setLatest(items.filter((v) => v.lank))
-          setError('')
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setLatest([])
-          setError(
-            e instanceof Error
-              ? `Video recenti non disponibili: ${e.message}`
-              : 'Video recenti non disponibili (API o rete).',
-          )
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
+    void loadLatest()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language])
 
   async function runSearch() {
     const q = query.trim()
-    if (!q) return
+    if (!q || busy) return
     setBusy('search')
     setError('')
+    setFailedAction(null)
     try {
       const results = await searchJw(q, { language, filter: 'videos' })
-      setSearchHits(
-        results
-          .filter((r) => r.lank)
-          .slice(0, 12)
-          .map((r) => ({
-            title: r.title,
-            url: r.url,
-            lank: r.lank,
-            snippet: r.snippet,
-          })),
-      )
+      const hits = results
+        .filter((r) => r.lank)
+        .slice(0, 12)
+        .map((r) => ({
+          title: r.title,
+          url: r.url,
+          lank: r.lank,
+          snippet: r.snippet,
+        }))
+      setSearchHits(hits)
+      // I risultati si vedono subito: elenco aperto, non nascosto in «Altro».
+      setResultsOpen(true)
+      setHint(hits.length
+        ? `Trovati ${hits.length} video: sono qui sotto, in «Risultati video».`
+        : `Nessun video trovato per «${q}». Prova con altre parole.`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ricerca non riuscita')
+      setFailedAction({
+        message: toSimpleError(e, 'Ricerca video non riuscita. Controlla la connessione e riprova.'),
+        retry: () => void runSearch(),
+      })
       setSearchHits([])
     } finally {
       setBusy('')
@@ -153,8 +167,10 @@ export function VideoStudioView() {
   }
 
   async function loadTranscript(from: string, titleHint = '') {
+    if (busy) return
     setBusy('transcript')
     setError('')
+    setFailedAction(null)
     setHint('')
     setGuide(null)
     setActiveSavedId(null)
@@ -171,7 +187,10 @@ export function VideoStudioView() {
       setShowKaraoke(true)
       setPhase('transcript')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Trascrizione non disponibile')
+      setFailedAction({
+        message: toSimpleError(e, 'Trascrizione non disponibile per questo video. Controlla il link e riprova.'),
+        retry: () => void loadTranscript(from, titleHint),
+      })
     } finally {
       setBusy('')
     }
@@ -310,18 +329,23 @@ export function VideoStudioView() {
       setError('Nessun testo in questo intervallo. Controlla da/a minuto.')
       return
     }
+    if (busy) return
     setBusy('guide')
     setError('')
+    setFailedAction(null)
     try {
       const built = await buildVideoStudyGuide({
         videoTitle: videoTitle.trim() || 'Video JW',
         transcript: filtered.transcript,
       })
       setGuide(built)
-      if (built.localReason) setError(`Guida preparata in locale. ${built.localReason}`)
+      if (built.localReason) setHint(`Guida preparata in locale. ${built.localReason}`)
       setPhase('guide')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Guida non generata')
+      setFailedAction({
+        message: toSimpleError(e, 'Guida non generata. Riprova tra poco.'),
+        retry: () => void createGuide(),
+      })
     } finally {
       setBusy('')
     }
@@ -400,8 +424,24 @@ export function VideoStudioView() {
             </p>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni in Video">
-            <button type="button" onClick={() => setShowSearch((value) => !value)}>
-              {showSearch ? 'Nascondi ricerca video' : 'Cerca un video su jw.org'}
+            <button
+              type="button"
+              onClick={() => {
+                if (showSearch && phase === 'pick') {
+                  setShowSearch(false)
+                  return
+                }
+                // La ricerca sta nel passo 1: ci si torna e il campo si vede.
+                setShowSearch(true)
+                setPhase('pick')
+                window.setTimeout(() => {
+                  const input = document.getElementById('video-q')
+                  input?.scrollIntoView({ block: 'center' })
+                  input?.focus({ preventScroll: true })
+                }, 60)
+              }}
+            >
+              {showSearch && phase === 'pick' ? 'Nascondi ricerca video' : 'Cerca un video su jw.org'}
             </button>
           </AltroMenu>
         </div>
@@ -443,7 +483,7 @@ export function VideoStudioView() {
             >
               <span className="row" style={{ gap: 6 }}>
                 <Captions size={16} />
-                {busy === 'transcript' ? 'Trascrivo…' : 'Trascrivi'}
+                {busy === 'transcript' ? 'Sto preparando…' : 'Trascrivi'}
               </span>
             </button>
           </div>
@@ -464,12 +504,12 @@ export function VideoStudioView() {
             <button
               className="btn secondary"
               type="button"
-              disabled={Boolean(busy)}
+              disabled={Boolean(busy) || !query.trim()}
               onClick={() => void runSearch()}
             >
               <span className="row" style={{ gap: 6 }}>
                 <Search size={16} />
-                {busy === 'search' ? 'Cerco…' : 'Cerca'}
+                {busy === 'search' ? 'Sto cercando…' : 'Cerca'}
               </span>
             </button>
           </div>
@@ -478,17 +518,39 @@ export function VideoStudioView() {
         </>
         )}
 
-        {error && <p className="muted">{error}</p>}
+        <BusyStatus
+          message={
+            busy === 'search'
+              ? 'Sto cercando video su jw.org…'
+              : busy === 'transcript'
+                ? 'Sto preparando la trascrizione…'
+                : busy === 'guide'
+                  ? 'Sto preparando la guida di studio…'
+                  : ''
+          }
+        />
+        {failedAction && (
+          <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={Boolean(busy)} />
+        )}
+        {error && <p className="muted" role="status">{error}</p>}
         {hint && !error && (
-          <p className="muted" style={{ marginTop: '0.65rem' }}>
+          <p className="muted" role="status" aria-live="polite" style={{ marginTop: '0.65rem' }}>
             {hint}
           </p>
         )}
       </section>
 
       {phase === 'pick' && (savedTranscripts.length > 0 || searchHits.length > 0 || latest.length > 0) && (
-        <details className="panel step-altro">
-          <summary>Altro: trascrizioni salvate e video da scegliere</summary>
+        <details
+          className="panel step-altro"
+          open={resultsOpen}
+          onToggle={(e) => setResultsOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary>
+            {searchHits.length
+              ? `Risultati video (${searchHits.length}) e trascrizioni salvate`
+              : 'Altro: trascrizioni salvate e video da scegliere'}
+          </summary>
           <div className="step-altro-body">
       {savedTranscripts.length > 0 && (
         <section className="panel">
@@ -511,6 +573,8 @@ export function VideoStudioView() {
                 <div
                   className={`list-item${activeSavedId === t.id ? ' is-active-saved' : ''}`}
                   key={t.id}
+                  id={`studio-search-video-${t.id}`}
+                  tabIndex={-1}
                 >
                   <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                     <strong style={{ overflowWrap: 'anywhere' }}>{t.title}</strong>
@@ -677,7 +741,7 @@ export function VideoStudioView() {
             >
               <span className="row" style={{ gap: 6 }}>
                 <NotebookPen size={16} />
-                {busy === 'guide' ? 'Creo la guida…' : 'Crea guida di studio'}
+                {busy === 'guide' ? 'Sto preparando la guida…' : 'Crea guida di studio'}
               </span>
             </button>
           </div>

@@ -1,4 +1,5 @@
 import { askAi, buildDecisionContext } from './ai'
+import { toSimpleError } from './simpleError'
 import { normalizeJwItalian } from './jwItalianTerms'
 import { decisionStatusLabel } from './studyMethod'
 import type { DecisionItem, StudyTopic } from '../types'
@@ -308,7 +309,7 @@ Regole:
       return polished
     }
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'Motore AI non disponibile.'
+    const detail = toSimpleError(error, 'Motore AI non disponibile in questo momento.')
     return `Bozza locale. ${detail}\n\n${buildLocalSituationPoint(decision, linkedTopics)}`
   }
   return `Bozza locale. La risposta AI era vuota.\n\n${buildLocalSituationPoint(decision, linkedTopics)}`
@@ -348,7 +349,7 @@ Regole:
       return polished
     }
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'Motore AI non disponibile.'
+    const detail = toSimpleError(error, 'Motore AI non disponibile in questo momento.')
     return `Bozza locale. ${detail}\n\n${buildLocalNextSteps(decision, linkedTopics)}`
   }
   return `Bozza locale. La risposta AI era vuota.\n\n${buildLocalNextSteps(decision, linkedTopics)}`

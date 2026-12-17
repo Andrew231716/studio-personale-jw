@@ -51,6 +51,36 @@ export function SalvatiView() {
   const [seedNonce, setSeedNonce] = useState(0)
   const [hint, setHint] = useState('')
   const [query, setQuery] = useState('')
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: togli i filtri, così il risultato si vede.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (
+    (searchLanding?.kind === 'materiale' || searchLanding?.kind === 'ricerca') &&
+    searchLanding.request !== handledLanding
+  ) {
+    setHandledLanding(searchLanding.request)
+    setQuery('')
+    setStudyFilter('all')
+  }
+
+  function removeOneResource(id: string, title: string) {
+    const snapshot = {
+      savedResources: useAppStore.getState().savedResources,
+      trash: useAppStore.getState().trash,
+    }
+    removeSavedResource(id)
+    setSelected((prev) => prev.filter((x) => x !== id))
+    setHint(`«${title}» rimosso da Da leggere.`)
+    showUndoToast(`«${title}» rimosso da Da leggere.`, () => useAppStore.setState(snapshot))
+  }
+
+  function removeOneSearch(id: string, text: string) {
+    const snapshot = { savedSearches: useAppStore.getState().savedSearches }
+    removeSavedSearch(id)
+    setHint(`Ricerca «${text}» rimossa.`)
+    showUndoToast(`Ricerca «${text}» rimossa.`, () => useAppStore.setState(snapshot))
+  }
   const matches = (title: string) => title.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'))
 
   const selectedItems = useMemo(
@@ -161,13 +191,16 @@ export function SalvatiView() {
                     <span className="badge" style={{ marginLeft: 8 }}>
                       {kindLabel(r.kind)}
                     </span>
+                    <span className="badge" style={{ marginLeft: 8 }}>
+                      {r.studied ? 'Letto ✓' : 'Da leggere'}
+                    </span>
                   </span>
                 </label>
                 <AltroMenu ariaLabel={`Altro: altre azioni per ${r.title}`}>
                   <button type="button" aria-pressed={Boolean(r.studied)} onClick={() => setStudied(r.id, !r.studied)}>
                     {r.studied ? 'Segna come da leggere' : 'Segna come letto'}
                   </button>
-                  <button type="button" className="danger" aria-label="Rimuovi" onClick={() => removeSavedResource(r.id)}>
+                  <button type="button" className="danger" aria-label={`Rimuovi ${r.title}`} onClick={() => removeOneResource(r.id, r.title)}>
                     <Trash2 size={14} /> Rimuovi materiale
                   </button>
                 </AltroMenu>
@@ -259,10 +292,7 @@ export function SalvatiView() {
                     className="btn discreto"
                     type="button"
                     disabled={!targetTopicId}
-                    onClick={() => {
-                      attachToTopic(targetTopicId, selectedItems)
-                      setView('studio')
-                    }}
+                    onClick={() => attachToTopic(targetTopicId, selectedItems)}
                   >
                     <span className="row" style={{ gap: 6 }}>
                       <BookmarkPlus size={14} /> Aggiungi
@@ -284,7 +314,7 @@ export function SalvatiView() {
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>«{s.query}»</strong>
                 <AltroMenu ariaLabel={`Altro: altre azioni per la ricerca ${s.query}`}>
-                  <button type="button" className="danger" onClick={() => removeSavedSearch(s.id)}>
+                  <button type="button" className="danger" onClick={() => removeOneSearch(s.id, s.query)}>
                     <Trash2 size={14} /> Rimuovi ricerca salvata
                   </button>
                 </AltroMenu>

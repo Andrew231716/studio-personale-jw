@@ -5,6 +5,7 @@ import { confirmInApp, showUndoToast } from './confirmInApp'
 import { createStudyPath, FINAL_CHECK_QUESTIONS, pathProgress } from '../lib/studyPaths'
 import { uid } from '../lib/id'
 import { useAppStore } from '../store/useAppStore'
+import { SavedNote } from './WorkStatus'
 
 /** Piano di studio a percorso: tappe settimanali su un tema (proposta 22). */
 export function StudyPathsPanel() {
@@ -19,6 +20,14 @@ export function StudyPathsPanel() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [newStep, setNewStep] = useState('')
   const [message, setMessage] = useState('')
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: apri proprio quel percorso, evidenziato.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (searchLanding?.kind === 'percorso' && searchLanding.request !== handledLanding) {
+    setHandledLanding(searchLanding.request)
+    setSelectedId(searchLanding.id)
+  }
 
   const selected = paths.find((p) => p.id === selectedId) || paths[0] || null
   const progress = selected ? pathProgress(selected) : null
@@ -109,7 +118,12 @@ export function StudyPathsPanel() {
       )}
 
       {selected && progress && (
-        <div className="stack" style={{ marginTop: '1rem' }}>
+        <div
+          className="stack"
+          style={{ marginTop: '1rem' }}
+          id={`studio-search-percorso-${selected.id}`}
+          tabIndex={-1}
+        >
           <strong>{selected.title}</strong>
           <p className="muted" style={{ margin: 0 }}>
             {progress.done} tappe fatte su {progress.total} ({progress.percent}%).
@@ -146,6 +160,7 @@ export function StudyPathsPanel() {
             <textarea id="path-final" rows={4} value={selected.finalReflection}
               onChange={(e) => updatePath(selected.id, { finalReflection: e.target.value })}
               placeholder="Scrivi con calma, senza voti: cosa porti con te da questo percorso?" />
+            <SavedNote />
           </div>
         </div>
       )}

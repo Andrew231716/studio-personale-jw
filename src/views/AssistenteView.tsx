@@ -13,6 +13,8 @@ import { SECTION_LABELS } from '../lib/jwSections'
 import { cleanSources, withSourceWarning } from '../lib/assistantSources'
 import { useAppStore } from '../store/useAppStore'
 import type { JwResultSection } from '../types'
+import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 
 const QUICK = [
   'Aiutami a trovare articoli e video su jw.org per rafforzare la mia fede',
@@ -44,6 +46,7 @@ export function AssistenteView() {
   const [ctxDecisionId, setCtxDecisionId] = useState<string>(activeDecisionId || '')
   const [searchError, setSearchError] = useState('')
   const [failedPrompt, setFailedPrompt] = useState('')
+  const [sendError, setSendError] = useState('')
   const [showContext, setShowContext] = useState(false)
 
   useEffect(() => {
@@ -70,6 +73,7 @@ export function AssistenteView() {
     setInput('')
     setSearchError('')
     setFailedPrompt('')
+    setSendError('')
     if (!retry) pushAiMessage(createMessage('user', prompt))
 
     let flat: Awaited<ReturnType<typeof searchJwDeep>>['flat'] = []
@@ -91,9 +95,7 @@ export function AssistenteView() {
       flat = []
       deepSections = []
       setSearchError(
-        e instanceof Error
-          ? `Ricerca jw.org non riuscita: ${e.message}`
-          : 'Ricerca jw.org non riuscita.',
+        `Ricerca su jw.org non riuscita: ${toSimpleError(e, 'controlla la connessione e riprova.')} La risposta può comunque arrivare senza fonti.`,
       )
     }
 
@@ -138,13 +140,10 @@ export function AssistenteView() {
         }),
       )
     } catch (e) {
+      // L'errore sta fuori dalla cronologia: non diventa un messaggio
+      // permanente nella chat. La domanda resta, con «Riprova».
       setFailedPrompt(prompt)
-      pushAiMessage(
-        createMessage(
-          'assistant',
-          e instanceof Error ? e.message : 'Assistente non disponibile al momento.',
-        ),
-      )
+      setSendError(toSimpleError(e, 'Assistente non disponibile al momento. Riprova tra poco.'))
     } finally {
       setBusy(false)
     }
@@ -218,6 +217,8 @@ export function AssistenteView() {
               })
               if (!ok) return
               clearAi()
+              setSendError('')
+              setFailedPrompt('')
               setSections([])
               setQueriesUsed([])
               setSaveHint('')
@@ -236,7 +237,7 @@ export function AssistenteView() {
                 Scrivi la tua domanda qui sotto, oppure tocca un esempio:
               </p>
               {QUICK.map((q) => (
-                <button key={q} className="chip assistant-example" type="button" onClick={() => void send(q)}>
+                <button key={q} className="chip assistant-example" type="button" disabled={busy} onClick={() => void send(q)}>
                   {q}
                 </button>
               ))}
@@ -282,8 +283,17 @@ export function AssistenteView() {
         </div>
 
 
+        <BusyStatus message={busy ? 'Sto cercando su jw.org e preparando la risposta…' : ''} />
+        {sendError && (
+          <ErrorRetry
+            message={sendError}
+            busy={busy}
+            retryLabel="Riprova l’ultima domanda"
+            onRetry={failedPrompt ? () => void send(failedPrompt, true) : undefined}
+          />
+        )}
         {searchError && (
-          <p className="muted" style={{ margin: '0.65rem 0 0' }}>
+          <p className="muted" role="status" style={{ margin: '0.65rem 0 0' }}>
             {searchError}
           </p>
         )}
@@ -347,8 +357,6 @@ export function AssistenteView() {
         )}
 
         <div className="field" style={{ marginTop: '0.9rem' }}>
-          {failedPrompt && <button type="button" className="btn secondary small" disabled={busy}
-            onClick={() => void send(failedPrompt, true)}>Riprova l’ultima domanda</button>}
           <label htmlFor="ai-input">La tua domanda</label>
           <textarea
             className="assistant-input"
@@ -366,9 +374,12 @@ export function AssistenteView() {
           />
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <button className="btn" type="button" disabled={busy} onClick={() => void send()}>
-            {busy ? 'Sto pensando…' : 'Invia'}
+          <button className="btn" type="button" disabled={busy || !input.trim()} onClick={() => void send()}>
+            {busy ? 'Sto preparando…' : 'Invia'}
           </button>
+          {!input.trim() && !busy && (
+            <span className="muted">Scrivi prima la tua domanda qui sopra.</span>
+          )}
 
         </div>
         {saveHint && (

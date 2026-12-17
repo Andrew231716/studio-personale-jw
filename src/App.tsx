@@ -31,6 +31,8 @@ import { PwaInstallHint } from './components/PwaInstallHint'
 import { BrandLogo } from './components/BrandLogo'
 import { InAppReminders } from './components/InAppReminders'
 import { StudySearch } from './components/StudySearch'
+import { SessionStartDialog } from './components/SessionStartDialog'
+import { landingForResult, landingMessage } from './lib/searchLanding'
 import type { StudySearchResult } from './lib/studySearch'
 import { resolveEvening } from './lib/eveningMode'
 import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes'
@@ -161,8 +163,14 @@ export default function App() {
   )
   const [hydrated, setHydrated] = useState(() => useAppStore.persist.hasHydrated())
   const [openGroup, setOpenGroup] = useState<NavGroupId | null>(null)
-  const openBibleReadingPlan = useAppStore((s) => s.openBibleReadingPlan)
-  const [searchTarget, setSearchTarget] = useState<{ id: string; view: AppView } | null>(null)
+  const searchLanding = useAppStore((s) => s.searchLanding)
+  const setSearchLanding = useAppStore((s) => s.setSearchLanding)
+  const [landingFound, setLandingFound] = useState<boolean | null>(null)
+  const [handledLandingRequest, setHandledLandingRequest] = useState<string | null>(null)
+  if ((searchLanding?.request ?? null) !== handledLandingRequest) {
+    setHandledLandingRequest(searchLanding?.request ?? null)
+    setLandingFound(null)
+  }
   const [now, setNow] = useState(() => new Date())
   const evening = resolveEvening(settings.theme.eveningMode, now)
   const quietSession = evening && view === 'sessione'
@@ -173,54 +181,53 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!searchTarget || view !== searchTarget.view || view === 'lettureBibbia') return
-    // La sezione potrebbe stare ancora caricando (chunk lazy): riprova
-    // per qualche secondo finché l'elemento compare.
+    if (!searchLanding || view !== searchLanding.view) return
+    // La sezione potrebbe stare ancora caricando (chunk lazy) o il
+    // risultato stare in un elenco chiuso: riprova per qualche secondo,
+    // apri i contenitori chiusi, poi evidenzia e porta in vista.
     let tries = 0
     const timer = window.setInterval(() => {
-      const element = document.getElementById(searchTarget.id)
+      const element = document.getElementById(searchLanding.targetId)
       tries += 1
       if (!element && tries < 30) return
       window.clearInterval(timer)
-      if (element instanceof HTMLDetailsElement) element.open = true
-      element?.focus()
-      element?.scrollIntoView({ block: 'start' })
+      if (!element) {
+        setLandingFound(false)
+        return
+      }
+      let node: HTMLElement | null = element
+      while (node) {
+        if (node instanceof HTMLDetailsElement) node.open = true
+        node = node.parentElement
+      }
+      document
+        .querySelectorAll('.search-landing-highlight')
+        .forEach((item) => item.classList.remove('search-landing-highlight'))
+      element.classList.add('search-landing-highlight')
+      if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1')
+      element.focus({ preventScroll: true })
+      element.scrollIntoView?.({ block: 'center' })
+      setLandingFound(true)
     }, 100)
     return () => window.clearInterval(timer)
-  }, [searchTarget, view])
+  }, [searchLanding, view])
 
   function openStudyResult(result: StudySearchResult) {
-    if (result.kind === 'lettura') {
-      setSearchTarget({ view: 'lettureBibbia', id: 'reading-plan' })
-      openBibleReadingPlan(result.id)
-      return
-    }
-    // La ricerca unica trova tutto: ogni risultato si apre nella sua sezione.
-    const nextView: AppView =
-      result.kind === 'quaderno' || result.kind === 'percorso'
-        ? 'studio'
-        : result.kind === 'sessione'
-          ? 'diario'
-          : result.kind === 'decisione'
-            ? 'decisioni'
-            : result.kind === 'discorso'
-              ? 'discorso'
-              : result.kind === 'ministero'
-                ? 'ministero'
-                : result.kind === 'video'
-                  ? 'videoStudio'
-                  : result.kind === 'programma'
-                    ? 'home'
-                    : 'salvati'
-    if (result.kind === 'quaderno') {
-      const state = useAppStore.getState()
-      const topic = state.topics.find((item) => item.id === result.id)
-      if (topic && topic.status !== 'completato') state.setActiveTopic(topic.id)
-    }
-    if (result.kind === 'decisione') useAppStore.getState().setActiveDecision(result.id)
-    if (result.kind === 'discorso') useAppStore.getState().setActiveDiscourse(result.id)
-    setView(nextView)
-    setSearchTarget({ view: nextView, id: `studio-search-${result.kind}-${result.id}` })
+    // Ogni risultato si apre nella sua sezione, evidenziato e in vista,
+    // con il messaggio «Aperto in …» qui sopra.
+    const landing = landingForResult(
+      result,
+      `landing-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    )
+    const state = useAppStore.getState()
+    if (result.kind === 'quaderno') state.openNotebookTopic(result.id)
+    else if (result.kind === 'decisione') state.setActiveDecision(result.id)
+    else if (result.kind === 'obiettivo' && result.decisionId) {
+      state.setActiveDecision(result.decisionId)
+    } else if (result.kind === 'discorso') state.setActiveDiscourse(result.id)
+    if (result.kind !== 'quaderno') setView(landing.view)
+    setSearchLanding(landing)
+    window.scrollTo(0, 0)
   }
 
   useEffect(() => {
@@ -321,8 +328,8 @@ export default function App() {
   const navGroups = visibleNavGroups(navItems)
 
   useEffect(() => {
-    if (!navItems.includes(view) && navItems[0] && searchTarget?.view !== view) setView(navItems[0])
-  }, [navItems, view, setView, searchTarget])
+    if (!navItems.includes(view) && navItems[0] && searchLanding?.view !== view) setView(navItems[0])
+  }, [navItems, view, setView, searchLanding])
 
   function renderNavButton(key: AppView) {
     const Icon = ICONS[key]
@@ -333,7 +340,7 @@ export default function App() {
         className={view === key ? 'active' : ''}
         aria-current={view === key ? 'page' : undefined}
         onClick={() => {
-          setSearchTarget(null)
+          setSearchLanding(null)
           setOpenGroup(null)
           setView(key)
           window.scrollTo(0, 0)
@@ -359,7 +366,7 @@ export default function App() {
           className={isCurrent ? 'active' : ''}
           aria-current={isCurrent ? 'page' : undefined}
           onClick={() => {
-            setSearchTarget(null)
+            setSearchLanding(null)
             setOpenGroup(null)
             setView(key)
             window.scrollTo(0, 0)
@@ -402,6 +409,7 @@ export default function App() {
   return (
     <div className="app-shell">
       {showWelcomeGuide && <WelcomeGuide />}
+      <SessionStartDialog />
       {designPrototypeOpen && <DesignPrototype />}
       <a className="skip-link" href="#contenuto">Salta al contenuto</a>
       <aside className="sidebar">
@@ -437,7 +445,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn discreto"
-                onClick={() => { setSearchTarget(null); setView('home'); window.scrollTo(0, 0) }}
+                onClick={() => { setSearchLanding(null); setView('home'); window.scrollTo(0, 0) }}
               >
                 <ArrowLeft size={16} /> Torna a Oggi
               </button>
@@ -445,6 +453,18 @@ export default function App() {
             </div>
           )}
           {!quietSession && <StudySearch onOpenResult={openStudyResult} />}
+          {!quietSession && searchLanding && view === searchLanding.view && (
+            <div className="search-landing-banner" role="status" aria-live="polite">
+              <span>{landingMessage(searchLanding, landingFound !== false)}</span>
+              <button
+                type="button"
+                className="btn discreto small"
+                onClick={() => setSearchLanding(null)}
+              >
+                Chiudi avviso
+              </button>
+            </div>
+          )}
           {!quietSession && <ViewIndex area={view} scope={viewContentRef} />}
           <div className="jw-view-content" ref={viewContentRef}>
           <ErrorBoundary resetKey={view}>
@@ -453,7 +473,7 @@ export default function App() {
           {view === 'argomenti' && <ArgomentiView />}
           {view === 'sessione' && <SessioneView />}
           {view === 'studio' && <StudioView />}
-          {view === 'diario' && <DiarioView key={searchTarget?.view === 'diario' ? searchTarget.id : undefined} />}
+          {view === 'diario' && <DiarioView />}
           {view === 'pdfJwpub' && <PdfJwpubView />}
           {view === 'videoStudio' && <VideoStudioView />}
           {view === 'salvati' && <SalvatiView />}

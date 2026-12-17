@@ -22,6 +22,7 @@ import { pickNextStep, syncSentence } from '../lib/todayStep'
 import { getCloudSyncState, subscribeCloudSync } from '../lib/cloudSync'
 import { getICloudSyncState, subscribeICloudSync } from '../lib/icloud/sync'
 import { useAppStore } from '../store/useAppStore'
+import { toSimpleError } from '../lib/simpleError'
 import { backupReminderDue, getLastBackupAt, shareOrDownloadBackup } from '../lib/backup'
 
 /** Rimuove residui markdown (es. `**`) dai titoli salvati. */
@@ -50,6 +51,15 @@ export function HomeView() {
   const startSession = useAppStore((s) => s.startSession)
   const [latest, setLatest] = useState<LatestMediaItem[]>([])
   const [feedError, setFeedError] = useState('')
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: apri il programma, così lo studio cercato si vede.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (searchLanding?.kind === 'programma' && searchLanding.request !== handledLanding) {
+    setHandledLanding(searchLanding.request)
+    setScheduleOpen(true)
+  }
   const [backupMsg, setBackupMsg] = useState('')
   const [backupSnoozed, setBackupSnoozed] = useState(() => {
     try {
@@ -183,7 +193,7 @@ export function HomeView() {
         if (!cancelled) setLatest(items.slice(0, 6))
       })
       .catch((e) => {
-        if (!cancelled) setFeedError(e instanceof Error ? e.message : 'Feed non disponibile')
+        if (!cancelled) setFeedError(toSimpleError(e, 'Video recenti non disponibili in questo momento. Riprova più tardi.'))
       })
     return () => {
       cancelled = true
@@ -431,7 +441,11 @@ export function HomeView() {
         </section>
       )}
 
-      <details className="section panel study-options">
+      <details
+        className="section panel study-options"
+        open={scheduleOpen}
+        onToggle={(e) => setScheduleOpen((e.target as HTMLDetailsElement).open)}
+      >
         <summary>Programma il prossimo studio</summary>
         <ScheduleNextStudy
           topicId={focusTopic?.id || null}

@@ -1044,3 +1044,152 @@ test('aspetto in Impostazioni: tema cambia subito a schermo, anche con lettura s
     window.close()
   }
 })
+
+test('Pacchetto 5 a 390px: bozza su altro argomento chiede prima di toccare', async () => {
+  const dom = openApp()
+  const { window } = dom
+  try {
+    await waitFor(window, () => text(window).includes('Oggi'), 'Home aperta')
+    assert.equal(window.innerWidth, 390)
+    const jw = (window as unknown as { __jwTest: JwTest }).__jwTest
+    const topic2 = {
+      ...topic,
+      id: 'topic-fede',
+      title: 'La fede',
+      interest: 'Fidarsi di Geova',
+      objectives: ['Fidarsi di Geova'],
+    }
+    jw.store.setState({
+      topics: [topic, topic2],
+      view: 'argomenti',
+      sessionDraft: {
+        topicId: topic.id,
+        step: 2,
+        prayer: '',
+        goal: 'Pregare con fiducia',
+        resourceTitle: '',
+        resourceUrl: '',
+        highlight: 'Appunto in bozza',
+        keyVerse: '',
+        reflection: '',
+        question: '',
+        answer: '',
+        practice: '',
+        gratitude: '',
+        startedAt: '2026-12-17T09:00:00.000Z',
+        minutesSpent: 5,
+      },
+    })
+    await waitFor(window, () => text(window).includes('La fede'), 'elenco argomenti')
+    // Tocca «Sessione» sull'altro argomento.
+    const card = [...window.document.querySelectorAll('.list-item')].find((item) =>
+      (item.textContent || '').includes('La fede'),
+    )
+    assert.ok(card, 'scheda La fede')
+    const sessionButton = [...card.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').trim().includes('Sessione'),
+    ) as HTMLButtonElement
+    sessionButton.click()
+    await waitFor(
+      window,
+      () => text(window).includes('Riprendi «La preghiera» o ricomincia con «La fede»?'),
+      'domanda riprendi o ricomincia',
+    )
+    assert.ok(text(window).includes('Hai già una sessione in corso'))
+    assert.ok(
+      text(window).includes('viene sostituita'),
+      'dichiara cosa succede se ricomincia',
+    )
+    // Prima della scelta la bozza è intatta e non si è aperta in silenzio.
+    let state = jw.store.getState() as unknown as {
+      view: string
+      sessionDraft: { topicId: string; highlight: string } | null
+    }
+    assert.equal(state.sessionDraft?.highlight, 'Appunto in bozza')
+    assert.equal(state.view, 'argomenti')
+    // «Non ora»: resta dov'era, bozza intatta.
+    await clickButton(window, 'Non ora, resta qui')
+    await waitFor(
+      window,
+      () => !text(window).includes('Hai già una sessione in corso'),
+      'dialogo chiuso',
+    )
+    state = jw.store.getState() as typeof state
+    assert.equal(state.sessionDraft?.topicId, topic.id)
+    assert.equal(state.view, 'argomenti')
+    // Di nuovo, poi «Ricomincia»: solo ora la bozza cambia.
+    sessionButton.click()
+    await waitFor(
+      window,
+      () => text(window).includes('Ricomincia con «La fede»'),
+      'domanda di nuovo',
+    )
+    await clickButton(window, 'Ricomincia con «La fede»')
+    await waitFor(
+      window,
+      () =>
+        (jw.store.getState() as unknown as { sessionDraft: { topicId: string } | null })
+          .sessionDraft?.topicId === 'topic-fede',
+      'nuova bozza dopo la scelta',
+    )
+    assert.ok(!text(window).includes('Qualcosa è andato storto'))
+  } finally {
+    window.close()
+  }
+})
+
+test('Pacchetto 5 a 390px: ricerca globale atterra evidenziata con avviso', async () => {
+  const dom = openApp()
+  const { window } = dom
+  try {
+    await waitFor(window, () => text(window).includes("Cerca in tutta l'app"), 'ricerca in Home')
+    assert.equal(window.innerWidth, 390)
+    await clickButton(window, "Cerca in tutta l'app")
+    await waitFor(
+      window,
+      () => Boolean(window.document.getElementById('study-search-query')),
+      'campo ricerca aperto',
+    )
+    // Prima di cercare non dice «non ho trovato».
+    assert.ok(text(window).includes('Scrivi una parola per cercare'))
+    assert.ok(!text(window).includes('Non ho trovato niente'))
+    const input = window.document.getElementById('study-search-query') as HTMLInputElement
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    )?.set
+    setter?.call(input, 'Accettare un nuovo impegno')
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    await waitFor(
+      window,
+      () =>
+        [...window.document.querySelectorAll('.study-search-result')].some((b) =>
+          (b.textContent || '').includes('Accettare un nuovo impegno'),
+        ),
+      'risultato decisione',
+    )
+    const result = [...window.document.querySelectorAll('.study-search-result')].find((b) =>
+      (b.textContent || '').includes('Accettare un nuovo impegno'),
+    ) as HTMLButtonElement
+    result.click()
+    // Atterra in Decisioni, con avviso e elemento evidenziato.
+    await waitFor(
+      window,
+      () => text(window).includes('Aperto in Decisioni: «Accettare un nuovo impegno»'),
+      'avviso Aperto in Decisioni',
+    )
+    await waitFor(
+      window,
+      () => {
+        const target = window.document.getElementById(
+          'studio-search-decisione-decision-e2e',
+        )
+        return Boolean(target?.classList.contains('search-landing-highlight'))
+      },
+      'decisione evidenziata',
+    )
+    assert.ok(!text(window).includes('Qualcosa è andato storto'))
+  } finally {
+    window.close()
+  }
+})

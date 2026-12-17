@@ -60,6 +60,19 @@ export function MinistryCardsPanel() {
   const [pendingConfirm, setPendingConfirm] = useState<MinistryLinkOutcome | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const [aiError, setAiError] = useState('')
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: apri proprio quella scheda.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (
+    searchLanding?.kind === 'ministero' &&
+    searchLanding.ministryKind !== 'nota' &&
+    searchLanding.request !== handledLanding
+  ) {
+    setHandledLanding(searchLanding.request)
+    setSelectedId(searchLanding.id)
+    setEditing(false)
+  }
 
   const selected = cards.find((c) => c.id === selectedId) || cards[0] || null
   const aiKeyPresent = hasAiKeyConfigured()
@@ -242,6 +255,8 @@ export function MinistryCardsPanel() {
     const notes = card.visitNotes.trim()
     return (
       <article
+        id={forPrint ? undefined : `studio-search-ministero-${card.id}`}
+        tabIndex={forPrint ? undefined : -1}
         className={forPrint ? 'ministry-print-only ministry-card-sheet' : 'ministry-card-sheet'}
         aria-label={forPrint ? undefined : `Scheda ${card.title}`}
         aria-hidden={forPrint || undefined}
@@ -403,7 +418,7 @@ export function MinistryCardsPanel() {
               disabled={linkBusy || !linkInput.trim()}
               onClick={() => void submitLink()}
             >
-              {linkBusy ? 'Leggo il link…' : 'Crea scheda da questo link'}
+              {linkBusy ? 'Sto preparando la scheda…' : 'Crea scheda da questo link'}
             </button>
             <button
               className="btn discreto"
@@ -560,7 +575,7 @@ export function MinistryCardsPanel() {
                     >
                       <Sparkles size={16} />
                       {aiBusy
-                        ? 'Preparo con AI…'
+                        ? 'Sto preparando con l’AI…'
                         : 'Prepara punti, domande e Scritture con AI'}
                     </button>
                   ) : (

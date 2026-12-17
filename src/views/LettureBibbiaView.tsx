@@ -29,6 +29,9 @@ import { parseScriptureLabel } from '../lib/bibleRefs'
 import { idbHasChapter } from '../lib/bibleOfflineDb'
 import { useAppStore } from '../store/useAppStore'
 import type { BibleReadingKind, BibleReadingPlan, BibleScriptureRef, StudyResource } from '../types'
+import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
+import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { toSimpleError } from '../lib/simpleError'
 
 export function LettureBibbiaView() {
   const language = useAppStore((s) => s.settings.language)
@@ -62,6 +65,18 @@ export function LettureBibbiaView() {
     orderedPlans.length ? 'lettura' : 'catalogo',
   )
   const [readingPick, setReadingPick] = useState<{ planId: string; index: number } | null>(null)
+  const [planMsg, setPlanMsg] = useState('')
+  const [searchFailed, setSearchFailed] = useState(false)
+  const searchLanding = useAppStore((state) => state.searchLanding)
+
+  // Dalla ricerca globale: apri proprio quel percorso in «Leggi».
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (searchLanding?.kind === 'lettura' && searchLanding.request !== handledLanding) {
+    setHandledLanding(searchLanding.request)
+    setActiveId(searchLanding.id)
+    setTab('lettura')
+    setReflectionDraft('')
+  }
 
   if (target && target.request !== handledRequest) {
     setHandledRequest(target.request)
@@ -81,7 +96,7 @@ export function LettureBibbiaView() {
     const plan = useAppStore.getState().bibleReadingPlans.find((item) => item.id === target.id)
     if (plan) {
       const next = getBibleReadingStatus(plan).next
-      const element = document.getElementById(next || 'reading-plan')
+      const element = document.getElementById(next || `studio-search-lettura-${target.id}`)
       element?.focus({ preventScroll: true })
       element?.scrollIntoView({ block: 'start' })
     }
@@ -173,7 +188,7 @@ export function LettureBibbiaView() {
     } catch (error) {
       setEnrichmentError({
         id: base.id,
-        message: error instanceof Error ? error.message : 'Approfondimento AI non riuscito. Riprova tra poco.',
+        message: toSimpleError(error, 'Approfondimento AI non riuscito. Riprova tra poco.'),
       })
     } finally {
       setLoadingPlan(null)
@@ -185,6 +200,7 @@ export function LettureBibbiaView() {
     if (!text || searchBusy) return
     setSearchBusy(true)
     setError('')
+    setSearchFailed(false)
     setTab('ricerca')
     try {
       const res = await searchBibleTopic({ query: text, language })
@@ -194,7 +210,8 @@ export function LettureBibbiaView() {
         setError('Nessun risultato su jw.org. Prova un altro termine.')
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ricerca jw.org non riuscita')
+      setSearchFailed(true)
+      setError(toSimpleError(e, 'Ricerca su jw.org non riuscita. Controlla la connessione e riprova.'))
     } finally {
       setSearchBusy(false)
     }
@@ -216,9 +233,30 @@ export function LettureBibbiaView() {
 
   function removeReflection(id: string) {
     if (!active) return
+    const before = active.reflections || []
     updateBiblePlan(active.id, {
-      reflections: (active.reflections || []).filter((r) => r.id !== id),
+      reflections: before.filter((r) => r.id !== id),
     })
+    showUndoToast('Riflessione eliminata.', () =>
+      updateBiblePlan(active.id, { reflections: before }),
+    )
+  }
+
+  async function removePlan(plan: BibleReadingPlan) {
+    const ok = await confirmInApp({
+      title: 'Eliminare questo percorso?',
+      message: `«${plan.title}» verrà eliminato, con riflessioni e progressi di lettura. Subito dopo potrai annullare per qualche secondo.`,
+      confirmLabel: 'Elimina percorso',
+      danger: true,
+    })
+    if (!ok) return
+    const snapshot = { bibleReadingPlans: useAppStore.getState().bibleReadingPlans }
+    removeBiblePlan(plan.id)
+    if (activeId === plan.id) setActiveId(null)
+    setPlanMsg(`Percorso «${plan.title}» eliminato.`)
+    showUndoToast(`Percorso «${plan.title}» eliminato.`, () =>
+      useAppStore.setState(snapshot),
+    )
   }
 
   function savePlanAsStudy() {
@@ -402,15 +440,44 @@ export function LettureBibbiaView() {
         </>
         )}
 
-        {error && <p className="muted">{error}</p>}
+        {error && searchFailed ? (
+          <ErrorRetry message={error} busy={searchBusy} onRetry={() => void runSearch()} />
+        ) : error ? (
+          <p className="muted" role="status">{error}</p>
+        ) : null}
+        <BusyStatus
+          message={
+            searchBusy
+              ? 'Sto cercando su jw.org…'
+              : busy
+                ? loadingPlan?.phase === 'fonti'
+                  ? 'Sto preparando il percorso: cerco fonti su jw.org…'
+                  : 'Sto preparando gli spunti di riflessione…'
+                : ''
+          }
+        />
+        {planMsg && <p className="muted" role="status">{planMsg}</p>}
       </section>
 
       {tab === 'lettura' && (
-        <section className="panel reading-clean study-jump" id="reading-plan" tabIndex={-1}>
+        <section className="panel reading-clean study-jump" id={active ? `studio-search-lettura-${active.id}` : 'reading-plan'} tabIndex={-1}>
           {active && guide ? (
             <>
               <span className="badge">{BIBLE_KIND_LABELS[active.kind]}</span>
               <h3 className="reading-clean-title">{active.title}</h3>
+              {loadingPlan?.id === active.id && (
+                <BusyStatus
+                  message={loadingPlan.phase === 'fonti'
+                    ? 'Sto preparando il percorso: cerco fonti su jw.org… Puoi già leggere.'
+                    : 'Sto preparando gli spunti di riflessione… Puoi già leggere.'}
+                />
+              )}
+              {enrichmentError?.id === active.id && !busy && (
+                <ErrorRetry
+                  message={`${enrichmentError.message} Il percorso resta salvato e puoi leggerlo.`}
+                  onRetry={() => void enrichPlan(active, active.query, true)}
+                />
+              )}
               <p className="reading-clean-progress">
                 {readingTexts.length
                   ? `Capitolo ${readingIndex + 1} di ${readingTexts.length} · ${finishedCount} finiti`
@@ -544,7 +611,7 @@ export function LettureBibbiaView() {
                       void generate(entry.query, entry)
                     }}
                   >
-                    Percorso
+                    {busy ? 'Sto preparando…' : 'Percorso'}
                   </button>
                 </div>
               </div>
@@ -608,7 +675,10 @@ export function LettureBibbiaView() {
                     <button
                       className="chip"
                       type="button"
-                      onClick={() => saveResource(r, query)}
+                      onClick={() => {
+                        const saved = saveResource(r, query)
+                        setPlanMsg(saved ? `Salvato in Da leggere: ${r.title}` : 'Già presente in Da leggere.')
+                      }}
                     >
                       <BookmarkPlus size={14} /> Salva
                     </button>
@@ -668,9 +738,13 @@ export function LettureBibbiaView() {
                       <button
                         type="button"
                         onClick={() => {
+                          let added = 0
                           for (const r of active.resources.slice(0, 5)) {
-                            saveResource(r, active.query)
+                            if (saveResource(r, active.query)) added += 1
                           }
+                          setPlanMsg(added
+                            ? `${added} ${added === 1 ? 'materiale salvato' : 'materiali salvati'} in Da leggere.`
+                            : 'Questi materiali sono già in Da leggere.')
                         }}
                       >
                         <BookmarkPlus size={14} /> Salva materiali
@@ -679,7 +753,11 @@ export function LettureBibbiaView() {
                   </AltroMenu>
                 </div>
                 {enrichmentError?.id === active.id && (
-                  <p className="muted" role="alert">{enrichmentError.message} Il percorso rimane salvato.</p>
+                  <ErrorRetry
+                    message={`${enrichmentError.message} Il percorso rimane salvato.`}
+                    busy={busy}
+                    onRetry={() => void enrichPlan(active, active.query, true)}
+                  />
                 )}
                 {orderedPlans.length > 1 && (
                   <div className="field">
@@ -753,7 +831,7 @@ export function LettureBibbiaView() {
                           setOfflineDownload({ id, busy: false, message: chapters.size
                             ? `${available} di ${chapters.size} capitoli disponibili offline.`
                             : 'Nessun capitolo riconoscibile nel percorso.' })
-                        }}>Prepara per la lettura offline</button>
+                        }}>{offlineDownload?.busy ? 'Sto preparando…' : 'Prepara per la lettura offline'}</button>
                     )}
                     {offlineDownload?.id === active.id && <p role="status">{offlineDownload.message}</p>}
                     <div className="list">
@@ -804,7 +882,7 @@ export function LettureBibbiaView() {
                           aria-label="Elimina riflessione"
                           onClick={() => removeReflection(r.id)}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} /> Elimina
                         </button>
                       </div>
                     </div>
@@ -873,7 +951,13 @@ export function LettureBibbiaView() {
                     setActiveId(p.id)
                     setReflectionDraft('')
                     setTab('lettura')
-                    document.getElementById('reading-plan')?.scrollIntoView({ block: 'start' })
+                    window.setTimeout(
+                      () =>
+                        document
+                          .getElementById(`studio-search-lettura-${p.id}`)
+                          ?.scrollIntoView({ block: 'start' }),
+                      60,
+                    )
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && setActiveId(p.id)}
                 >
@@ -885,11 +969,10 @@ export function LettureBibbiaView() {
                       aria-label={`Elimina percorso ${p.title}`}
                       onClick={(e) => {
                         e.stopPropagation()
-                        removeBiblePlan(p.id)
-                        if (activeId === p.id) setActiveId(null)
+                        void removePlan(p)
                       }}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={14} /> Elimina
                     </button>
                   </div>
                   <span className="badge">{BIBLE_KIND_LABELS[p.kind]}</span>

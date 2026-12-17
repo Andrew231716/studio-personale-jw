@@ -9,6 +9,7 @@ interface Props {
   error?: string
   language?: string
   onClose: () => void
+  onRetry?: () => void
   onInsert?: (text: string) => void
   /** Posizione iniziale opzionale (es. vicino al click). */
   anchor?: { x: number; y: number } | null
@@ -23,6 +24,7 @@ export function ScripturePopup({
   loading,
   error,
   onClose,
+  onRetry,
   onInsert,
   anchor,
 }: Props) {
@@ -117,8 +119,17 @@ export function ScripturePopup({
       </header>
 
       <div className="wol-popup-body">
-        {loading && <p className="wol-popup-muted">Cerco il versetto…</p>}
-        {error && !loading && <p className="wol-popup-muted">{error}</p>}
+        {loading && <p className="wol-popup-muted" role="status">Sto cercando il versetto…</p>}
+        {error && !loading && (
+          <>
+            <p className="wol-popup-muted" role="alert">{error}</p>
+            {onRetry && (
+              <button type="button" className="btn secondary small" onClick={onRetry}>
+                Riprova
+              </button>
+            )}
+          </>
+        )}
 
         {verse && !loading && (
           <>

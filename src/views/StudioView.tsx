@@ -30,6 +30,8 @@ import { buildTopicOnlySummary } from '../lib/studySummary'
 import { useAppStore } from '../store/useAppStore'
 import type { StudyResource, StudyTopic } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
+import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
+import { toSimpleError } from '../lib/simpleError'
 
 export function StudioView() {
   const topics = useAppStore((s) => s.topics)
@@ -70,6 +72,8 @@ export function StudioView() {
   }, [])
   const [titleDraft, setTitleDraft] = useState('')
   const [exportBusy, setExportBusy] = useState<'pdf' | 'epub' | null>(null)
+  const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
+  const searchLanding = useAppStore((state) => state.searchLanding)
 
   const openList = useMemo(() => activeTopics(topics), [topics])
   const closedList = useMemo(() => archivedTopics(topics), [topics])
@@ -94,14 +98,41 @@ export function StudioView() {
   const originalReading = topic && readingPlans.find((plan) => findReadingNotebook(plan, topics)?.id === topic.id)
   const hasUpcoming = topicHasUpcomingSchedule(topic?.id, schedules)
 
+  // Eliminazioni piccole: annulla per qualche secondo, niente perdite al primo tocco.
+  function removeSmall(label: string, patch: Partial<StudyTopic>) {
+    if (!topic) return
+    const before = topic
+    updateTopic(topic.id, patch)
+    showUndoToast(label, () =>
+      useAppStore.setState((state) => ({
+        topics: state.topics.map((item) => (item.id === before.id ? before : item)),
+      })),
+    )
+  }
+
+  // «Aggiungi» porta al nuovo campo e lo mette a fuoco, anche fuori schermo.
+  function focusNewField(id: string) {
+    window.setTimeout(() => {
+      const element = document.getElementById(id)
+      if (!element) return
+      element.scrollIntoView({ block: 'center' })
+      const focusable = element.querySelector<HTMLElement>('button, textarea, input')
+      ;(focusable || element).focus({ preventScroll: true })
+    }, 60)
+  }
+
   useEffect(() => {
-    if (!archiveTarget) return
-    const section = document.getElementById(`studio-search-quaderno-${archiveTarget}`)
-    if (section instanceof HTMLDetailsElement) section.open = true
-    section?.focus({ preventScroll: true })
-    section?.scrollIntoView({ block: 'start' })
-    useAppStore.setState({ notebookArchiveTarget: null })
-  }, [archiveTarget])
+    const targetId = archiveTarget
+      || (searchLanding?.kind === 'quaderno' ? searchLanding.id : null)
+    if (!targetId) return
+    const section = document.getElementById(`studio-search-quaderno-${targetId}`)
+    let node: HTMLElement | null = section
+    while (node) {
+      if (node instanceof HTMLDetailsElement) node.open = true
+      node = node.parentElement
+    }
+    if (archiveTarget) useAppStore.setState({ notebookArchiveTarget: null })
+  }, [archiveTarget, searchLanding])
 
   async function deleteTopicById(target: StudyTopic) {
     const ok = await confirmInApp({
@@ -141,9 +172,10 @@ export function StudioView() {
   async function helpElaborate(
     kind: 'obiettivi' | 'riflessione' | 'risposte' | 'pratiche' | 'tutto',
   ) {
-    if (!topic) return
+    if (!topic || aiBusy) return
     setAiBusyKind(kind)
     setArchiveMsg('')
+    setFailedAction(null)
     try {
       const structure = await elaborateTopicStructure(topic, kind)
       const patch = mergeStudyStructureIntoTopic(topic, structure)
@@ -162,14 +194,17 @@ export function StudioView() {
           : 'Elaborazione AI inserita nel Quaderno, basata sul materiale e sulle note.',
       )
     } catch (e) {
-      setArchiveMsg(e instanceof Error ? e.message : 'Assistente non disponibile')
+      setFailedAction({
+        message: toSimpleError(e, 'Elaborazione AI non riuscita. I tuoi appunti restano come sono.'),
+        retry: () => void helpElaborate(kind),
+      })
     } finally {
       setAiBusyKind(null)
     }
   }
 
   async function addResourceAndStructure(res: StudyResource) {
-    if (!topic) return
+    if (!topic || aiBusy) return
     const key = resourceFingerprint(res)
     if (topic.resources.some((r) => resourceFingerprint(r) === key)) {
       setArchiveMsg('Questo materiale è già nel Quaderno.')
@@ -179,6 +214,12 @@ export function StudioView() {
       resources: [...topic.resources, res],
       status: 'in_corso',
     })
+    await structureForResource(res)
+  }
+
+  async function structureForResource(res: StudyResource) {
+    if (!topic) return
+    setFailedAction(null)
     setAiBusyKind('materiale')
     setArchiveMsg('Materiale aggiunto. Creo obiettivi e domande sul contenuto…')
     try {
@@ -198,18 +239,19 @@ export function StudioView() {
           : `«${res.title}»: struttura AI creata sul contenuto del materiale.`,
       )
     } catch (e) {
-      setArchiveMsg(
-        e instanceof Error
-          ? `Materiale aggiunto; struttura AI incompleta: ${e.message}`
-          : 'Materiale aggiunto; struttura AI non disponibile.',
-      )
+      setArchiveMsg('Materiale aggiunto al Quaderno.')
+      setFailedAction({
+        message: `La struttura AI non è riuscita: ${toSimpleError(e, 'servizio non disponibile in questo momento.')}`,
+        retry: () => void structureForResource(res),
+      })
     } finally {
       setAiBusyKind(null)
     }
   }
 
   async function exportTopic(kind: 'pdf' | 'epub') {
-    if (!topic) return
+    if (!topic || exportBusy) return
+    setFailedAction(null)
     setExportBusy(kind)
     setArchiveMsg('Revisiono il documento prima dell’export…')
     try {
@@ -235,13 +277,19 @@ export function StudioView() {
         `${meta.message} ${kind === 'pdf' ? 'PDF' : 'EPUB'} dell’argomento scaricato.`,
       )
     } catch (e) {
-      setArchiveMsg(e instanceof Error ? e.message : 'Esportazione non riuscita')
+      setArchiveMsg('')
+      setFailedAction({
+        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        retry: () => void exportTopic(kind),
+      })
     } finally {
       setExportBusy(null)
     }
   }
 
   async function exportArchivedTopic(target: StudyTopic, kind: 'pdf' | 'epub') {
+    if (exportBusy) return
+    setFailedAction(null)
     setExportBusy(kind)
     setArchiveMsg('Revisiono il documento prima dell’export…')
     try {
@@ -267,7 +315,11 @@ export function StudioView() {
         `${meta.message} ${kind === 'pdf' ? 'PDF' : 'EPUB'} dell’argomento scaricato.`,
       )
     } catch (e) {
-      setArchiveMsg(e instanceof Error ? e.message : 'Esportazione non riuscita')
+      setArchiveMsg('')
+      setFailedAction({
+        message: toSimpleError(e, `Esportazione ${kind.toUpperCase()} non riuscita. I tuoi dati restano come sono.`),
+        retry: () => void exportArchivedTopic(target, kind),
+      })
     } finally {
       setExportBusy(null)
     }
@@ -324,10 +376,10 @@ export function StudioView() {
                     </button>
                     <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
                       <button type="button" disabled={!!exportBusy} onClick={() => void exportArchivedTopic(t, 'pdf')}>
-                        <FileText size={14} /> Esporta PDF
+                        <FileText size={14} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
                       </button>
                       <button type="button" disabled={!!exportBusy} onClick={() => void exportArchivedTopic(t, 'epub')}>
-                        <BookMarked size={14} /> Esporta EPUB
+                        <BookMarked size={14} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
                       </button>
                       <button type="button" className="danger" onClick={() => deleteTopicById(t)}>
                         <Trash2 size={14} /> Elimina argomento
@@ -511,28 +563,28 @@ export function StudioView() {
                 Rinomina argomento
               </button>
               <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('tutto')}>
-                {aiBusyKind === 'tutto' ? 'Elaboro…' : 'AI: struttura sul contenuto'}
+                {aiBusyKind === 'tutto' ? 'Sto preparando…' : 'AI: struttura sul contenuto'}
               </button>
               <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('obiettivi')}>
-                {aiBusyKind === 'obiettivi' ? 'Elaboro…' : 'AI: obiettivi'}
+                {aiBusyKind === 'obiettivi' ? 'Sto preparando…' : 'AI: obiettivi'}
               </button>
               <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('riflessione')}>
-                {aiBusyKind === 'riflessione' ? 'Elaboro…' : 'AI: riflessioni'}
+                {aiBusyKind === 'riflessione' ? 'Sto preparando…' : 'AI: riflessioni'}
               </button>
               <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('risposte')}>
-                {aiBusyKind === 'risposte' ? 'Elaboro…' : 'AI: domande'}
+                {aiBusyKind === 'risposte' ? 'Sto preparando…' : 'AI: domande'}
               </button>
               <button type="button" disabled={aiBusy} onClick={() => void helpElaborate('pratiche')}>
-                {aiBusyKind === 'pratiche' ? 'Elaboro…' : 'AI: pratiche'}
+                {aiBusyKind === 'pratiche' ? 'Sto preparando…' : 'AI: pratiche'}
               </button>
               <button type="button" onClick={() => setView('diario')}>
                 <BookMarked size={16} /> Diario{topicSessions.length > 0 ? ` (${topicSessions.length})` : ''}
               </button>
               <button type="button" disabled={!!exportBusy} onClick={() => void exportTopic('pdf')}>
-                <FileText size={16} /> {exportBusy === 'pdf' ? 'PDF…' : 'Esporta PDF'}
+                <FileText size={16} /> {exportBusy === 'pdf' ? 'Sto preparando il PDF…' : 'Esporta PDF'}
               </button>
               <button type="button" disabled={!!exportBusy} onClick={() => void exportTopic('epub')}>
-                <BookMarked size={16} /> {exportBusy === 'epub' ? 'EPUB…' : 'Esporta EPUB'}
+                <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Esporta EPUB'}
               </button>
               <button
                 type="button"
@@ -584,10 +636,25 @@ export function StudioView() {
           </p>
         )}
         {archiveMsg && (
-          <p className="muted" style={{ margin: '0.45rem 0 0' }}>
+          <p className="muted" role="status" aria-live="polite" style={{ margin: '0.45rem 0 0' }}>
             {archiveMsg}
           </p>
         )}
+        <BusyStatus
+          message={
+            aiBusyKind
+              ? aiBusyKind === 'materiale'
+                ? 'Sto preparando obiettivi e domande sul materiale…'
+                : 'Sto preparando l’elaborazione AI…'
+              : exportBusy
+                ? `Sto preparando il file ${exportBusy.toUpperCase()}…`
+                : ''
+          }
+        />
+        {failedAction && (
+          <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={aiBusy || Boolean(exportBusy)} />
+        )}
+        <SavedNote />
 
         <SimpleTabs
           tabs={NOTEBOOK_TABS}
@@ -714,14 +781,14 @@ export function StudioView() {
           </div>
           <div className="stack">
             {topic.objectives.map((obj, idx) => (
-              <div key={`obj-${idx}`} className="stack">
+              <div key={`obj-${idx}`} id={`notebook-objective-${idx}`} className="stack">
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
                   <button
                     className="btn discreto danger small"
                     type="button"
                     aria-label={`Elimina obiettivo ${idx + 1}`}
                     onClick={() =>
-                      updateTopic(topic.id, {
+                      removeSmall(`Obiettivo ${idx + 1} eliminato.`, {
                         objectives: topic.objectives.filter((_, i) => i !== idx),
                       })
                     }
@@ -745,11 +812,13 @@ export function StudioView() {
             <button
               className="btn discreto"
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const index = topic.objectives.length
                 updateTopic(topic.id, {
                   objectives: [...topic.objectives, ''],
                 })
-              }
+                focusNewField(`notebook-objective-${index}`)
+              }}
             >
               Aggiungi obiettivo
             </button>
@@ -764,7 +833,7 @@ export function StudioView() {
           </div>
           <div className="list">
             {topic.resources.map((r) => (
-              <div className="list-item" key={r.id}>
+              <div className="list-item" key={r.id} id={`notebook-resource-${r.id}`}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                   <strong style={{ overflowWrap: 'anywhere' }}>{r.title}</strong>
                   <button
@@ -773,7 +842,7 @@ export function StudioView() {
                     aria-label={`Rimuovi ${r.title}`}
                     style={{ color: 'inherit', padding: '0.35rem' }}
                     onClick={() =>
-                      updateTopic(topic.id, {
+                      removeSmall(`Materiale «${r.title}» rimosso dal Quaderno.`, {
                         resources: topic.resources.filter((x) => x.id !== r.id),
                       })
                     }
@@ -830,7 +899,7 @@ export function StudioView() {
                   type="button"
                   aria-label={`Elimina riflessione ${idx + 1}`}
                   onClick={() =>
-                    updateTopic(topic.id, {
+                    removeSmall(`Riflessione ${idx + 1} eliminata.`, {
                       reflections: topic.reflections.filter((x) => x.id !== r.id),
                     })
                   }
@@ -869,14 +938,16 @@ export function StudioView() {
           <button
             className="btn discreto"
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const id = uid('ref')
               updateTopic(topic.id, {
                 reflections: [
                   ...topic.reflections,
-                  { id: uid('ref'), prompt: 'Nuovo punto di riflessione', response: '' },
+                  { id, prompt: 'Nuovo punto di riflessione', response: '' },
                 ],
               })
-            }
+              focusNewField(`notebook-reflection-${id}`)
+            }}
           >
             Aggiungi riflessione
           </button>
@@ -889,14 +960,14 @@ export function StudioView() {
         </div>
         <div className="stack">
           {topic.questions.map((q, idx) => (
-            <div key={q.id} className="stack">
+            <div key={q.id} id={`notebook-question-${q.id}`} className="stack">
               <div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button
                   className="btn discreto danger small"
                   type="button"
                   aria-label={`Elimina domanda ${idx + 1}`}
                   onClick={() =>
-                    updateTopic(topic.id, {
+                    removeSmall(`Domanda ${idx + 1} eliminata.`, {
                       questions: topic.questions.filter((x) => x.id !== q.id),
                     })
                   }
@@ -935,14 +1006,16 @@ export function StudioView() {
           <button
             className="btn discreto"
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const id = uid('q')
               updateTopic(topic.id, {
                 questions: [
                   ...topic.questions,
-                  { id: uid('q'), question: '', answer: '' },
+                  { id, question: '', answer: '' },
                 ],
               })
-            }
+              focusNewField(`notebook-question-${id}`)
+            }}
           >
             Aggiungi domanda
           </button>
@@ -959,7 +1032,7 @@ export function StudioView() {
         </div>
         <div className="stack">
           {topic.practices.map((p, idx) => (
-            <div className="list-item" key={p.id}>
+            <div className="list-item" key={p.id} id={`notebook-practice-${p.id}`}>
               <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                 <label className="row">
                   <input
@@ -980,7 +1053,7 @@ export function StudioView() {
                   type="button"
                   aria-label={`Elimina pratica ${idx + 1}`}
                   onClick={() =>
-                    updateTopic(topic.id, {
+                    removeSmall(`Pratica ${idx + 1} eliminata.`, {
                       practices: topic.practices.filter((x) => x.id !== p.id),
                     })
                   }
@@ -1019,14 +1092,16 @@ export function StudioView() {
           <button
             className="btn discreto"
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const id = uid('prac')
               updateTopic(topic.id, {
                 practices: [
                   ...topic.practices,
-                  { id: uid('prac'), action: '', tried: false, outcome: '' },
+                  { id, action: '', tried: false, outcome: '' },
                 ],
               })
-            }
+              focusNewField(`notebook-practice-${id}`)
+            }}
           >
             Aggiungi pratica
           </button>

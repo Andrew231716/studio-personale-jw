@@ -22,6 +22,7 @@ export type StudySearchKind =
   | 'ricerca'
   | 'lettura'
   | 'decisione'
+  | 'obiettivo'
   | 'discorso'
   | 'ministero'
   | 'percorso'
@@ -35,6 +36,10 @@ export type StudySearchResult = {
   texts: string[]
   /** Solo per i discorsi: «I miei discorsi» o «Discorsi ascoltati». */
   discourseSection?: string
+  /** Solo Ministero: scheda conversazione o nota visita. */
+  ministryKind?: 'scheda' | 'nota'
+  /** Solo Obiettivi: decisione a cui appartiene l'obiettivo. */
+  decisionId?: string
 }
 
 export function indexStudies(data: {
@@ -68,10 +73,19 @@ export function indexStudies(data: {
         decision.honestMotivations || '',
         decision.conclusionsSummary || '',
         decision.nextStepsPlan || '',
-        ...(decision.goals || []).flatMap((goal) => [goal.title, goal.notes || '']),
         ...decision.relatedResources.flatMap((item) => [item.title, item.notes || '']),
       ],
     })),
+    ...(data.decisions || []).flatMap((decision) =>
+      (decision.goals || []).map((goal): StudySearchResult => ({
+        id: goal.id,
+        kind: 'obiettivo',
+        title: goal.title,
+        date: decision.updatedAt || decision.createdAt,
+        decisionId: decision.id,
+        texts: [goal.notes || '', decision.title],
+      })),
+    ),
     ...(data.discourses || []).map((discourse): StudySearchResult => ({
       id: discourse.id,
       kind: 'discorso',
@@ -87,6 +101,7 @@ export function indexStudies(data: {
     ...(data.ministryCards || []).map((card): StudySearchResult => ({
       id: card.id,
       kind: 'ministero',
+      ministryKind: 'scheda',
       title: card.title,
       date: card.updatedAt || card.createdAt,
       texts: [card.questions, card.verses, card.visitNotes],
@@ -94,6 +109,7 @@ export function indexStudies(data: {
     ...(data.ministryNotes || []).map((note): StudySearchResult => ({
       id: note.id,
       kind: 'ministero',
+      ministryKind: 'nota',
       title: note.title,
       date: note.updatedAt || note.createdAt,
       texts: [
