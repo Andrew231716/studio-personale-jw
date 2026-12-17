@@ -3,7 +3,6 @@ import {
   BookmarkPlus,
   Check,
   Clapperboard,
-  Link2,
   MessagesSquare,
   NotebookPen,
   Pencil,
@@ -26,7 +25,6 @@ import {
   MINISTRY_SUGGESTIONS,
   buildMinistryAssist,
   ministryDisplayTitle,
-  resolveMinistryLink,
   searchMinistryArticles,
 } from '../lib/ministryAssist'
 import {
@@ -35,6 +33,8 @@ import {
   type LatestMediaItem,
 } from '../lib/jwApi'
 import { useAppStore } from '../store/useAppStore'
+import { classifyJwError, ministryCardFromSource } from '../lib/ministryCards'
+import { uid } from '../lib/id'
 import type { JwResult, MinistryAssistKind } from '../types'
 
 
@@ -45,6 +45,7 @@ export function MinisteroView() {
   const updateNote = useAppStore((s) => s.updateMinistryNote)
   const removeNote = useAppStore((s) => s.removeMinistryNote)
   const saveResource = useAppStore((s) => s.saveResource)
+  const addMinistryCard = useAppStore((s) => s.addMinistryCard)
   const addTopic = useAppStore((s) => s.addTopic)
   const updateTopic = useAppStore((s) => s.updateTopic)
   const addDiscourseNote = useAppStore((s) => s.addDiscourseNote)
@@ -52,10 +53,7 @@ export function MinisteroView() {
 
   const [kind, setKind] = useState<MinistryAssistKind>('presentazione')
   const [topic, setTopic] = useState('')
-  const [linkPaste, setLinkPaste] = useState('')
-  const [showLink, setShowLink] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [linkBusy, setLinkBusy] = useState(false)
   const [searchBusy, setSearchBusy] = useState(false)
   const [videoBusy, setVideoBusy] = useState(false)
   const [error, setError] = useState('')
@@ -88,7 +86,7 @@ export function MinisteroView() {
       })
       .catch((e) => {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Video ministero non disponibili')
+          setError(classifyJwError(e).message)
         }
       })
       .finally(() => {
@@ -101,7 +99,7 @@ export function MinisteroView() {
 
   async function generate(t = topic, focus?: JwResult, forceKind?: MinistryAssistKind) {
     const text = (focus?.title || t).trim()
-    if (!text || busy || linkBusy) return
+    if (!text || busy) return
     const useKind = forceKind || kind
     setBusy(true)
     setError('')
@@ -123,44 +121,8 @@ export function MinisteroView() {
         )
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Impossibile preparare l’aiuto per il ministero')
+      setError(classifyJwError(e).message)
     } finally {
-      setBusy(false)
-    }
-  }
-
-  async function createFromLink() {
-    const raw = linkPaste.trim()
-    if (!raw || busy || linkBusy) return
-    setLinkBusy(true)
-    setBusy(true)
-    setError('')
-    setHint('')
-    setTab('visite')
-    try {
-      const focus = await resolveMinistryLink(raw, language)
-      const useTopic = ministryDisplayTitle(topic, focus.title)
-      setTopic(useTopic)
-      // Mantieni il link incollato; mostra URL canonico se più chiaro
-      if (focus.url && !/finder\?/i.test(raw)) setLinkPaste(focus.url)
-      else if (focus.url) setLinkPaste(raw)
-      const note = await buildMinistryAssist({
-        kind,
-        topic: useTopic,
-        language,
-        focus,
-      })
-      pushNote(note)
-      setActiveId(note.id)
-      setHint(`Creato da «${focus.title}» · ${MINISTRY_KIND_LABELS[kind] || kind}.`)
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'Impossibile usare questo link. Controlla che sia un video o un articolo jw.org.',
-      )
-    } finally {
-      setLinkBusy(false)
       setBusy(false)
     }
   }
@@ -174,12 +136,45 @@ export function MinisteroView() {
     try {
       const rows = await searchMinistryArticles({ query: text, language })
       setArticles(rows)
-      if (!rows.length) setError('Nessun articolo trovato su jw.org.')
+      if (!rows.length) {
+        setError('Nessun risultato su jw.org. Prova con parole più semplici o un tema più preciso.')
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ricerca articoli non riuscita')
+      setError(classifyJwError(e).message)
     } finally {
       setSearchBusy(false)
     }
+  }
+
+  function createCardFromArticle(article: JwResult) {
+    addMinistryCard(
+      ministryCardFromSource({
+        title: article.title,
+        url: article.url,
+        snippet: article.snippet,
+        docid: article.docid,
+        lank: article.lank,
+      }),
+    )
+    goTab('conversazioni')
+    setHint(`Scheda conversazione creata da «${article.title}»: la trovi qui sotto.`)
+  }
+
+  function saveArticleForLater(article: JwResult) {
+    const saved = saveResource(
+      {
+        id: uid('res'),
+        title: article.title,
+        url: article.url,
+        kind: article.kind,
+        notes: [article.context, article.snippet].filter(Boolean).join(' — '),
+        lank: article.lank,
+        docid: article.docid,
+        wolUrl: article.wolUrl,
+      },
+      topic.trim() || undefined,
+    )
+    setHint(saved ? `Salvato per dopo: ${article.title}` : 'Già presente in Da leggere.')
   }
 
   function saveAsStudy() {
@@ -230,9 +225,9 @@ export function MinisteroView() {
           <div>
             <h2>Ministero</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-              Due schede: <strong>Conversazioni</strong> per le tue schede per tema,{' '}
-              <strong>Visite</strong> per preparare cosa dire. Articoli, video e fonti sono in
-              «Altro».
+              <strong>Conversazioni</strong>: la tua scheda conversazione per tema, anche da
+              un link o da una ricerca su jw.org. <strong>Visite</strong>: la nota visita con
+              cosa dire alla persona. Articoli, video e fonti sono in «Altro».
             </p>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni nel Ministero">
@@ -244,15 +239,6 @@ export function MinisteroView() {
             </button>
             <button type="button" onClick={() => setShowSources((value) => !value)}>
               {showSources ? 'Nascondi le fonti' : `Fonti per la preparazione (${MINISTRY_CORE_SOURCES.length})`}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowLink((value) => !value)
-                goTab('visite')
-              }}
-            >
-              {showLink ? 'Nascondi link jw.org' : 'Crea da link jw.org'}
             </button>
           </AltroMenu>
         </div>
@@ -266,8 +252,7 @@ export function MinisteroView() {
             <ul className="muted" style={{ margin: 0, paddingLeft: '1.15rem' }}>
               {MINISTRY_CORE_SOURCES.map((s) => (
                 <li key={s.id} style={{ margin: '0.35rem 0' }}>
-                  <strong style={{ color: 'var(--primary)' }}>{s.title}</strong>
-                  {s.pub ? ` · pub=${s.pub}` : ''} — {s.useFor}
+                  <strong style={{ color: 'var(--primary)' }}>{s.title}</strong> — {s.useFor}
                 </li>
               ))}
             </ul>
@@ -290,9 +275,9 @@ export function MinisteroView() {
         )}
         {tab === 'visite' && <p className="section-kicker">Prepara una visita</p>}
 
-        {(tab === 'visite' || Boolean(linkPaste.trim())) && (
+        {tab === 'visite' && (
           <div className="field" style={{ marginBottom: '0.85rem' }}>
-            <label htmlFor="min-kind">Cosa vuoi preparare?</label>
+            <label htmlFor="min-kind">Che nota visita vuoi preparare?</label>
             <select id="min-kind" value={kind} onChange={(event) => setKind(event.target.value as MinistryAssistKind)}>
               {MINISTRY_KIND_ORDER.map((item) => (
                 <option key={item} value={item}>
@@ -341,45 +326,15 @@ export function MinisteroView() {
               <button
                 className="btn"
                 type="button"
-                disabled={busy || linkBusy || !topic.trim()}
+                disabled={busy || !topic.trim()}
                 onClick={() => void generate()}
               >
                 <MessagesSquare size={16} />
-                {busy ? 'Preparo…' : kind === 'presentazione' ? 'Prepara una conversazione' : 'Prepara la scheda'}
+                {busy ? 'Preparo…' : 'Prepara la nota visita'}
               </button>
             ) : null}
           </div>
         </div>
-
-        {(showLink || linkPaste.trim()) && (
-        <div className="field" style={{ marginBottom: tab === 'visite' ? '0.85rem' : 0 }}>
-          <label htmlFor="min-link">Oppure link jw.org (video / articolo)</label>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-            <input
-              id="min-link"
-              value={linkPaste}
-              onChange={(e) => setLinkPaste(e.target.value)}
-              placeholder="Incolla URL jw.org oppure codice lank del video…"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  void createFromLink()
-                }
-              }}
-              style={{ flex: 1, minWidth: 160 }}
-            />
-            <button
-              className="btn secondary"
-              type="button"
-              disabled={linkBusy || busy || !linkPaste.trim()}
-              onClick={() => void createFromLink()}
-            >
-              <Link2 size={16} />
-              {linkBusy || busy ? 'Creo…' : `Da link: ${MINISTRY_KIND_LABELS[kind]}`}
-            </button>
-          </div>
-        </div>
-        )}
 
           </>
         )}
@@ -393,7 +348,7 @@ export function MinisteroView() {
                   key={s}
                   type="button"
                   className="chip"
-                  disabled={busy || linkBusy}
+                  disabled={busy}
                   onClick={() => {
                     setTopic(s)
                     void generate(s)
@@ -412,9 +367,23 @@ export function MinisteroView() {
           </p>
         )}
         {error && (
-          <p className="error-text" style={{ marginTop: '0.75rem' }}>
-            {error}
-          </p>
+          <div className="stack" style={{ gap: '0.5rem', marginTop: '0.75rem' }}>
+            <p className="error-text" role="alert" style={{ margin: 0 }}>
+              {error}
+            </p>
+            {(tab === 'articoli' || tab === 'visite') && topic.trim() && (
+              <button
+                className="btn secondary small"
+                type="button"
+                disabled={busy || searchBusy}
+                onClick={() =>
+                  tab === 'articoli' ? void runArticleSearch() : void generate()
+                }
+              >
+                Riprova
+              </button>
+            )}
+          </div>
         )}
       </section>
 
@@ -425,8 +394,8 @@ export function MinisteroView() {
           <section className="panel">
             {busy && (
               <p className="muted">
-                Preparo la scheda «{MINISTRY_KIND_LABELS[kind]}» con le fonti ufficiali del
-                ministero…
+                Preparo la nota visita «{MINISTRY_KIND_LABELS[kind]}» con le fonti ufficiali
+                del ministero…
               </p>
             )}
             {!busy && active ? (
@@ -452,7 +421,7 @@ export function MinisteroView() {
                         type="button"
                         className="btn secondary small"
                         onClick={startEdit}
-                        aria-label="Modifica scheda"
+                        aria-label="Modifica nota visita"
                       >
                         <Pencil size={14} /> Modifica
                       </button>
@@ -491,7 +460,7 @@ export function MinisteroView() {
                       lineHeight: 1.25,
                     }}
                   >
-                    {ministryDisplayTitle(active.title, active.topic || 'Scheda')}
+                    {ministryDisplayTitle(active.title, active.topic || 'Nota visita')}
                   </h3>
                 ) : (
                   <div className="field" style={{ marginBottom: 0 }}>
@@ -508,7 +477,7 @@ export function MinisteroView() {
                   className="muted"
                   style={{ margin: 0, fontSize: '0.88rem', maxWidth: '100%' }}
                 >
-                  {MINISTRY_KIND_HELP[active.kind] || 'Scheda pronta da usare nella predicazione.'}
+                  {MINISTRY_KIND_HELP[active.kind] || 'Nota visita pronta da usare nella predicazione.'}
                 </p>
                 {active.sourceTitle && (
                   <p
@@ -523,6 +492,9 @@ export function MinisteroView() {
                     Da: {ministryDisplayTitle(active.sourceTitle)}
                   </p>
                 )}
+                {active.sourceUrl && (
+                  <JwOpenButtons url={active.sourceUrl} language={language} compact />
+                )}
 
                 {!editing ? (
                   <div className="ministry-sheet-body">
@@ -530,7 +502,7 @@ export function MinisteroView() {
                   </div>
                 ) : (
                   <div className="field" style={{ marginBottom: 0 }}>
-                    <label htmlFor="min-edit-content">Testo scheda</label>
+                    <label htmlFor="min-edit-content">Testo della nota visita</label>
                     <textarea
                       id="min-edit-content"
                       value={editContent}
@@ -618,7 +590,8 @@ export function MinisteroView() {
               !busy && (
                 <div className="empty">
                   Scegli cosa ti serve, scrivi un tema e tocca{' '}
-                  <strong>Prepara: {MINISTRY_KIND_LABELS[kind]}</strong>.
+                  <strong>Prepara la nota visita</strong>. Per una scheda conversazione da un
+                  articolo, vai in Conversazioni.
                 </div>
               )
             )}
@@ -626,15 +599,15 @@ export function MinisteroView() {
 
           <details className="decision-fold archive-topic-fold panel" style={{ padding: '0.85rem 1rem' }}>
             <summary className="decision-fold-summary">
-              Schede salvate ({notes.length})
+              Note visita salvate ({notes.length})
             </summary>
             <div className="decision-fold-body" style={{ marginTop: '0.75rem' }}>
               <div className="list">
-                {notes.length === 0 && <div className="empty">Nessuna scheda ancora.</div>}
+                {notes.length === 0 && <div className="empty">Nessuna nota visita ancora.</div>}
                 {notes.map((n) => {
                   const cardTitle = ministryDisplayTitle(
                     n.title,
-                    ministryDisplayTitle(n.sourceTitle, ministryDisplayTitle(n.topic, 'Scheda')),
+                    ministryDisplayTitle(n.sourceTitle, ministryDisplayTitle(n.topic, 'Nota visita')),
                   )
                   return (
                     <div
@@ -671,17 +644,17 @@ export function MinisteroView() {
                               const id = crypto.randomUUID()
                               pushNote({ ...n, id, title: `${cardTitle} (copia)`, createdAt: new Date().toISOString() })
                               setActiveId(id)
-                            }}>Duplica scheda</button>
+                            }}>Duplica nota visita</button>
                             <button
                               type="button"
                               className="danger"
-                              aria-label="Elimina scheda"
+                              aria-label="Elimina nota visita"
                               onClick={() => {
                                 removeNote(n.id)
                                 if (activeId === n.id) setActiveId(null)
                               }}
                             >
-                              <Trash2 size={14} /> Elimina scheda
+                              <Trash2 size={14} /> Elimina nota visita
                             </button>
                           </AltroMenu>
                         </span>
@@ -700,9 +673,9 @@ export function MinisteroView() {
         <section className="panel">
           <h3>Ricerca materiale (tutto jw.org)</h3>
           <p className="muted">
-            Cerca in pubblicazioni, video, indici e Bibbia su tutto il sito. Poi, se vuoi, prepara
-            una scheda «{MINISTRY_KIND_LABELS[kind]}» (l’analisi userà le fonti ufficiali del
-            ministero).
+            Cerca in pubblicazioni, video, indici e Bibbia su tutto il sito. Da ogni risultato
+            puoi creare una scheda conversazione, salvarlo per dopo oppure preparare una nota
+            visita.
           </p>
           {searchBusy && <p className="muted">Cerco su tutto jw.org…</p>}
           <div className="list">
@@ -726,18 +699,24 @@ export function MinisteroView() {
                   <button
                     className="btn secondary small"
                     type="button"
-                    disabled={busy}
-                    onClick={() => void generate(a.title, a, kind)}
+                    onClick={() => createCardFromArticle(a)}
                   >
-                    Prepara: {MINISTRY_KIND_LABELS[kind]}
+                    Crea scheda
+                  </button>
+                  <button
+                    className="btn secondary small"
+                    type="button"
+                    onClick={() => saveArticleForLater(a)}
+                  >
+                    <BookmarkPlus size={14} /> Salva per dopo
                   </button>
                   <button
                     className="btn discreto small"
                     type="button"
                     disabled={busy}
-                    onClick={() => void generate(a.title, a, 'riassunto')}
+                    onClick={() => void generate(a.title, a, kind)}
                   >
-                    Solo riassunto
+                    Prepara nota visita: {MINISTRY_KIND_LABELS[kind]}
                   </button>
                 </div>
               </div>
@@ -821,7 +800,7 @@ export function MinisteroView() {
                           )
                         }
                       >
-                        Prepara: {MINISTRY_KIND_LABELS[kind]}
+                        Prepara nota visita: {MINISTRY_KIND_LABELS[kind]}
                       </button>
                     </div>
                   </div>

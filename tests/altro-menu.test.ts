@@ -35,7 +35,7 @@ test('ogni sezione principale ha Altro con le azioni secondarie', () => {
     ['src/views/StudioView.tsx', ['AI: obiettivi', 'Esporta PDF', 'Esporta EPUB', 'Elimina tutto']],
     ['src/views/DiarioView.tsx', ['Condividi una scheda (PDF)', 'Esporta riepilogo', 'Elimina sessione']],
     ['src/views/LettureBibbiaView.tsx', ['approfondimento AI', 'Salva materiali']],
-    ['src/views/MinisteroView.tsx', ['Crea da link jw.org', 'Apri in Discorso']],
+    ['src/views/MinisteroView.tsx', ['Cerca articoli su jw.org', 'Apri in Discorso']],
     ['src/components/MinistryCardsPanel.tsx', ['Stampa scheda', 'Duplica scheda', 'Elimina scheda']],
     ['src/views/DecisioniView.tsx', ['Esporta PDF', 'Elimina decisione', 'Apri obiettivi']],
     ['src/views/ObiettiviDecisioniView.tsx', ['Vai a Decisioni', 'Elimina obiettivo']],

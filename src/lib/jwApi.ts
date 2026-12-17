@@ -24,7 +24,7 @@ async function getToken(): Promise<string> {
   if (cachedToken && fresh) return cachedToken
   tokenRequest ??= fetch('/api/jw-token', { signal: AbortSignal.timeout(8_000) })
     .then(async (res) => {
-      if (!res.ok) throw new Error('Impossibile ottenere il token di ricerca jw.org')
+      if (!res.ok) throw new Error('jw.org non risponde in questo momento. Riprova tra poco.')
       cachedToken = (await res.text()).trim()
       tokenFetchedAt = Date.now()
       return cachedToken
@@ -148,7 +148,7 @@ export async function searchJw(
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(8_000),
   })
-  if (!res.ok) throw new Error(`Ricerca jw.org non riuscita (${res.status})`)
+  if (!res.ok) throw new Error('jw.org non risponde in questo momento. Riprova tra poco.')
   const data = (await res.json()) as Record<string, unknown>
   return flattenResults(data)
 }
@@ -190,6 +190,9 @@ export async function searchJwDeep(
     ? [userText.trim(), ...queries.filter((q) => q.toLowerCase() !== userText.trim().toLowerCase())]
     : queries
 
+  let attempted = 0
+  let failed = 0
+  let lastError: unknown = null
   const jobs = searchQueries.flatMap((q) =>
     filters.map(async (filter) => {
       try {
@@ -197,19 +200,29 @@ export async function searchJwDeep(
         if (filter === 'bible' && !scriptureQuery && q !== searchQueries[0]) {
           return [] as JwResult[]
         }
+        attempted += 1
         const rows = await searchJw(q, { language, filter })
         return rows.map((r) => ({
           ...r,
           themeScore: scoreThemeMatch(r, themeTokens, q, userTokens),
           matchedQueries: [q],
         }))
-      } catch {
+      } catch (error) {
+        failed += 1
+        lastError = error
         return [] as JwResult[]
       }
     }),
   )
 
   const batches = await Promise.all(jobs)
+  // Offline o jw.org giù non è «nessun risultato»: se ogni ricerca è
+  // fallita, l'errore sale e chi chiama lo dice in parole semplici.
+  if (attempted > 0 && failed === attempted && !parseScriptureLabel(userText.trim()).bible) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('jw.org non risponde in questo momento. Riprova tra poco.')
+  }
   const byKey = new Map<string, JwResult>()
 
   for (const row of batches.flat()) {
@@ -382,7 +395,7 @@ export async function fetchLatestVideos(language = 'I'): Promise<LatestMediaItem
   )
   const data = await readApiJson<{ category?: { media?: Record<string, unknown>[] } }>(
     res,
-    'Impossibile caricare i video recenti da jw.org',
+    'jw.org non risponde in questo momento. Riprova tra poco.',
   )
   const media = data?.category?.media || []
   return media.slice(0, 12).map((m: Record<string, unknown>) => mapLatestMediaItem(m, language))
@@ -408,7 +421,7 @@ export async function fetchMediaCategory(
   )
   const data = await readApiJson<{ category?: { media?: Record<string, unknown>[] } }>(
     res,
-    `Impossibile caricare la categoria video (${category})`,
+    'jw.org non risponde in questo momento. Riprova tra poco.',
   )
   const media = data?.category?.media || []
   return media
@@ -422,14 +435,14 @@ export async function fetchMediaByLank(
   language = 'I',
 ): Promise<JwMediaDetails> {
   const key = lank.trim()
-  if (!key) throw new Error('Manca il codice video (lank)')
+  if (!key) throw new Error('Non ho trovato questo video su jw.org.')
   const res = await fetch(
     `/api/jw-media?language=${encodeURIComponent(language)}&lank=${encodeURIComponent(key)}`,
   )
-  if (!res.ok) throw new Error(`Video non trovato (${res.status})`)
+  if (!res.ok) throw new Error('Non ho trovato questo video su jw.org. Controlla il link e riprova.')
   const data = await res.json()
   const media = (data?.media || [])[0] as Record<string, unknown> | undefined
-  if (!media) throw new Error('Nessun media per questo codice video')
+  if (!media) throw new Error('Non ho trovato questo video su jw.org. Controlla il link e riprova.')
   return mapMediaItem(media, language)
 }
 
@@ -447,7 +460,7 @@ export async function fetchVideoTranscript(
   const refs = extractJwRefs(lank)
   if (refs.lank) lank = refs.lank
   if (!isMediaLank(lank)) {
-    throw new Error('Incolla un link jw.org del video oppure il codice lank (es. pub-…_VIDEO)')
+    throw new Error('Incolla un link jw.org di un video.')
   }
 
   const media = await fetchMediaByLank(lank, language)

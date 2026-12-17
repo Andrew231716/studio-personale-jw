@@ -378,6 +378,57 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     )
     await waitFor(window, () => text(window).includes('Domande frequenti'), 'domande frequenti')
     await waitFor(window, () => text(window).includes('Salmo 34:18'), 'versetto collegato')
+    // Pacchetto 3: in Conversazioni i due pulsanti jw.org sono visibili
+    // (non nascosti in Altro) e da un link nasce la scheda con sorgente.
+    for (const label of ['Da un link jw.org', 'Cerca su jw.org']) {
+      const visible = [...window.document.querySelectorAll('button')].some((b) =>
+        (b.textContent || '').trim().includes(label),
+      )
+      assert.ok(visible, `pulsante visibile in Conversazioni: ${label}`)
+    }
+    ;(window as unknown as Record<string, unknown>).fetch = async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        String(url).includes('/api/jw-resolve')
+          ? {
+              title: 'Il Regno di Dio',
+              snippet: 'Una speranza sicura per il futuro.',
+              url: 'https://www.jw.org/it/biblioteca/regno/',
+              docid: '1102016000',
+              language: 'it',
+              kind: 'article',
+            }
+          : {},
+      text: async () => '',
+    })
+    await clickButton(window, 'Da un link jw.org')
+    await waitFor(
+      window,
+      () => Boolean(window.document.getElementById('mincard-link')),
+      'campo link jw.org',
+    )
+    const linkInput = window.document.getElementById('mincard-link') as HTMLInputElement
+    const setValue = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    )?.set
+    setValue?.call(linkInput, 'https://www.jw.org/it/biblioteca/regno/')
+    linkInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+    await clickButton(window, 'Crea scheda da questo link')
+    await waitFor(
+      window,
+      () => jw.store.getState().ministryCards.length === 2,
+      'scheda creata dal link',
+    )
+    await waitFor(
+      window,
+      () => text(window).includes('Anteprima da jw.org: Una speranza sicura'),
+      'anteprima attribuita nella scheda',
+    )
+    assert.ok(text(window).includes('Apri su jw.org'), 'link sorgente apribile')
+    assert.ok(text(window).includes('Punti principali'), 'punti nella scheda')
+    assert.ok(text(window).includes('Scritture collegate'), 'Scritture nella scheda')
     await clickButton(window, 'Modifica')
     await clickButton(window, 'Salva scheda')
     await waitFor(window, () => text(window).includes('Scheda salvata'), 'scheda salvata')
@@ -650,7 +701,11 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
       'argomento tornato dal backup',
     )
     assert.equal(jw.store.getState().sessionLogs.length, 2, 'Diario tornato dal backup')
-    assert.equal(jw.store.getState().ministryCards.length, 1, 'scheda tornata dal backup')
+    assert.equal(jw.store.getState().ministryCards.length, 2, 'schede tornate dal backup')
+    assert.ok(
+      backupJson.includes('https://www.jw.org/it/biblioteca/regno/'),
+      'link sorgente della scheda nel backup',
+    )
     assert.equal(jw.store.getState().reviewProgress.length, 2, 'ripasso tornato dal backup')
     assert.equal(jw.store.getState().studyPaths.length, 1, 'percorso tornato dal backup')
     assert.equal(jw.store.getState().discourseTrials.length, 1, 'prova tornata dal backup')

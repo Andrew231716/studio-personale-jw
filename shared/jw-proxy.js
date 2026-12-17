@@ -17,12 +17,39 @@
  *
  * Il terzo argomento `fetchImpl` serve solo ai test: in produzione
  * resta la `fetch` normale.
+ *
+ * Sicurezza (pacchetto 3 Ministero): `jw-resolve` non è un proxy aperto.
+ * Accetta solo `https://www.jw.org` e `https://wol.jw.org`; l'host nudo
+ * `jw.org` viene normalizzato a `www.jw.org`. Ogni altro host, schema,
+ * credenziale nell'indirizzo, porta strana, IP o localhost viene rifiutato
+ * prima di qualsiasi chiamata di rete, e l'host viene ricontrollato a
+ * ogni redirect (redirect seguiti a mano, massimo 5). La risposta deve
+ * essere HTML, entro un tetto di byte e un tempo massimo. Gli errori
+ * verso l'app sono in italiano semplice, senza dettagli tecnici.
  */
+
+const JW_HOSTS = new Set(['www.jw.org', 'wol.jw.org'])
+const RESOLVE_TIMEOUT_MS = 8_000
+const RESOLVE_MAX_BYTES = 1_000_000
+const RESOLVE_MAX_REDIRECTS = 5
+
+const MSG = {
+  metodo: 'Questo servizio accetta solo richieste di lettura.',
+  linkNonValido:
+    'Questo link non sembra valido. Incolla il link di un articolo o di un video da jw.org.',
+  linkNonJw:
+    'Questo link non è di jw.org. Incolla un link che inizia con https://www.jw.org oppure https://wol.jw.org.',
+  jwNonRisponde:
+    'jw.org non risponde in questo momento. Controlla la connessione e riprova tra poco.',
+  titoloNonTrovato:
+    'Non ho trovato il titolo di questo articolo. Controlla il link e riprova.',
+  ricercaVuota: 'Scrivi cosa vuoi cercare su jw.org.',
+}
 
 function isGet(req, res, asText = false) {
   if (req.method === 'GET') return true
-  if (asText) res.status(405).send('Method not allowed')
-  else res.status(405).json({ error: 'Method not allowed' })
+  if (asText) res.status(405).send(MSG.metodo)
+  else res.status(405).json({ error: MSG.metodo, code: 'metodo-non-consentito' })
   return false
 }
 
@@ -30,16 +57,26 @@ function queryOf(req) {
   return req.query || {}
 }
 
+function upstreamError(res, code = 'jw-non-risponde') {
+  res.status(502).json({ error: MSG.jwNonRisponde, code })
+}
+
 /** Token pubblico per la ricerca jw.org. */
 export async function handleJwToken(req, res, fetchImpl = fetch) {
   if (!isGet(req, res, true)) return
   try {
-    const upstream = await fetchImpl('https://b.jw-cdn.org/tokens/jworg.jwt')
+    const upstream = await fetchImpl('https://b.jw-cdn.org/tokens/jworg.jwt', {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+    })
+    if (!upstream.ok) {
+      res.status(502).send(MSG.jwNonRisponde)
+      return
+    }
     const text = await upstream.text()
     res.setHeader('Cache-Control', 'public, max-age=1800')
     res.status(upstream.status).setHeader('Content-Type', 'text/plain').send(text)
-  } catch (error) {
-    res.status(502).send(String(error))
+  } catch {
+    res.status(502).send(MSG.jwNonRisponde)
   }
 }
 
@@ -48,24 +85,33 @@ export async function handleJwSearch(req, res, fetchImpl = fetch) {
   if (!isGet(req, res)) return
   try {
     const query = queryOf(req)
-    const language = String(query.language || 'I')
-    const filter = String(query.filter || 'all')
-    const q = String(query.q || '').trim()
+    const language = /^[A-Za-z]{1,3}$/.test(String(query.language || ''))
+      ? String(query.language)
+      : 'I'
+    const filter = /^[a-z]+$/i.test(String(query.filter || ''))
+      ? String(query.filter)
+      : 'all'
+    const q = String(query.q || '').trim().slice(0, 300)
     if (!q) {
-      res.status(400).json({ error: 'Missing q' })
+      res.status(400).json({ error: MSG.ricercaVuota, code: 'ricerca-vuota' })
       return
     }
     const url = `https://b.jw-cdn.org/apis/search/results/${encodeURIComponent(language)}/${encodeURIComponent(filter)}/?q=${encodeURIComponent(q)}`
     const upstream = await fetchImpl(url, {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
       headers: {
         Authorization: String(req.headers?.authorization || ''),
         Accept: 'application/json',
       },
     })
     const text = await upstream.text()
+    if (!upstream.ok) {
+      upstreamError(res)
+      return
+    }
     res.status(upstream.status).setHeader('Content-Type', 'application/json').send(text)
-  } catch (error) {
-    res.status(502).json({ error: String(error) })
+  } catch {
+    upstreamError(res)
   }
 }
 
@@ -74,18 +120,28 @@ export async function handleJwMedia(req, res, fetchImpl = fetch) {
   if (!isGet(req, res)) return
   try {
     const query = queryOf(req)
-    const language = String(query.language || 'I')
-    const lank = String(query.lank || '').trim()
-    const category = String(query.category || 'LatestVideos')
+    const language = /^[A-Za-z]{1,3}$/.test(String(query.language || ''))
+      ? String(query.language)
+      : 'I'
+    const lank = String(query.lank || '').trim().slice(0, 200)
+    const category = /^[A-Za-z0-9]+$/.test(String(query.category || ''))
+      ? String(query.category)
+      : 'LatestVideos'
     const detailed = String(query.detailed || '1') !== '0'
     const url = lank
       ? `https://b.jw-cdn.org/apis/mediator/v1/media-items/${encodeURIComponent(language)}/${encodeURIComponent(lank)}?clientType=www`
       : `https://b.jw-cdn.org/apis/mediator/v1/categories/${encodeURIComponent(language)}/${encodeURIComponent(category)}?clientType=www${detailed ? '&detailed=1' : ''}`
-    const upstream = await fetchImpl(url)
+    const upstream = await fetchImpl(url, {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+    })
     const text = await upstream.text()
+    if (!upstream.ok) {
+      upstreamError(res)
+      return
+    }
     res.status(upstream.status).setHeader('Content-Type', 'application/json').send(text)
-  } catch (error) {
-    res.status(502).json({ error: String(error) })
+  } catch {
+    upstreamError(res)
   }
 }
 
@@ -98,19 +154,30 @@ export async function handleJwBible(req, res, fetchImpl = fetch) {
     const book = Number(query.book || 0)
     const chapter = Number(query.chapter || 0)
     const verse = Number(query.verse || 0)
-    if (!book || !chapter) {
-      res.status(400).json({ error: 'Parametri book e chapter richiesti' })
+    if (
+      !Number.isInteger(book) || book < 1 || book > 66 ||
+      !Number.isInteger(chapter) || chapter < 1 || chapter > 200
+    ) {
+      res.status(400).json({
+        error: 'Scegli un libro e un capitolo della Bibbia.',
+        code: 'parametri-non-validi',
+      })
       return
     }
     const locale = language === 'E' ? { r: 'r1', lp: 'lp-e' } : { r: 'r6', lp: 'lp-i' }
     const url = `https://wol.jw.org/wol/b/${locale.r}/${locale.lp}/nwtsty/${book}/${chapter}`
     const upstream = await fetchImpl(url, {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
       headers: {
         Accept: 'application/json',
         'User-Agent': 'JW-Studio/1.0',
       },
     })
     const text = await upstream.text()
+    if (!upstream.ok) {
+      upstreamError(res)
+      return
+    }
     res
       .status(upstream.status)
       .setHeader('Content-Type', 'application/json')
@@ -118,8 +185,8 @@ export async function handleJwBible(req, res, fetchImpl = fetch) {
       .send(text)
     // verse è facoltativo: lo estrae il client. Resta per la firma.
     void verse
-  } catch (error) {
-    res.status(502).json({ error: String(error) })
+  } catch {
+    upstreamError(res)
   }
 }
 
@@ -167,17 +234,71 @@ function extractDescription(html) {
   return pickMeta(html, ['og:description', 'description', 'twitter:description']).slice(0, 500)
 }
 
+/**
+ * Controlla un indirizzo candidato per jw-resolve.
+ * Restituisce `{ url }` normalizzato oppure `{ error, code }`.
+ * Regole: solo https, solo www.jw.org / wol.jw.org (jw.org nudo diventa
+ * www.jw.org), niente credenziali, niente porte diverse da 443.
+ * Senza schema si accetta solo se l'indirizzo inizia con uno di quegli
+ * host esatti: una stringa che contiene «jw.org» altrove non basta.
+ */
+export function validateJwResolveUrl(rawInput, base) {
+  const raw = String(rawInput || '').trim()
+  if (!raw || /\s/.test(raw)) {
+    return { error: MSG.linkNonValido, code: 'link-non-valido' }
+  }
+  let candidate = raw
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    // Senza schema: deve iniziare con l'host esatto (con o senza percorso).
+    if (/^(www\.jw\.org|wol\.jw\.org|jw\.org)([/?#]|$)/i.test(raw)) {
+      candidate = `https://${raw}`
+    } else if (base) {
+      // Redirect relativo da una pagina già controllata.
+      try {
+        candidate = new URL(raw, base).href
+      } catch {
+        return { error: MSG.linkNonValido, code: 'link-non-valido' }
+      }
+    } else {
+      return {
+        error: /jw\.org/i.test(raw) ? MSG.linkNonJw : MSG.linkNonValido,
+        code: /jw\.org/i.test(raw) ? 'link-non-jw' : 'link-non-valido',
+      }
+    }
+  }
+  let parsed
+  try {
+    parsed = new URL(candidate)
+  } catch {
+    return { error: MSG.linkNonValido, code: 'link-non-valido' }
+  }
+  if (parsed.protocol !== 'https:') {
+    return { error: MSG.linkNonValido, code: 'link-non-valido' }
+  }
+  if (parsed.username || parsed.password) {
+    return { error: MSG.linkNonValido, code: 'link-non-valido' }
+  }
+  if (parsed.port && parsed.port !== '443') {
+    return { error: MSG.linkNonValido, code: 'link-non-valido' }
+  }
+  parsed.port = ''
+  const host = parsed.hostname.toLowerCase()
+  if (host === 'jw.org') parsed.hostname = 'www.jw.org'
+  else if (!JW_HOSTS.has(host)) {
+    return { error: MSG.linkNonJw, code: 'link-non-jw' }
+  }
+  return { url: parsed.href }
+}
+
 function extractCanonical(html, fallback) {
   const m =
     html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i) ||
     html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i) ||
     html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i)
   if (m?.[1]) {
-    try {
-      return new URL(m[1], 'https://www.jw.org').href
-    } catch {
-      return fallback
-    }
+    // Il link canonico dichiarato dalla pagina vale solo se è jw.org.
+    const checked = validateJwResolveUrl(decodeHtml(m[1]), fallback)
+    if (checked.url) return checked.url
   }
   return fallback
 }
@@ -189,61 +310,192 @@ function extractDocid(html, url) {
   return fromHtml?.[1] || undefined
 }
 
+function extractMediaKey(url) {
+  const m = String(url).match(/[?&](?:lank|item)=([^&#]+)/i)
+  if (!m) return undefined
+  try {
+    const value = decodeURIComponent(m[1])
+    return /^[A-Za-z0-9._-]{3,200}$/.test(value) ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Lingua dal percorso (/it/, /en/…) o da wtlocale/lp-i, se riconoscibile. */
+function languageOf(url) {
+  try {
+    const parsed = new URL(url)
+    const first = parsed.pathname.split('/').filter(Boolean)[0] || ''
+    if (/^[a-z]{2}(-[a-z]{2})?$/i.test(first) && first.length <= 5) {
+      return first.toLowerCase().slice(0, 2)
+    }
+    const wtlocale = (parsed.searchParams.get('wtlocale') || '').toUpperCase()
+    if (wtlocale === 'I') return 'it'
+    if (wtlocale === 'E') return 'en'
+    if (/lp-i\b/i.test(parsed.pathname)) return 'it'
+    if (/lp-e\b/i.test(parsed.pathname)) return 'en'
+  } catch {
+    /* indirizzo già controllato: qui non si arriva */
+  }
+  return undefined
+}
+
 function buildStartUrl(query) {
-  const language = String(query.language || 'I')
+  const language = /^[A-Za-z]{1,3}$/.test(String(query.language || ''))
+    ? String(query.language)
+    : 'I'
   const raw = String(query.url || query.q || '').trim()
   const docid = String(query.docid || '').trim()
-  if (docid && /^\d{6,}$/.test(docid)) {
-    return `https://www.jw.org/finder?wtlocale=${encodeURIComponent(language)}&docid=${encodeURIComponent(docid)}&srcid=share`
+  if (docid) {
+    if (!/^\d{6,}$/.test(docid)) {
+      return { error: MSG.linkNonValido, code: 'link-non-valido' }
+    }
+    return {
+      url: `https://www.jw.org/finder?wtlocale=${encodeURIComponent(language)}&docid=${encodeURIComponent(docid)}&srcid=share`,
+    }
   }
-  if (!raw) return ''
-  if (/^https?:\/\//i.test(raw)) return raw
-  if (/jw\.org/i.test(raw)) return `https://${raw.replace(/^\/+/, '')}`
+  if (!raw) return { error: MSG.linkNonValido, code: 'link-non-valido' }
   if (/^\d{6,}$/.test(raw)) {
-    return `https://www.jw.org/finder?wtlocale=${encodeURIComponent(language)}&docid=${encodeURIComponent(raw)}&srcid=share`
+    return {
+      url: `https://www.jw.org/finder?wtlocale=${encodeURIComponent(language)}&docid=${encodeURIComponent(raw)}&srcid=share`,
+    }
   }
-  return ''
+  return validateJwResolveUrl(raw)
+}
+
+function headerOf(upstream, name) {
+  const headers = upstream?.headers
+  if (!headers) return ''
+  if (typeof headers.get === 'function') return String(headers.get(name) || '')
+  return String(headers[name] || headers[name.toLowerCase()] || '')
+}
+
+/** Legge il corpo con tetto di byte; `null` se troppo grande. */
+async function readBodyCapped(upstream) {
+  const declared = Number(headerOf(upstream, 'content-length') || 0)
+  if (declared > RESOLVE_MAX_BYTES) return null
+  const reader = upstream?.body?.getReader?.()
+  if (reader) {
+    const chunks = []
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value?.byteLength || 0
+      if (total > RESOLVE_MAX_BYTES) {
+        try {
+          await reader.cancel()
+        } catch {
+          /* già chiuso */
+        }
+        return null
+      }
+      chunks.push(value)
+    }
+    return new TextDecoder().decode(
+      chunks.reduce((acc, chunk) => {
+        const next = new Uint8Array(acc.length + chunk.length)
+        next.set(acc)
+        next.set(chunk, acc.length)
+        return next
+      }, new Uint8Array(0)),
+    )
+  }
+  if (typeof upstream.arrayBuffer === 'function') {
+    const buffer = await upstream.arrayBuffer()
+    if (buffer.byteLength > RESOLVE_MAX_BYTES) return null
+    return new TextDecoder().decode(buffer)
+  }
+  const text = await upstream.text()
+  if (new TextEncoder().encode(text).length > RESOLVE_MAX_BYTES) return null
+  return text
 }
 
 /**
  * Risolve un link jw.org (finder/open/docid/URL articolo) nel titolo reale.
  * Serve perché /finder?docid=… non ha uno slug leggibile lato client (CORS).
+ * Legge solo titolo e anteprima breve dai meta: mai il testo integrale.
  */
 export async function handleJwResolve(req, res, fetchImpl = fetch) {
   if (!isGet(req, res)) return
+  const start = buildStartUrl(queryOf(req))
+  if (!start.url) {
+    res.status(400).json({ error: start.error, code: start.code })
+    return
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), RESOLVE_TIMEOUT_MS)
   try {
-    const start = buildStartUrl(queryOf(req))
-    if (!start) {
-      res.status(400).json({ error: 'Missing url or docid' })
+    let current = start.url
+    let upstream = null
+    for (let hop = 0; hop <= RESOLVE_MAX_REDIRECTS; hop++) {
+      upstream = await Promise.race([
+        fetchImpl(current, {
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            Accept: 'text/html,application/xhtml+xml',
+            'User-Agent': 'JW-Studio/1.0',
+            'Accept-Language': 'it,en;q=0.8',
+          },
+        }),
+        new Promise((_, reject) => {
+          if (controller.signal.aborted) reject(new Error('timeout'))
+          else {
+            controller.signal.addEventListener(
+              'abort',
+              () => reject(new Error('timeout')),
+              { once: true },
+            )
+          }
+        }),
+      ])
+      const status = upstream.status || 0
+      if (status >= 300 && status < 400) {
+        const location = headerOf(upstream, 'location')
+        if (!location || hop === RESOLVE_MAX_REDIRECTS) {
+          upstreamError(res)
+          return
+        }
+        // Ricontrollo host a ogni redirect: mai uscire da jw.org.
+        const next = validateJwResolveUrl(location, current)
+        if (!next.url) {
+          res.status(400).json({ error: MSG.linkNonJw, code: 'link-non-jw' })
+          return
+        }
+        current = next.url
+        continue
+      }
+      break
+    }
+
+    if (!upstream || !upstream.ok) {
+      upstreamError(res)
+      return
+    }
+    const contentType = headerOf(upstream, 'content-type').toLowerCase()
+    if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
+      upstreamError(res, 'contenuto-non-html')
+      return
+    }
+    const html = await readBodyCapped(upstream)
+    if (html === null) {
+      upstreamError(res, 'contenuto-troppo-grande')
       return
     }
 
-    const upstream = await fetchImpl(start, {
-      redirect: 'follow',
-      headers: {
-        Accept: 'text/html,application/xhtml+xml',
-        'User-Agent': 'JW-Studio/1.0',
-        'Accept-Language': 'it,en;q=0.8',
-      },
-    })
-    if (!upstream.ok) {
-      res.status(502).json({
-        error: `Impossibile aprire il link jw.org (${upstream.status})`,
-        url: start,
-      })
-      return
-    }
-
-    const finalUrl = upstream.url || start
-    const html = await upstream.text()
+    const finalUrl = current
     const title = extractTitle(html)
     const snippet = extractDescription(html)
     const canonicalUrl = extractCanonical(html, finalUrl)
-    const docid = extractDocid(html, `${start} ${finalUrl} ${canonicalUrl}`)
+    const docid = extractDocid(html, `${start.url} ${finalUrl} ${canonicalUrl}`)
+    const mediaKey = extractMediaKey(`${start.url} ${finalUrl} ${canonicalUrl}`)
 
     if (!title) {
       res.status(404).json({
-        error: 'Titolo non trovato per questo link jw.org',
+        error: MSG.titoloNonTrovato,
+        code: 'titolo-non-trovato',
         url: canonicalUrl,
         docid,
       })
@@ -257,12 +509,16 @@ export async function handleJwResolve(req, res, fetchImpl = fetch) {
       url: canonicalUrl,
       finalUrl,
       docid,
-      kind: /\/video|lank=|_(VIDEO|AUDIO)\b/i.test(`${canonicalUrl} ${start}`)
+      lank: mediaKey,
+      language: languageOf(canonicalUrl) || languageOf(finalUrl),
+      kind: /\/video|lank=|_(VIDEO|AUDIO)\b/i.test(`${canonicalUrl} ${start.url}`)
         ? 'video'
         : 'article',
     })
-  } catch (error) {
-    res.status(502).json({ error: String(error) })
+  } catch {
+    upstreamError(res, controller.signal.aborted ? 'tempo-scaduto' : 'jw-non-risponde')
+  } finally {
+    clearTimeout(timer)
   }
 }
 

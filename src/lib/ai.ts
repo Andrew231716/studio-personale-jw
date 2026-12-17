@@ -108,6 +108,16 @@ export function openAiRequestExtras() {
   return aiRequestExtras()
 }
 
+/** Vero se Andrea ha inserito almeno una chiave AI in Impostazioni. */
+export function hasAiKeyConfigured(): boolean {
+  const cfg = readAiSettings()
+  return (
+    collectGeminiKeys(cfg).length > 0 ||
+    collectGroqKeys(cfg).length > 0 ||
+    collectOpenRouterKeys(cfg).length > 0
+  )
+}
+
 export function getAiProvider(): AiProviderPref {
   return readAiSettings().provider || 'free'
 }

@@ -13,12 +13,12 @@ export async function readApiJson<T = unknown>(
     trimmed.startsWith('<html')
   ) {
     throw new Error(
-      'API non disponibile in questa anteprima. Avvia l’app con `npm start` oppure usa il sito pubblicato.',
+      'API non disponibile in questa anteprima. Apri il sito pubblicato e riprova.',
     )
   }
 
   if (!trimmed) {
-    if (!res.ok) throw new Error(`${fallbackError} (${res.status})`)
+    if (!res.ok) throw new Error(fallbackError)
     return {} as T
   }
 
@@ -28,8 +28,8 @@ export async function readApiJson<T = unknown>(
   } catch {
     throw new Error(
       res.ok
-        ? 'Risposta non valida dal server.'
-        : `${fallbackError} (${res.status})`,
+        ? 'Risposta non valida. Riprova tra poco.'
+        : fallbackError,
     )
   }
 
@@ -37,7 +37,7 @@ export async function readApiJson<T = unknown>(
     const err =
       data && typeof data === 'object' && 'error' in data
         ? String((data as { error?: unknown }).error || fallbackError)
-        : `${fallbackError} (${res.status})`
+        : fallbackError
     throw new Error(err)
   }
 

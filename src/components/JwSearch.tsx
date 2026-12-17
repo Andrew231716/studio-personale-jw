@@ -8,10 +8,13 @@ import { useAppStore } from '../store/useAppStore'
 import { JwOpenButtons } from './JwOpenButtons'
 import type { ContentKind, JwResult, JwResultSection, StudyResource } from '../types'
 import { uid } from '../lib/id'
+import { classifyJwError } from '../lib/ministryCards'
 
 interface Props {
   language?: string
   onAddResource?: (resource: StudyResource) => void
+  /** Azione «Crea scheda» su ogni risultato (Ministero → Conversazioni). */
+  onCreateCard?: (result: JwResult) => void
   onPickQuery?: (query: string) => void
   /** Mostra “Salva per dopo” (raccolta Da leggere). Default: true. */
   enableSaveForLater?: boolean
@@ -27,6 +30,7 @@ interface Props {
 export function JwSearch({
   language = 'I',
   onAddResource,
+  onCreateCard,
   onPickQuery,
   enableSaveForLater = true,
   seedQuery,
@@ -47,6 +51,8 @@ export function JwSearch({
   const [toast, setToast] = useState('')
   const [reduced, setReduced] = useState(startCollapsed)
   const [openSectionIds, setOpenSectionIds] = useState<string[]>([])
+  const [hasSearched, setHasSearched] = useState(false)
+  const [lastQuery, setLastQuery] = useState('')
 
   const totalCount = useMemo(
     () => sections.reduce((n, s) => n + s.items.length, 0),
@@ -58,6 +64,8 @@ export function JwSearch({
     setLoading(true)
     setError('')
     setToast('')
+    setHasSearched(true)
+    setLastQuery(q.trim())
     try {
       if (mode === 'deep') {
         const data = await searchJwDeep(q, { language })
@@ -72,7 +80,9 @@ export function JwSearch({
       setOpenSectionIds([])
       onPickQuery?.(q)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Errore di ricerca')
+      // Offline e «jw.org non risponde» si dicono chiari, con Riprova:
+      // non devono sembrare «nessun risultato».
+      setError(classifyJwError(e).message)
       setSections([])
       setQueriesUsed([])
     } finally {
@@ -168,7 +178,7 @@ export function JwSearch({
           />
           <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
             <option value="deep">Ricerca approfondita (per sezioni)</option>
-            <option value="all">Tutto (singola query)</option>
+            <option value="all">Tutto il sito</option>
             <option value="publications">Pubblicazioni</option>
             <option value="videos">Video</option>
             <option value="indexes">Indici / guida</option>
@@ -212,7 +222,21 @@ export function JwSearch({
         </button>
       )}
 
-      {error && <p className="muted">{error}</p>}
+      {error && (
+        <div className="stack" style={{ gap: '0.5rem' }}>
+          <p className="error-text" role="alert" style={{ margin: 0 }}>
+            {error}
+          </p>
+          <button
+            className="btn secondary small"
+            type="button"
+            disabled={loading || !lastQuery}
+            onClick={() => void runSearch(lastQuery)}
+          >
+            Riprova
+          </button>
+        </div>
+      )}
       {toast && <p className="muted">{toast}</p>}
 
       {queriesUsed.length > 1 && (
@@ -305,6 +329,17 @@ export function JwSearch({
                           webLabel={bible ? r.title : undefined}
                         />
                         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                          {onCreateCard && (
+                            <button
+                              className="btn secondary"
+                              type="button"
+                              onClick={() => onCreateCard(r)}
+                            >
+                              <span className="row" style={{ gap: 6 }}>
+                                <Plus size={14} /> Crea scheda
+                              </span>
+                            </button>
+                          )}
                           {enableSaveForLater && (
                             <button
                               className="btn secondary"
@@ -332,8 +367,10 @@ export function JwSearch({
             </section>
           )
         })}
-        {!loading && sections.length === 0 && query && !error && (
-          <div className="empty">Nessun risultato attinente. Prova un tema più preciso o un versetto.</div>
+        {!loading && hasSearched && sections.length === 0 && !error && (
+          <div className="empty">
+            Nessun risultato su jw.org. Prova con parole più semplici o un tema più preciso.
+          </div>
         )}
       </div>
     </div>

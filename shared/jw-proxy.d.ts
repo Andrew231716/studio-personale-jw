@@ -28,6 +28,10 @@ export declare const handleJwMedia: JwProxyHandler
 export declare const handleJwBible: JwProxyHandler
 export declare const handleJwResolve: JwProxyHandler
 export declare const JW_PROXY_ROUTES: Record<string, JwProxyHandler>
+export declare function validateJwResolveUrl(
+  raw: string,
+  base?: string,
+): { url: string; error?: undefined; code?: undefined } | { url?: undefined; error: string; code: string }
 export declare function handleJwProxy(
   pathname: string,
   req: JwProxyRequest,
