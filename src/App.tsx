@@ -66,19 +66,19 @@ function lazyView(
 }
 
 const ArgomentiView = lazyView('Argomenti', () => import('./views/ArgomentiView'), 'ArgomentiView')
-const SessioneView = lazyView('Sessione guidata', () => import('./views/SessioneView'), 'SessioneView')
-const StudioView = lazyView('Studio', () => import('./views/StudioView'), 'StudioView')
+const SessioneView = lazyView('Sessione', () => import('./views/SessioneView'), 'SessioneView')
+const StudioView = lazyView('Quaderno', () => import('./views/StudioView'), 'StudioView')
 const DiarioView = lazyView('Diario', () => import('./views/DiarioView'), 'DiarioView')
-const VideoStudioView = lazyView('Video', () => import('./views/VideoStudioView'), 'VideoStudioView')
-const SalvatiView = lazyView('Salvati', () => import('./views/SalvatiView'), 'SalvatiView')
+const VideoStudioView = lazyView('Video → studio', () => import('./views/VideoStudioView'), 'VideoStudioView')
+const SalvatiView = lazyView('Da leggere', () => import('./views/SalvatiView'), 'SalvatiView')
 const LettureBibbiaView = lazyView('Letture Bibbia', () => import('./views/LettureBibbiaView'), 'LettureBibbiaView')
 const MinisteroView = lazyView('Ministero', () => import('./views/MinisteroView'), 'MinisteroView')
 const DiscorsoView = lazyView('Discorso', () => import('./views/DiscorsoView'), 'DiscorsoView')
 const DecisioniView = lazyView('Decisioni', () => import('./views/DecisioniView'), 'DecisioniView')
-const ObiettiviDecisioniView = lazyView('Obiettivi e decisioni', () => import('./views/ObiettiviDecisioniView'), 'ObiettiviDecisioniView')
+const ObiettiviDecisioniView = lazyView('Obiettivi', () => import('./views/ObiettiviDecisioniView'), 'ObiettiviDecisioniView')
 const AssistenteView = lazyView('Assistente', () => import('./views/AssistenteView'), 'AssistenteView')
 const ImpostazioniView = lazyView('Impostazioni', () => import('./views/ImpostazioniView'), 'ImpostazioniView')
-const PdfJwpubView = lazyView('Convertitore PDF', () => import('./views/PdfJwpubView'), 'PdfJwpubView')
+const PdfJwpubView = lazyView('PDF → EPUB', () => import('./views/PdfJwpubView'), 'PdfJwpubView')
 
 const ICONS: Record<AppView, typeof Home> = {
   home: Home,
@@ -432,7 +432,7 @@ export default function App() {
           />
         )}
 
-        <div className="sidebar-foot">Contenuti da jw.org · {settings.cloudSync?.enabled && settings.cloudSync.consent ? 'salvataggio locale e cloud' : 'salvataggio locale'}</div>
+        <div className="sidebar-foot">Contenuti da jw.org · {settings.cloudSync?.enabled && settings.cloudSync.consent ? 'salvataggio sul dispositivo e in rete' : 'salvataggio locale'}</div>
       </aside>
       <main className="main" id="contenuto" tabIndex={-1}>
         <div className="main-inner">

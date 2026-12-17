@@ -30,11 +30,11 @@ test('componente Altro: chiuso di default, aria-expanded, Esc, tocchi 44px', () 
 
 test('ogni sezione principale ha Altro con le azioni secondarie', () => {
   const sections: Array<[string, string[]]> = [
-    ['src/views/HomeView.tsx', ['Salva / condividi backup', 'Apri Diario']],
+    ['src/views/HomeView.tsx', ['Salva / condividi copia di sicurezza', 'Apri Diario']],
     ['src/views/ArgomentiView.tsx', ['Rinomina', 'Archivia', 'Elimina argomento']],
     ['src/views/StudioView.tsx', ['AI: obiettivi', 'Salva / condividi PDF', 'Salva / condividi EPUB', 'Elimina tutto']],
-    ['src/views/DiarioView.tsx', ['Condividi una scheda (PDF)', 'Esporta riepilogo', 'Elimina sessione']],
-    ['src/views/LettureBibbiaView.tsx', ['approfondimento AI', 'Salva materiali']],
+    ['src/views/DiarioView.tsx', ['Condividi una scheda (PDF)', 'Salva riepilogo come file', 'Elimina sessione']],
+    ['src/views/LettureBibbiaView.tsx', ['approfondimento AI', 'Salva tutti i materiali']],
     ['src/views/MinisteroView.tsx', ['Cerca articoli su jw.org', 'Apri in Discorso']],
     ['src/components/MinistryCardsPanel.tsx', ['Stampa scheda', 'Duplica scheda', 'Elimina scheda']],
     ['src/views/DecisioniView.tsx', ['Salva / condividi PDF', 'Elimina decisione', 'Apri obiettivi']],
@@ -57,7 +57,7 @@ test('ogni sezione principale ha Altro con le azioni secondarie', () => {
 test('niente pulsanti pieni secondari nelle schermate principali', () => {
   // Discorso e Sessione erano già semplificate: restano con un solo pieno.
   const discorso = read('src/views/DiscorsoView.tsx')
-  assert.ok(discorso.includes('Altro: aiuto intelligente, esporta ed elimina'), 'Discorso: Altro esistente')
+  assert.ok(discorso.includes('Altro: aiuto intelligente, salva come file ed elimina'), 'Discorso: Altro esistente')
   const sessione = read('src/views/SessioneView.tsx')
   assert.ok(sessione.includes('session-pause-row'), 'Sessione: pausa/ricomincia sempre visibili')
   // I temi suggeriti della ricerca jw.org stanno chiusi, non in 13 chip.

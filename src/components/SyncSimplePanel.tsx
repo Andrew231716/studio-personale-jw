@@ -7,6 +7,7 @@ import { SYNC_CONFLICT_EXPLANATION, isAppleDevice, recommendSyncRoute } from '..
 import {
   deleteVersion,
   listVersions,
+  MAX_SAVED_VERSIONS,
   restoreVersion,
   saveVersion,
   type SavedVersion,
@@ -41,10 +42,14 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
       : 'Altra strada: iCloud'
 
   async function handleRestore(version: SavedVersion) {
+    const full = versions.length >= MAX_SAVED_VERSIONS
     const ok = await confirmInApp({
       title: 'Ripristinare questa versione?',
       message:
-        'I dati tornano come erano in questa copia. Prima salvo da sola una copia di quelli attuali, così puoi tornare indietro.',
+        'I dati tornano come erano in questa copia. Prima salvo da sola una copia di quelli attuali, così puoi tornare indietro.' +
+        (full
+          ? ` Qui restano al massimo ${MAX_SAVED_VERSIONS} copie: per fare posto, la copia più vecchia verrà eliminata.`
+          : ''),
       confirmLabel: 'Sì, ripristina',
     })
     if (!ok) return
@@ -86,16 +91,25 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
         <h2 style={{ marginTop: 0 }}>Versioni salvate su questo dispositivo</h2>
         <p className="lede">
           Copie complete dei tuoi dati, solo qui. Se qualcosa va storto, torni a una versione
-          precedente con un tocco.
+          precedente con un tocco. Qui restano al massimo {MAX_SAVED_VERSIONS} copie: prima di
+          salvare oltre questo numero, l’app ti avvisa che la copia più vecchia verrà eliminata.
         </p>
         <button
           className="btn discreto"
           type="button"
-          onClick={() => {
-            void saveVersion().then((next) => {
-              setVersions(next)
-              setMessage('Copia salvata. La trovi in questa lista.')
-            })
+          onClick={async () => {
+            if (versions.length >= MAX_SAVED_VERSIONS) {
+              const oldest = versions[versions.length - 1]
+              const ok = await confirmInApp({
+                title: 'Salvare una nuova copia?',
+                message: `Qui restano al massimo ${MAX_SAVED_VERSIONS} copie. Salvando questa, la copia più vecchia («${oldest.label}») verrà eliminata.`,
+                confirmLabel: 'Sì, salva e elimina la più vecchia',
+              })
+              if (!ok) return
+            }
+            const next = await saveVersion()
+            setVersions(next)
+            setMessage('Copia salvata. La trovi in questa lista.')
           }}
         >
           Salva una copia adesso

@@ -48,7 +48,7 @@ export function PdfJwpubView() {
       return
     }
     if (next.type && next.type !== 'application/pdf' && !next.name.toLowerCase().endsWith('.pdf')) {
-      setError('Seleziona un file PDF.')
+      setError('Scegli un file PDF (il documento da trasformare).')
       setFile(null)
       return
     }
@@ -63,7 +63,7 @@ export function PdfJwpubView() {
 
   async function ensureExtract(): Promise<PdfExtractResult> {
     if (extract) return extract
-    if (!file) throw new Error('Carica prima un PDF.')
+    if (!file) throw new Error('Scegli prima un PDF.')
     setProgress('Leggo il PDF…')
     const { extractTextFromPdf } = await import('../lib/pdfExtract')
     const result = await extractTextFromPdf(await file.arrayBuffer(), file.name)
@@ -74,7 +74,7 @@ export function PdfJwpubView() {
 
   async function runRead() {
     if (!file) {
-      setError('Carica prima un PDF.')
+      setError('Scegli prima un PDF.')
       return
     }
     if (busy) return
@@ -90,7 +90,7 @@ export function PdfJwpubView() {
       setMessage(
         result.fullText.trim()
           ? `Pronto: ${result.pageCount} pagine. Scorri sotto per leggere.`
-          : 'PDF letto, ma non c’è testo estraibile (probabile scansione solo immagini).',
+          : 'PDF letto, ma dentro non c’è testo da prendere: probabilmente è una scansione solo immagini.',
       )
     } catch (e) {
       setProgress('')
@@ -105,7 +105,7 @@ export function PdfJwpubView() {
 
   async function runEpub() {
     if (!file) {
-      setError('Carica prima un PDF.')
+      setError('Scegli prima un PDF.')
       return
     }
     if (busy) return
@@ -113,7 +113,7 @@ export function PdfJwpubView() {
     setError('')
     setFailedAction(null)
     setMessage('')
-    setProgress('Creo EPUB…')
+    setProgress('Creo il libro EPUB…')
     try {
       const { convertPdfToEpub } = await import('../lib/pdfToEpub')
       const result = await convertPdfToEpub({
@@ -177,6 +177,11 @@ export function PdfJwpubView() {
           <div>
             <p className="section-kicker">Documenti</p>
             <h2>PDF → EPUB</h2>
+            <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+              Il <strong>PDF</strong> è il documento così com’è, da stampare o condividere.
+              L’<strong>EPUB</strong> è il libro elettronico: si apre con l’app Libri e il
+              testo si adatta allo schermo. Qui trasformi un PDF in un EPUB da leggere comodo.
+            </p>
           </div>
           {extract && (
             <AltroMenu ariaLabel="Altro: altre azioni per il PDF">
@@ -230,7 +235,7 @@ export function PdfJwpubView() {
               }}
             >
               <FileUp size={28} strokeWidth={1.8} />
-              <strong>{file ? file.name : 'Trascina qui un PDF oppure tocca per scegliere'}</strong>
+              <strong>{file ? file.name : 'Tocca per scegliere un PDF'}</strong>
               <span className="muted">
                 {file
                   ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
@@ -331,7 +336,7 @@ export function PdfJwpubView() {
             <p className="footnote" style={{ marginTop: '0.9rem' }}>
               Il file EPUB si scarica: su iPhone lo trovi di solito in File → Download, poi lo
               apri con l’app Libri. Funziona con PDF che contengono testo; se è una scansione
-              solo immagini, prima applica OCR.
+              solo immagini, prima serve riconoscere il testo nelle immagini con un’altra app.
             </p>
             <details className="step-altro" style={{ marginTop: '0.5rem' }}>
               <summary>Altro: altre azioni per il PDF</summary>

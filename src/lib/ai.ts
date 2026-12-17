@@ -22,7 +22,7 @@ export const GEMINI_MODEL_OPTIONS: Array<{ id: GeminiModelPref; label: string }>
 ]
 
 export const AI_PROVIDER_OPTIONS: Array<{ id: AiProviderPref; label: string }> = [
-  { id: 'free', label: 'Automatico (Gemini → Groq → OpenRouter → free)' },
+  { id: 'free', label: 'Automatico (Gemini → Groq → OpenRouter → gratuito)' },
   { id: 'gemini', label: 'Preferisci Gemini (poi gli altri)' },
 ]
 
@@ -292,7 +292,7 @@ export function buildStudyContext(topic?: StudyTopic | null, results: JwResult[]
     if (topic.objectives.length) parts.push(`Obiettivi: ${topic.objectives.join('; ')}`)
     if (topic.transcript) {
       const meta = topic.transcriptMeta
-        ? ` (video: ${topic.transcriptMeta.videoTitle}${topic.transcriptMeta.lank ? `, lank ${topic.transcriptMeta.lank}` : ''})`
+        ? ` (video: ${topic.transcriptMeta.videoTitle})`
         : ''
       parts.push(`Trascrizione video JW${meta}:\n${topic.transcript.slice(0, 4000)}`)
     }

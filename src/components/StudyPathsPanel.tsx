@@ -6,6 +6,8 @@ import { createStudyPath, FINAL_CHECK_QUESTIONS, pathProgress } from '../lib/stu
 import { uid } from '../lib/id'
 import { useAppStore } from '../store/useAppStore'
 import { SavedNote } from './WorkStatus'
+import { ShowMoreButton } from './ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 /** Piano di studio a percorso: tappe settimanali su un tema (proposta 22). */
 export function StudyPathsPanel() {
@@ -22,6 +24,7 @@ export function StudyPathsPanel() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [newStep, setNewStep] = useState('')
   const [message, setMessage] = useState('')
+  const [visiblePaths, setVisiblePaths] = useState(LIST_PAGE_SIZE)
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: apri proprio quel percorso, evidenziato.
@@ -33,6 +36,7 @@ export function StudyPathsPanel() {
   }
 
   const selected = paths.find((p) => p.id === selectedId) || paths[0] || null
+  const pagedPaths = pageOf(paths, visiblePaths)
   const progress = selected ? pathProgress(selected) : null
 
   function create() {
@@ -83,6 +87,8 @@ export function StudyPathsPanel() {
         {selected && nextStep ? ` · prossima tappa: ${nextStep.title}` : ''}
         {paths.length === 0 ? ' · crea il primo quando vuoi' : ''}
       </summary>
+      {open && (
+        <>
       <div className="section-head" style={{ marginTop: '0.85rem' }}>
         <div>
           <p className="section-kicker">Percorso di studio</p>
@@ -122,12 +128,17 @@ export function StudyPathsPanel() {
 
       {paths.length > 0 && (
         <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
-          {paths.map((p) => (
+          {pagedPaths.visible.map((p) => (
             <button key={p.id} type="button" className={`btn small ${selected?.id === p.id ? '' : 'secondary'}`}
               onClick={() => setSelectedId(p.id)}>
               {p.title} · {pathProgress(p).done}/{pathProgress(p).total}
             </button>
           ))}
+          <ShowMoreButton
+            remaining={pagedPaths.remaining}
+            label="Mostra altri percorsi"
+            onShowMore={() => setVisiblePaths((count) => count + LIST_PAGE_SIZE)}
+          />
         </div>
       )}
 
@@ -190,6 +201,8 @@ export function StudyPathsPanel() {
             <SavedNote />
           </div>
         </div>
+      )}
+        </>
       )}
     </details>
   )

@@ -91,7 +91,7 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
         if (id !== requestId.current) return
         setError(
           !navigator.onLine && e instanceof Error && e.message.startsWith('Offline:')
-            ? 'Offline: versetto non in cache. Scarica il pacchetto Bibbia in Discorso/Impostazioni oppure riconnettiti.'
+            ? 'Senza rete: questo versetto non è salvato sul telefono. Scarica la Bibbia senza rete in Discorso o Impostazioni, oppure riconnettiti.'
             : toSimpleError(e, 'Versetto non trovato. Controlla il riferimento e riprova.'),
         )
       } finally {
@@ -191,7 +191,7 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
           <section className="panel scripture-assist">
             <h3>Scritture nel testo ({refs.length})</h3>
             <p className="muted" style={{ marginTop: 0 }}>
-              Clicca per aprire o riaprire il popup (trascinabile dalla barra
+              Tocca per aprire o riaprire la finestra della scrittura (si sposta dalla barra
               «Brano biblico citato»).
             </p>
             <div className="list">

@@ -23,6 +23,9 @@ import { computeGentleStats } from '../lib/gentleStats'
 import { buildShareCard, shareCardPdf } from '../lib/shareCard'
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, groupByMonth, pageOf } from '../lib/listPage'
+import { localDateKey } from '../lib/goalDates'
 
 export function DiarioView() {
   const sessions = useAppStore((s) => s.sessionLogs)
@@ -41,7 +44,7 @@ export function DiarioView() {
   const linkSessionToTopic = useAppStore((s) => s.linkSessionToTopic)
 
   const [period, setPeriod] = useState<SummaryPeriod>('settimana')
-  const [anchor, setAnchor] = useState(() => new Date().toISOString().slice(0, 10))
+  const [anchor, setAnchor] = useState(() => localDateKey())
   const [busy, setBusy] = useState<'pdf' | 'epub' | null>(null)
   const [message, setMessage] = useState('')
   const [topicFilter, setTopicFilter] = useState<'tutti' | 'libere' | string>('tutti')
@@ -56,6 +59,10 @@ export function DiarioView() {
   const [showExport, setShowExport] = useState(false)
   const [showStats, setShowStats] = useState(false)
   const [failedExport, setFailedExport] = useState<{ message: string; retry: () => void } | null>(null)
+  // Mesi richiudibili: di partenza è aperto solo il mese più recente,
+  // così il Diario non disegna tutte le sessioni insieme.
+  const [openMonths, setOpenMonths] = useState<string[] | null>(null)
+  const [visibleByMonth, setVisibleByMonth] = useState<Record<string, number>>({})
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: togli i filtri, così la sessione cercata si vede.
@@ -64,6 +71,25 @@ export function DiarioView() {
     setHandledLanding(searchLanding.request)
     setQuery('')
     setTopicFilter('tutti')
+    // Apri il mese della sessione cercata e mostra abbastanza schede da vederla.
+    const target = sessions.find((entry) => entry.id === searchLanding.id)
+    if (target) {
+      const groups = groupByMonth(
+        [...sessions].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
+        (entry) => entry.completedAt,
+      )
+      const group = groups.find((g) => g.items.some((entry) => entry.id === target.id))
+      if (group) {
+        setOpenMonths((prev) => [...new Set([...(prev ?? []), group.key])])
+        setVisibleByMonth((prev) => ({
+          ...prev,
+          [group.key]: Math.max(
+            prev[group.key] ?? LIST_PAGE_SIZE,
+            group.items.findIndex((entry) => entry.id === target.id) + 1,
+          ),
+        }))
+      }
+    }
   }
   const stats = useMemo(
     () => computeGentleStats({ sessions, topics, decisions, biblePlans }),
@@ -119,6 +145,11 @@ export function DiarioView() {
     if (topicFilter === 'libere') return list.filter((s) => !s.topicId)
     return list.filter((s) => s.topicId === topicFilter)
   }, [sessions, topicFilter, query])
+
+  const monthGroups = useMemo(
+    () => groupByMonth(sortedSessions, (session) => session.completedAt),
+    [sortedSessions],
+  )
 
   function isPracticeDone(topicId: string | null, practice: string | undefined) {
     if (!topicId || !practice?.trim()) return false
@@ -206,7 +237,7 @@ export function DiarioView() {
               {showShare ? 'Nascondi condivisione scheda' : 'Condividi una scheda (PDF)'}
             </button>
             <button type="button" onClick={() => setShowExport((value) => !value)}>
-              {showExport ? 'Nascondi esportazione riepilogo' : 'Esporta riepilogo (EPUB o PDF)'}
+              {showExport ? 'Nascondi salvataggio riepilogo' : 'Salva riepilogo come file (EPUB o PDF)'}
             </button>
           </AltroMenu>
         </div>
@@ -267,17 +298,40 @@ export function DiarioView() {
           </div>
         ) : (
           <div className="list" style={{ marginTop: '0.85rem' }}>
-            {sortedSessions.map((s, index) => {
+            {monthGroups.map((group, groupIndex) => {
+              const isOpen = openMonths === null ? groupIndex === 0 : openMonths.includes(group.key)
+              const paged = pageOf(group.items, visibleByMonth[group.key] ?? LIST_PAGE_SIZE)
+              return (
+                <section key={group.key} aria-label={`Sessioni di ${group.label}`}>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    aria-expanded={isOpen}
+                    style={{ width: '100%', justifyContent: 'space-between' }}
+                    onClick={() =>
+                      setOpenMonths((prev) => {
+                        const current = prev ?? monthGroups.slice(0, 1).map((g) => g.key)
+                        return current.includes(group.key)
+                          ? current.filter((key) => key !== group.key)
+                          : [...current, group.key]
+                      })
+                    }
+                  >
+                    <span>
+                      {group.label} ({group.items.length}{' '}
+                      {group.items.length === 1 ? 'sessione' : 'sessioni'})
+                    </span>
+                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="list" style={{ marginTop: '0.6rem' }}>
+            {paged.visible.map((s) => {
               const linked = s.topicId
                 ? topics.find((t) => t.id === s.topicId)
                 : undefined
               const practiced = isPracticeDone(s.topicId, s.practice)
               return (
-                <div key={s.id}>
-                {s.completedAt.slice(0, 7) !== sortedSessions[index - 1]?.completedAt.slice(0, 7) && (
-                  <h3>{new Date(s.completedAt).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</h3>
-                )}
-                <article id={`studio-search-sessione-${s.id}`} tabIndex={-1} className="list-item">
+                <article key={s.id} id={`studio-search-sessione-${s.id}`} tabIndex={-1} className="list-item">
                   <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                     <strong>{s.topicTitle}</strong>
                     <span className="badge">{s.minutesSpent} min</span>
@@ -449,7 +503,22 @@ export function DiarioView() {
                     </AltroMenu>
                   </div>
                 </article>
-                </div>
+              )
+            })}
+                      <ShowMoreButton
+                        remaining={paged.remaining}
+                        label="Mostra altre sessioni"
+                        onShowMore={() =>
+                          setVisibleByMonth((prev) => ({
+                            ...prev,
+                            [group.key]:
+                              (prev[group.key] ?? LIST_PAGE_SIZE) + LIST_PAGE_SIZE,
+                          }))
+                        }
+                      />
+                    </div>
+                  )}
+                </section>
               )
             })}
           </div>
@@ -535,7 +604,7 @@ export function DiarioView() {
       )}
       {showExport && (
       <section className="panel">
-        <p className="section-kicker">Esporta</p>
+        <p className="section-kicker">Salva come file</p>
         <h2>Riepilogo in un unico file</h2>
         <p className="lede">
           Un documento chiaro da rileggere o condividere: sessioni, quaderno e decisioni del
@@ -596,8 +665,7 @@ export function DiarioView() {
         </div>
 
         <p className="footnote" style={{ marginTop: '0.9rem' }}>
-          L’<strong>EPUB</strong> si apre con Libri / Apple Books. Il PDF è comodo da stampare o
-          condividere.
+          Il <strong>PDF</strong> è il file da stampare o condividere così com’è. L’<strong>EPUB</strong> è il libro elettronico: si apre con l’app Libri e il testo si adatta allo schermo.
         </p>
         {message && <p className="muted" role="status" aria-live="polite">{message}</p>}
       </section>

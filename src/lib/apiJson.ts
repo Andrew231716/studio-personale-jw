@@ -13,7 +13,7 @@ export async function readApiJson<T = unknown>(
     trimmed.startsWith('<html')
   ) {
     throw new Error(
-      'API non disponibile in questa anteprima. Apri il sito pubblicato e riprova.',
+      'Funzione non disponibile in questa anteprima. Apri il sito pubblicato e riprova.',
     )
   }
 

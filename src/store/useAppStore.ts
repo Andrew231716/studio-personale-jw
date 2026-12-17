@@ -56,8 +56,6 @@ import type {
   ThemeConfig,
 } from '../types'
 
-const MAX_SAVED_VIDEO_TRANSCRIPTS = 40
-
 const defaultTheme: ThemeConfig = {
   preset: 'chiaro',
   primary: '#14524B',
@@ -833,7 +831,7 @@ export const useAppStore = create<AppState>()(
 
         // Resta in Sessione così compare la schermata «completata» con le scelte successive
         set((s) => ({
-          sessionLogs: [log, ...s.sessionLogs].slice(0, 100),
+          sessionLogs: [log, ...s.sessionLogs],
           sessionDraft: null,
           view: 'sessione',
           lastCompletedSessionId: log.id,
@@ -882,9 +880,9 @@ export const useAppStore = create<AppState>()(
           }
         }
         set((s) => ({
-          schedules: [event, ...s.schedules]
-            .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-            .slice(0, 50),
+          schedules: [event, ...s.schedules].sort((a, b) =>
+            a.startsAt.localeCompare(b.startsAt),
+          ),
         }))
       },
       updateSchedule: (id, patch) =>
@@ -906,7 +904,7 @@ export const useAppStore = create<AppState>()(
           sourceQuery: sourceQuery?.trim() || undefined,
         }
         set((s) => ({
-          savedResources: [saved, ...s.savedResources].slice(0, 200),
+          savedResources: [saved, ...s.savedResources],
         }))
         return saved
       },
@@ -948,7 +946,7 @@ export const useAppStore = create<AppState>()(
             savedSearches: [
               updated,
               ...s.savedSearches.filter((x) => x.id !== dup.id),
-            ].slice(0, 100),
+            ],
           }))
           return updated
         }
@@ -960,7 +958,7 @@ export const useAppStore = create<AppState>()(
           resultCount,
         }
         set((s) => ({
-          savedSearches: [saved, ...s.savedSearches].slice(0, 100),
+          savedSearches: [saved, ...s.savedSearches],
         }))
         return saved
       },
@@ -968,7 +966,7 @@ export const useAppStore = create<AppState>()(
         set((s) => ({ savedSearches: s.savedSearches.filter((x) => x.id !== id) })),
       pushBibleReadingPlan: (plan) =>
         set((s) => ({
-          bibleReadingPlans: [plan, ...s.bibleReadingPlans].slice(0, 50),
+          bibleReadingPlans: [plan, ...s.bibleReadingPlans],
         })),
       updateBibleReadingPlan: (id, patch) =>
         set((s) => ({
@@ -984,7 +982,7 @@ export const useAppStore = create<AppState>()(
         })),
       pushMinistryNote: (note) =>
         set((s) => ({
-          ministryNotes: [note, ...s.ministryNotes].slice(0, 50),
+          ministryNotes: [note, ...s.ministryNotes],
         })),
       updateMinistryNote: (id, patch) =>
         set((s) => ({
@@ -1000,7 +998,7 @@ export const useAppStore = create<AppState>()(
         })),
       addStudyPath: (path) => {
         const clean = normalizeStudyPaths([path])[0] || path
-        set((s) => ({ studyPaths: [clean, ...s.studyPaths.filter((x) => x.id !== clean.id)].slice(0, 50) }))
+        set((s) => ({ studyPaths: [clean, ...s.studyPaths.filter((x) => x.id !== clean.id)] }))
         return clean.id
       },
       updateStudyPath: (id, patch) =>
@@ -1019,7 +1017,7 @@ export const useAppStore = create<AppState>()(
         }),
       addDiscourseTrial: (trial) => {
         const clean = normalizeDiscourseTrials([trial])[0] || trial
-        set((s) => ({ discourseTrials: [clean, ...s.discourseTrials.filter((x) => x.id !== clean.id)].slice(0, 100) }))
+        set((s) => ({ discourseTrials: [clean, ...s.discourseTrials.filter((x) => x.id !== clean.id)] }))
         return clean.id
       },
       removeDiscourseTrial: (id) =>
@@ -1030,7 +1028,7 @@ export const useAppStore = create<AppState>()(
           ministryCards: [
             clean,
             ...s.ministryCards.filter((c) => c.id !== clean.id),
-          ].slice(0, 100),
+          ],
         }))
         return clean.id
       },
@@ -1144,7 +1142,7 @@ export const useAppStore = create<AppState>()(
             savedVideoTranscripts: [
               updated,
               ...s.savedVideoTranscripts.filter((t) => t.id !== existing.id),
-            ].slice(0, MAX_SAVED_VIDEO_TRANSCRIPTS),
+            ],
           }))
           return updated
         }
@@ -1155,10 +1153,7 @@ export const useAppStore = create<AppState>()(
           updatedAt: now,
         }
         set((s) => ({
-          savedVideoTranscripts: [created, ...s.savedVideoTranscripts].slice(
-            0,
-            MAX_SAVED_VIDEO_TRANSCRIPTS,
-          ),
+          savedVideoTranscripts: [created, ...s.savedVideoTranscripts],
         }))
         return created
       },
@@ -1191,9 +1186,9 @@ export const useAppStore = create<AppState>()(
               return {
                 trash,
                 topics: [normalizeTopicTerms({ ...entry.item, updatedAt: now }), ...s.topics],
-                schedules: [...schedules, ...s.schedules]
-                  .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-                  .slice(0, 50),
+                schedules: [...schedules, ...s.schedules].sort((a, b) =>
+                  a.startsAt.localeCompare(b.startsAt),
+                ),
                 decisions: s.decisions.map((d) =>
                   (entry.linkedDecisionIds || []).includes(d.id) &&
                   !(d.linkedTopicIds || []).includes(entry.item.id)
@@ -1224,16 +1219,17 @@ export const useAppStore = create<AppState>()(
                 ? { trash }
                 : {
                     trash,
-                    savedResources: [{ ...entry.item, savedAt: now }, ...s.savedResources].slice(0, 200),
+                    savedResources: [{ ...entry.item, savedAt: now }, ...s.savedResources],
                   }
             case 'sessione':
               return s.sessionLogs.some((log) => log.id === entry.item.id)
                 ? { trash }
                 : {
                     trash,
-                    sessionLogs: [{ ...entry.item, updatedAt: now }, ...s.sessionLogs]
-                      .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
-                      .slice(0, 100),
+                    sessionLogs: [
+                      { ...entry.item, updatedAt: now },
+                      ...s.sessionLogs,
+                    ].sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
                   }
             case 'percorso':
               return s.studyPaths.some((x) => x.id === entry.item.id)

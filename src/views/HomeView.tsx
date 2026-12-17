@@ -94,12 +94,12 @@ export function HomeView() {
       }
       setBackupMsg(
         result.shared
-          ? `Backup salvato dove hai scelto (${result.filename}).`
-          : `Backup scaricato (${result.filename}). Su iPhone lo trovi in File, nella cartella Download.`,
+          ? `Copia di sicurezza salvata dove hai scelto (${result.filename}).`
+          : `Copia di sicurezza scaricata (${result.filename}). Su iPhone la trovi in File, nella cartella Download.`,
       )
       setBackupSnoozed(true)
     } catch {
-      setBackupMsg('Non sono riuscito a creare il backup. Riprova da Impostazioni → I tuoi dati → Backup.')
+      setBackupMsg('Non sono riuscito a creare la copia di sicurezza. Riprova da Impostazioni → I tuoi dati → Copia di sicurezza.')
     }
   }
   function snoozeBackupReminder() {
@@ -287,8 +287,8 @@ export function HomeView() {
     <div className="stack home-simple">
       <div className="page-head">
         <h1 className="page-title">Oggi</h1>
-        <AltroMenu ariaLabel="Altro: altre azioni in Home">
-          <button type="button" onClick={() => void saveBackupNow()}>Salva / condividi backup</button>
+        <AltroMenu ariaLabel="Altro: altre azioni in Oggi">
+          <button type="button" onClick={() => void saveBackupNow()}>Salva / condividi copia di sicurezza</button>
           <button type="button" onClick={() => setView('diario')}>Apri Diario</button>
           {settings.features.argomenti && (
             <button type="button" onClick={() => setView('argomenti')}>Scegli un argomento</button>
@@ -323,9 +323,9 @@ export function HomeView() {
             <span>{backupMsg}</span>
           ) : (
             <>
-              <span>È da un po' che non salvi un backup, la copia dei tuoi studi in un file.</span>
+              <span>È da un po' che non salvi una copia di sicurezza (backup): tutti i tuoi studi in un unico file.</span>
               <button className="btn discreto" type="button" onClick={() => void saveBackupNow()}>
-                Salva / condividi backup
+                Salva / condividi copia di sicurezza
               </button>
               <button className="btn discreto" type="button" onClick={snoozeBackupReminder}>
                 Non ora
@@ -480,8 +480,8 @@ export function HomeView() {
               </div>
               {feedError && (
                 <p className="muted" style={{ marginTop: 0 }}>
-                  {feedError.includes('API non disponibile')
-                    ? 'Video non caricabili qui: manca il server API locale. Sul sito pubblicato funzionano normalmente.'
+                  {feedError.includes('non disponibile in questa anteprima')
+                    ? 'Video non caricabili in questa copia di prova. Sul sito pubblicato funzionano normalmente.'
                     : feedError}
                 </p>
               )}

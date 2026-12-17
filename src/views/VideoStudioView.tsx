@@ -43,6 +43,8 @@ import type { SavedVideoTranscript } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 type Phase = 'pick' | 'transcript' | 'guide'
 
@@ -60,6 +62,8 @@ export function VideoStudioView() {
 
   const [query, setQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
+  const [visibleSaved, setVisibleSaved] = useState(LIST_PAGE_SIZE)
+  const [visibleVideos, setVisibleVideos] = useState(LIST_PAGE_SIZE)
   const [paste, setPaste] = useState('')
   const [latest, setLatest] = useState<LatestMediaItem[]>([])
   const [searchHits, setSearchHits] = useState<
@@ -242,7 +246,7 @@ export function VideoStudioView() {
     if (entry.lank) {
       const url = await refreshProgressiveUrl(entry.lank, entry.id)
       if (!url && !entry.progressiveUrl) {
-        setError('Audio del video non trovato. Riapri il video da jw.org o dal codice lank.')
+        setError('Audio del video non trovato. Riapri il video da jw.org e riprova.')
       }
     }
   }
@@ -360,7 +364,7 @@ export function VideoStudioView() {
       '',
       `Fonte video JW: ${notebookTitle}`,
       `Intervallo trascrizione: ${rangeLabel}`,
-      lank ? `lank: ${lank}` : '',
+      videoUrl ? `Link del video: ${videoUrl}` : '',
     ]
       .filter(Boolean)
       .join('\n')
@@ -418,7 +422,7 @@ export function VideoStudioView() {
       <section className="panel">
         <div className="section-head">
           <div>
-            <h2>Studia un video</h2>
+            <h2>Video → studio</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
               Tre passi semplici: incolla il link, leggi e guarda, salva gli appunti nel Quaderno.
             </p>
@@ -558,13 +562,13 @@ export function VideoStudioView() {
             <div>
               <h3>Trascrizioni salvate</h3>
               <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-                Restano in Video → studio anche dopo aver cambiato sezione. Riaprile quando vuoi.
+                Restano qui anche dopo aver cambiato sezione. Riaprile quando vuoi.
               </p>
             </div>
             <span className="badge">{savedTranscripts.length}</span>
           </div>
           <div className="list">
-            {savedTranscripts.map((t) => {
+            {pageOf(savedTranscripts, visibleSaved).visible.map((t) => {
               const rangeTxt = `${formatClock(t.rangeStartSec)}–${formatClock(t.rangeEndSec)}`
               const when = t.updatedAt
                 ? new Date(t.updatedAt).toLocaleString('it-IT')
@@ -621,7 +625,7 @@ export function VideoStudioView() {
                         const snapshot = { savedVideoTranscripts: useAppStore.getState().savedVideoTranscripts }
                         removeVideoTranscript(t.id)
                         if (activeSavedId === t.id) setActiveSavedId(null)
-                        setHint('Trascrizione eliminata da Video → studio.')
+                        setHint('Trascrizione eliminata.')
                         showUndoToast('Trascrizione eliminata.', () => useAppStore.setState(snapshot))
                       }}
                     >
@@ -632,6 +636,11 @@ export function VideoStudioView() {
                 </div>
               )
             })}
+            <ShowMoreButton
+              remaining={pageOf(savedTranscripts, visibleSaved).remaining}
+              label="Mostra altre trascrizioni salvate"
+              onShowMore={() => setVisibleSaved((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
         </section>
       )}
@@ -640,7 +649,7 @@ export function VideoStudioView() {
         <section className="panel">
           <h3>{searchHits.length ? 'Risultati video' : 'Video recenti'}</h3>
           <div className="list">
-            {(searchHits.length ? searchHits : latest).map((v) => {
+            {pageOf<Array<{ title: string; url: string; lank?: string; snippet?: string; description?: string; duration?: string; hasSubtitles?: boolean }>[number]>(searchHits.length ? searchHits : latest, visibleVideos).visible.map((v) => {
               const itemLank = 'lank' in v ? v.lank : undefined
               const title = v.title
               const url = v.url
@@ -681,6 +690,11 @@ export function VideoStudioView() {
                 </div>
               )
             })}
+            <ShowMoreButton
+              remaining={pageOf<Array<{ title: string; url: string; lank?: string; snippet?: string; description?: string; duration?: string; hasSubtitles?: boolean }>[number]>(searchHits.length ? searchHits : latest, visibleVideos).remaining}
+              label="Mostra altri video"
+              onShowMore={() => setVisibleVideos((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
         </section>
       )}
@@ -695,7 +709,7 @@ export function VideoStudioView() {
               <h3>{videoTitle}</h3>
               <p className="muted" style={{ margin: '0.35rem 0 0' }}>
                 Trascrizione dai sottotitoli ufficiali jw.org
-                {lank ? ` · ${lank}` : ''}
+
                 {totalSec ? ` · durata ${formatClock(totalSec)}` : ''}
               </p>
             </div>

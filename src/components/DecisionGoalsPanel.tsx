@@ -5,6 +5,9 @@ import { extractGoalsFromPlan, goalsFromTitles, mergeGoals } from '../lib/decisi
 import { normalizeJwItalian } from '../lib/jwItalianTerms'
 import { uid } from '../lib/id'
 import type { DecisionGoal, DecisionItem } from '../types'
+import { formatItalianDate, localDateKey } from '../lib/goalDates'
+import { ShowMoreButton } from './ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 interface Props {
   decision: DecisionItem
@@ -15,7 +18,7 @@ interface Props {
 
 function dueClass(dueDate?: string, done?: boolean): string {
   if (!dueDate || done) return ''
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateKey()
   if (dueDate < today) return 'goal-due-overdue'
   if (dueDate === today) return 'goal-due-today'
   return ''
@@ -25,6 +28,8 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
   const goals = decision.goals || []
   const [draft, setDraft] = useState('')
   const [draftDue, setDraftDue] = useState('')
+  const [visibleGoals, setVisibleGoals] = useState(LIST_PAGE_SIZE)
+  const pagedGoals = pageOf(goals, visibleGoals)
   const doneCount = goals.filter((g) => g.done).length
 
   function addGoal(title: string) {
@@ -76,7 +81,7 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
         <div className="empty">Nessun obiettivo ancora. Aggiungine uno o importali dal piano.</div>
       ) : (
         <div className="list">
-          {goals.map((g, idx) => (
+          {pagedGoals.visible.map((g, idx) => (
             <div className="list-item" key={g.id}>
               <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                 <label className="row" style={{ gap: 8, cursor: 'pointer', flex: 1 }}>
@@ -141,11 +146,11 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
                 />
                 {g.dueDate && !g.done && (
                   <p className={`muted ${dueClass(g.dueDate, g.done)}`} style={{ margin: '0.35rem 0 0' }}>
-                    {g.dueDate < new Date().toISOString().slice(0, 10)
-                      ? 'Scaduto'
-                      : g.dueDate === new Date().toISOString().slice(0, 10)
+                    {g.dueDate < localDateKey()
+                      ? `Scaduto il ${formatItalianDate(g.dueDate)}`
+                      : g.dueDate === localDateKey()
                         ? 'Scade oggi'
-                        : `Entro il ${g.dueDate}`}
+                        : `Entro il ${formatItalianDate(g.dueDate)}`}
                   </p>
                 )}
               </div>
@@ -162,6 +167,11 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
               />
             </div>
           ))}
+          <ShowMoreButton
+            remaining={pagedGoals.remaining}
+            label="Mostra altri obiettivi"
+            onShowMore={() => setVisibleGoals((count) => count + LIST_PAGE_SIZE)}
+          />
         </div>
       )}
 

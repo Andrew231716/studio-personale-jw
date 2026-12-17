@@ -9,6 +9,7 @@ import {
   syncCloudNow,
 } from '../lib/cloudSync'
 import { useAppStore } from '../store/useAppStore'
+import { toSimpleError } from '../lib/simpleError'
 
 function statusLabel(status: string, error?: string | null): string {
   switch (status) {
@@ -17,9 +18,9 @@ function statusLabel(status: string, error?: string | null): string {
     case 'syncing':
       return 'Sincronizzazione…'
     case 'offline':
-      return 'Offline'
+      return 'Senza rete'
     case 'error':
-      if (error && /non configurata|API non disponibile|anteprima|501/i.test(error)) {
+      if (error && /non configurata|non disponibile in questa anteprima|anteprima|501/i.test(error)) {
         return 'Non disponibile qui'
       }
       return 'Errore'
@@ -69,7 +70,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
       else await syncCloudNow()
       setMessage('Dati aggiornati tra i dispositivi.')
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Sync non riuscita')
+      setMessage(toSimpleError(e, 'Sincronizzazione non riuscita. Controlla la connessione e riprova.'))
     } finally {
       setBusy(false)
       setSync(getCloudSyncState())
@@ -85,7 +86,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
       setShowChangeKey(false)
       setMessage('Dispositivo collegato e dati sincronizzati.')
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Collegamento non riuscito')
+      setMessage(toSimpleError(e, 'Collegamento non riuscito. Controlla la chiave e riprova.'))
     } finally {
       setBusy(false)
       setSync(getCloudSyncState())
@@ -97,7 +98,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
       <div className="sync-compact">
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div>
-            <strong>Sync cloud</strong>
+            <strong>Sincronizzazione</strong>
             <p className="muted" style={{ margin: '0.15rem 0 0' }}>
               {enabled ? statusLabel(sync.status, sync.lastError) : 'Disattivata · dati su questo dispositivo'}
             </p>
@@ -109,7 +110,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
             onClick={() => enabled ? void runSync() : useAppStore.getState().setView('impostazioni')}
           >
             <RefreshCw size={16} />
-            {busy ? 'Sync…' : enabled ? 'Sincronizza' : 'Impostazioni cloud'}
+            {busy ? 'Sincronizzo…' : enabled ? 'Sincronizza' : 'Impostazioni sincronizzazione'}
           </button>
         </div>
         {message && (
@@ -125,16 +126,16 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
     <section className="panel">
       <div className="section-head">
         <div>
-          <p className="section-kicker">Cloud</p>
+          <p className="section-kicker">I tuoi dispositivi</p>
           <h2>Sincronizzazione tra dispositivi</h2>
         </div>
         <span className="badge">{enabled ? statusLabel(sync.status, sync.lastError) : 'Disattivata'}</span>
       </div>
       <p className="lede">
-        Se attivi il cloud, l’app salva online appunti, diario, chat AI, bozze, materiali
-        e impostazioni di studio per ritrovarli sugli altri dispositivi. Conserva la chiave
-        di sincronizzazione in un posto sicuro. Le chiavi API (Gemini/Groq/…) si sincronizzano
-        solo se le attivi in Impostazioni → Altre impostazioni.
+        Se attivi la sincronizzazione, l’app salva in rete appunti, diario, chat AI,
+        bozze, materiali e impostazioni di studio per ritrovarli sugli altri dispositivi.
+        Conserva la chiave di sincronizzazione in un posto sicuro. Le chiavi AI
+        (Gemini/Groq/…) si sincronizzano solo se le attivi in Impostazioni → Altre impostazioni.
       </p>
 
       {hasSavedKey ? (
@@ -171,7 +172,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
               onClick={() => void runSync(!enabled)}
             >
               <RefreshCw size={16} />
-              {busy ? 'Sincronizzazione…' : enabled ? 'Sincronizza' : 'Attiva sincronizzazione cloud'}
+              {busy ? 'Sincronizzazione…' : enabled ? 'Sincronizza' : 'Attiva la sincronizzazione'}
             </button>
             {enabled && (
               <button
@@ -189,7 +190,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
 
           {sync.lastSyncedAt && (
             <p className="muted" style={{ margin: '0.55rem 0 0' }}>
-              Ultima sync: {new Date(sync.lastSyncedAt).toLocaleString('it-IT')}
+              Ultima sincronizzazione: {new Date(sync.lastSyncedAt).toLocaleString('it-IT')}
             </p>
           )}
 
@@ -214,7 +215,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
             disabled={busy}
             onClick={() => void runSync(true)}
           >
-            <Cloud size={16} /> Attiva sync su questo dispositivo
+            <Cloud size={16} /> Attiva la sincronizzazione su questo dispositivo
           </button>
         </div>
       )}
@@ -222,7 +223,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
       {(showChangeKey || !hasSavedKey) && (
         <div style={{ marginTop: '1rem' }}>
           <div className="field">
-            <label htmlFor="adopt-key">Incolla la chiave di backup (JWS-…)</label>
+            <label htmlFor="adopt-key">Incolla la chiave di sincronizzazione (JWS-…)</label>
             <input
               id="adopt-key"
               type="password"
@@ -249,7 +250,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
 
       {(message || sync.lastError) && (
         <p className="muted" style={{ margin: '0.65rem 0 0' }}>
-          {message || sync.lastError}
+          {message || toSimpleError(new Error(sync.lastError || ''), 'Sincronizzazione non riuscita. Controlla la connessione e riprova.')}
         </p>
       )}
     </section>

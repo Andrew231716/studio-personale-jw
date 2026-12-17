@@ -46,7 +46,7 @@ export function isICloudConfigured(config: ICloudConfig): boolean {
 
 export async function configureCloudKit(config: ICloudConfig): Promise<CloudKitContainer> {
   if (!isICloudConfigured(config)) {
-    throw new Error('Configura Container ID e API Token iCloud in Impostazioni.')
+    throw new Error('Configura nome dello spazio e codice di accesso iCloud in Impostazioni.')
   }
   const CloudKit = await loadScript()
   const key = `${config.containerId}|${config.apiToken}|${config.environment}`

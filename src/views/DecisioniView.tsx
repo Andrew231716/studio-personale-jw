@@ -54,6 +54,8 @@ import type { JwResult, StudyResource } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 export function DecisioniView() {
   const decisions = useAppStore((s) => s.decisions)
@@ -84,6 +86,10 @@ export function DecisioniView() {
     area: 'export' | 'situazione' | 'passi' | 'ai' | 'lucidita'
   } | null>(null)
   const [newTopicTitle, setNewTopicTitle] = useState('')
+  const [visibleDecisions, setVisibleDecisions] = useState(LIST_PAGE_SIZE)
+  const [visibleAvailableTopics, setVisibleAvailableTopics] = useState(12)
+  const [visibleResources, setVisibleResources] = useState(LIST_PAGE_SIZE)
+  const [visibleLuciditySources, setVisibleLuciditySources] = useState(8)
   const [verseDraft, setVerseDraft] = useState('')
   const [materialFilter, setMaterialFilter] = useState<'tutti' | 'bible' | 'video' | 'article'>('tutti')
   // 12 · Decisioni a passi: un passo alla volta, tutto raggiungibile dai passi in alto.
@@ -435,6 +441,9 @@ export function DecisioniView() {
 
   return (
     <div className="stack">
+      <div className="page-head">
+        <h1 className="page-title">Decisioni</h1>
+      </div>
       <SectionProgress section="decisioni" />
       <div className="split split-aside-main">
       <div className="stack">
@@ -488,7 +497,7 @@ export function DecisioniView() {
             Inizia a valutare
           </button>
           <div className="list" style={{ marginTop: '1rem' }}>
-            {decisions.map((d) => (
+            {pageOf(decisions, visibleDecisions).visible.map((d) => (
               <div
                 key={d.id}
                 id={`studio-search-decisione-elenco-${d.id}`}
@@ -519,6 +528,11 @@ export function DecisioniView() {
               </div>
             ))}
             {decisions.length === 0 && <div className="empty">Nessuna decisione ancora.</div>}
+            <ShowMoreButton
+              remaining={pageOf(decisions, visibleDecisions).remaining}
+              label="Mostra altre decisioni"
+              onShowMore={() => setVisibleDecisions((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
           </div>
         </details>
@@ -1035,7 +1049,7 @@ export function DecisioniView() {
                 <div className="field" style={{ marginTop: '0.85rem' }}>
                   <label>Collega un argomento esistente</label>
                   <div className="chip-row">
-                    {availableTopics.slice(0, 12).map((t) => (
+                    {pageOf(availableTopics, visibleAvailableTopics).visible.map((t) => (
                       <button
                         key={t.id}
                         type="button"
@@ -1045,6 +1059,11 @@ export function DecisioniView() {
                         + {t.title}
                       </button>
                     ))}
+                    <ShowMoreButton
+                      remaining={pageOf(availableTopics, visibleAvailableTopics).remaining}
+                      label="Mostra altri argomenti"
+                      onShowMore={() => setVisibleAvailableTopics((count) => count + 12)}
+                    />
                   </div>
                 </div>
               )}
@@ -1237,7 +1256,7 @@ export function DecisioniView() {
               </div>
 
               <div className="list" style={{ marginTop: '0.6rem' }}>
-                {filteredResources.map((r) => (
+                {pageOf(filteredResources, visibleResources).visible.map((r) => (
                   <div className="list-item" key={r.id}>
                     <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1285,6 +1304,11 @@ export function DecisioniView() {
                     Aggiungi scritture o cerca articoli/video da collegare a questa decisione.
                   </div>
                 )}
+                <ShowMoreButton
+                  remaining={pageOf(filteredResources, visibleResources).remaining}
+                  label="Mostra altri materiali"
+                  onShowMore={() => setVisibleResources((count) => count + LIST_PAGE_SIZE)}
+                />
               </div>
             </section>
             )}
@@ -1486,7 +1510,7 @@ export function DecisioniView() {
                 <div style={{ marginTop: '1rem', minWidth: 0 }}>
                   <strong>Fonti jw.org usate per l’analisi</strong>
                   <div className="list" style={{ marginTop: '0.5rem' }}>
-                    {luciditySources.slice(0, 8).map((r) => (
+                    {pageOf(luciditySources, visibleLuciditySources).visible.map((r) => (
                       <div className="list-item" key={`${r.id}-${r.url}`}>
                         <strong style={{ overflowWrap: 'anywhere' }}>{r.title}</strong>
                         {r.snippet && (
@@ -1508,6 +1532,11 @@ export function DecisioniView() {
                         </div>
                       </div>
                     ))}
+                    <ShowMoreButton
+                      remaining={pageOf(luciditySources, visibleLuciditySources).remaining}
+                      label="Mostra altre fonti"
+                      onShowMore={() => setVisibleLuciditySources((count) => count + 8)}
+                    />
                   </div>
                 </div>
               )}

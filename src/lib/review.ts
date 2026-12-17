@@ -88,7 +88,7 @@ export function normalizeReviewProgress(raw: unknown): ReviewProgress[] {
     const prev = byId.get(item.id)
     if (!prev || item.updatedAt >= prev.updatedAt) byId.set(item.id, item)
   }
-  return [...byId.values()].slice(0, 400)
+  return [...byId.values()]
 }
 
 /** Tutte le schede di ripasso che nascono dagli studi salvati. */

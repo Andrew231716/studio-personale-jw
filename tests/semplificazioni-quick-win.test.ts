@@ -39,10 +39,10 @@ test('4. Impostazioni elenco corto: 4 voci, tutto raggiungibile', () => {
   for (const label of [
     'Tema',
     'Tre temi curati, sempre leggibili',
-    '<summary>Backup</summary>',
+    '<summary>Copia di sicurezza (backup)</summary>',
     '<summary>Cestino</summary>',
     '<summary>Versioni salvate</summary>',
-    '<summary>Bibbia offline</summary>',
+    '<summary>Bibbia senza rete</summary>',
     '<summary>Dati locali</summary>',
     'SyncSimplePanel part="sync"',
     '<summary>Motore AI, chiavi e voce</summary>',
@@ -50,7 +50,7 @@ test('4. Impostazioni elenco corto: 4 voci, tutto raggiungibile', () => {
     '<summary>Ordine del menu</summary>',
     '<summary>Personalizzazione</summary>',
     '<summary>Promemoria</summary>',
-    'Salva / condividi backup (JSON)',
+    'Salva / condividi copia di sicurezza',
     'Importa e unisci',
     'Cancella tutti i dati locali',
   ]) {
@@ -85,7 +85,7 @@ test('6. Diario solo elenco per data: costanza e condivisione in Altro', () => {
   assert.ok(diario.includes('showStats'), 'costanza apribile da Altro')
   assert.ok(diario.includes("'La tua costanza'"), 'voce costanza in Altro')
   assert.ok(diario.includes('Condividi una scheda (PDF)'), 'condivisione in Altro')
-  assert.ok(diario.includes('Esporta riepilogo (EPUB o PDF)'), 'export in Altro')
+  assert.ok(diario.includes('Salva riepilogo come file (EPUB o PDF)'), 'export in Altro')
   // L’elenco viene prima dei pannelli apribili.
   assert.ok(
     diario.indexOf('Sessioni già fatte') < diario.indexOf('aria-label="La tua costanza"'),

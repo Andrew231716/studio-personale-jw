@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import { buildKaraokeWords, findActiveWordIndex } from '../lib/karaokeWords'
 import { formatClock, type VttCue } from '../lib/vtt'
+import { toSimpleError } from '../lib/simpleError'
 
 interface Props {
   cues: VttCue[]
@@ -162,9 +163,10 @@ export function TranscriptKaraoke({
       setPlaying(false)
       setLoading(false)
       setError(
-        e instanceof Error
-          ? `Impossibile avviare il video: ${e.message}`
-          : 'Impossibile avviare il video in questa sessione.',
+        toSimpleError(
+          e,
+          'Non riesco ad avviare il video. Controlla la connessione e tocca di nuovo Ascolta.',
+        ),
       )
       onMediaError?.()
     }

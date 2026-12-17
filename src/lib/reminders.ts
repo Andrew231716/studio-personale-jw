@@ -1,4 +1,5 @@
 import type { DecisionItem, ScheduledStudy } from '../types'
+import { formatItalianDate, localDateKey } from './goalDates'
 
 export type ReminderKind = 'schedule' | 'goal'
 
@@ -80,7 +81,7 @@ export function collectGoalReminders(
   decisions: DecisionItem[],
   now = new Date(),
 ): AppReminder[] {
-  const today = now.toISOString().slice(0, 10)
+  const today = localDateKey(now)
   const out: AppReminder[] = []
   for (const d of decisions) {
     for (const g of d.goals || []) {
@@ -93,7 +94,7 @@ export function collectGoalReminders(
         kind: 'goal',
         title: g.title,
         detail: overdue
-          ? `Scaduto il ${g.dueDate} · ${d.title}`
+          ? `Scaduto il ${formatItalianDate(g.dueDate)} · ${d.title}`
           : `Scade oggi · ${d.title}`,
         at: `${g.dueDate}T12:00:00`,
         decisionId: d.id,

@@ -53,7 +53,7 @@ export function normalizeStudyPaths(raw: unknown): StudyPath[] {
     const prev = byId.get(id)
     if (!prev || path.updatedAt >= prev.updatedAt) byId.set(id, path)
   }
-  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 50)
+  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 const STEP_IDEAS = [

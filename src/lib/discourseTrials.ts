@@ -144,7 +144,7 @@ export function normalizeDiscourseTrials(raw: unknown): DiscourseTrial[] {
     const prev = byId.get(id)
     if (!prev || trial.updatedAt >= prev.updatedAt) byId.set(id, trial)
   }
-  return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100)
+  return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 export function compareTrials(current: DiscourseTrial, previous?: DiscourseTrial | null): string {

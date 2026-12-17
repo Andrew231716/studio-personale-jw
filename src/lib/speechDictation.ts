@@ -289,7 +289,7 @@ export function createDictation(lang = 'it-IT'): {
         }
         if (event.error === 'network') {
           handlers.onError(
-            'Dettatura richiede rete per il riconoscimento vocale su questo browser. Scrivi a mano oppure riprova online.',
+            'La dettatura richiede la rete per riconoscere la voce su questo browser. Scrivi a mano oppure riprova quando torna la rete.',
           )
           stopped = true
           return

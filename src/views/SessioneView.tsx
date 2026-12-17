@@ -71,6 +71,7 @@ export function SessioneView() {
   if (celebration) {
     return (
       <div className="session-shell">
+        <div className="page-head"><h1 className="page-title page-title-compact">Sessione</h1></div>
         <StudyFlowGuide current="sessione" />
         <section className="panel session-card celebrate">
           <p className="section-kicker">Sessione completata e salvata nel Diario</p>
@@ -214,6 +215,7 @@ export function SessioneView() {
 
     return (
       <div className="session-shell">
+        <div className="page-head"><h1 className="page-title page-title-compact">Sessione</h1></div>
         <StudyFlowGuide current="sessione" />
         <SectionProgress section="sessione" />
         <section className="panel session-card">
@@ -319,7 +321,8 @@ export function SessioneView() {
 
   return (
     <div className="session-shell session-one-step">
-      <section className="panel session-card session-step-card" aria-label={`Passo ${draft.step + 1} di ${stepIndexes.length}`}>
+      <div className="page-head"><h1 className="page-title page-title-compact">Sessione</h1></div>
+        <section className="panel session-card session-step-card" aria-label={`Passo ${draft.step + 1} di ${stepIndexes.length}`}>
         <div className="session-dots" role="img" aria-label={`Passo ${draft.step + 1} di ${stepIndexes.length}`}>
           {stepIndexes.map((_, i) => (
             <span key={i} className={i < draft.step ? 'dot done' : i === draft.step ? 'dot current' : 'dot'} aria-hidden />

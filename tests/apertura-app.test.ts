@@ -459,7 +459,14 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
 
     // 3c. Percorso di studio da Argomenti e prova discorso con timer.
     jw.store.setState({ view: 'argomenti' })
-    await waitFor(window, () => text(window).includes('Percorso di studio'), 'pannello percorso')
+    await waitFor(window, () => text(window).includes('Percorsi settimanali'), 'pannello percorso chiuso')
+    // Percorsi chiusi e pigri (Pacchetto 8): il corpo nasce solo aprendoli.
+    assert.equal(window.document.querySelector('#path-title'), null, 'corpo percorso non disegnato da chiuso')
+    const pathsSummary = [...window.document.querySelectorAll('summary')].find(
+      (el) => (el.textContent || '').includes('Percorsi settimanali'),
+    ) as HTMLElement
+    pathsSummary.click()
+    await waitFor(window, () => Boolean(window.document.querySelector('#path-title')), 'percorso aperto')
     const pathInput = window.document.querySelector('#path-title') as HTMLInputElement
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
     setter?.call(pathInput, 'La preghiera')
@@ -654,7 +661,7 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     assert.ok(text(window).includes('Incolla il link'), 'Video: passo 1 numerato')
     assert.ok(text(window).includes('Salva gli appunti'), 'Video: passo 3 numerato')
     jw.store.setState({ view: 'pdfJwpub' })
-    await waitFor(window, () => text(window).includes('Trascina qui un PDF'), 'PDF: scelta file')
+    await waitFor(window, () => text(window).includes('Tocca per scegliere un PDF'), 'PDF: scelta file')
     assert.ok(text(window).includes('Passo 1 di 3'), 'PDF passo 1')
     assert.ok(text(window).includes('Scegli il file'), 'PDF: passo 1 numerato')
     assert.ok(!text(window).includes('Qualcosa è andato storto'))
@@ -853,11 +860,11 @@ test('19 · una sola modalità: vecchia preferenza ignorata, niente nascosto', a
     jw.store.setState({ view: 'discorso' })
     await waitFor(
       window,
-      () => text(window).includes('aiuto intelligente, esporta ed elimina'),
+      () => text(window).includes('aiuto intelligente, salva come file ed elimina'),
       'pannello Altro del Discorso',
     )
     const discorsoSummary = [...window.document.querySelectorAll('summary')].find((el) =>
-      (el.textContent || '').includes('esporta ed elimina'),
+      (el.textContent || '').includes('salva come file ed elimina'),
     ) as HTMLElement
     assert.notEqual(window.getComputedStyle(discorsoSummary).display, 'none', 'Altro Discorso visibile')
     discorsoSummary.click()

@@ -32,6 +32,8 @@ import type { StudyResource, StudyTopic } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 export function StudioView() {
   const topics = useAppStore((s) => s.topics)
@@ -66,6 +68,10 @@ export function StudioView() {
   const [titleDraft, setTitleDraft] = useState('')
   const [exportBusy, setExportBusy] = useState<'pdf' | 'epub' | null>(null)
   const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
+  // Archiviati pigri: chiusi non disegnano nulla; aperti, una pagina alla volta.
+  const [archivedOpen, setArchivedOpen] = useState(false)
+  const [openArchivedId, setOpenArchivedId] = useState<string | null>(null)
+  const [visibleArchived, setVisibleArchived] = useState(LIST_PAGE_SIZE)
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   const openList = useMemo(() => activeTopics(topics), [topics])
@@ -141,14 +147,13 @@ export function StudioView() {
     const targetId = archiveTarget
       || (searchLanding?.kind === 'quaderno' ? searchLanding.id : null)
     if (!targetId) return
-    const section = document.getElementById(`studio-search-quaderno-${targetId}`)
-    let node: HTMLElement | null = section
-    while (node) {
-      if (node instanceof HTMLDetailsElement) node.open = true
-      node = node.parentElement
+    if (closedList.some((entry) => entry.id === targetId)) {
+      setArchivedOpen(true)
+      setOpenArchivedId(targetId)
+      setVisibleArchived(Number.MAX_SAFE_INTEGER)
     }
     if (archiveTarget) useAppStore.setState({ notebookArchiveTarget: null })
-  }, [archiveTarget, searchLanding])
+  }, [archiveTarget, searchLanding, closedList])
 
   async function deleteTopicById(target: StudyTopic) {
     const ok = await confirmInApp({
@@ -333,16 +338,21 @@ export function StudioView() {
 
   const archivedSection =
     closedList.length > 0 ? (
-      <details className="panel decision-fold">
+      <details
+        className="panel decision-fold"
+        open={archivedOpen}
+        onToggle={(e) => setArchivedOpen((e.target as HTMLDetailsElement).open)}
+      >
         <summary className="decision-fold-summary">
           Argomenti completati ({closedList.length}) · Archiviati
         </summary>
+        {archivedOpen && (
         <div className="decision-fold-body">
         <p className="muted" style={{ margin: '0.35rem 0 0' }}>
           Non occupano il Quaderno attivo: aprili solo se vuoi rivederli o riaprirli.
         </p>
         <div className="stack" style={{ marginTop: '0.85rem', gap: '0.65rem' }}>
-          {closedList.map((t) => {
+          {pageOf(closedList, visibleArchived).visible.map((t) => {
             const reading = readingPlans.find((plan) => findReadingNotebook(plan, topics)?.id === t.id)
             const sessions = sessionLogs.filter((s) => s.topicId === t.id).length
             const objectives = t.objectives.filter((o) => o.trim())
@@ -350,7 +360,16 @@ export function StudioView() {
             const questions = t.questions.filter((q) => q.question.trim() || q.answer.trim())
             const practices = t.practices.filter((p) => p.action.trim())
             return (
-              <details key={t.id} id={`studio-search-quaderno-${t.id}`} tabIndex={-1} className="decision-fold archive-topic-fold study-jump">
+              <details
+                key={t.id}
+                id={`studio-search-quaderno-${t.id}`}
+                tabIndex={-1}
+                className="decision-fold archive-topic-fold study-jump"
+                open={openArchivedId === t.id}
+                onToggle={(e) =>
+                  setOpenArchivedId((e.target as HTMLDetailsElement).open ? t.id : null)
+                }
+              >
                 <summary className="decision-fold-summary">
                   <span className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <span>{t.title}</span>
@@ -362,6 +381,7 @@ export function StudioView() {
                     )}
                   </span>
                 </summary>
+                {openArchivedId === t.id && (
                 <div className="decision-fold-body archive-topic-body">
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginBottom: '0.75rem' }}>
                     {reading && (
@@ -484,17 +504,27 @@ export function StudioView() {
                       </p>
                     )}
                 </div>
+                )}
               </details>
             )
           })}
+          <ShowMoreButton
+            remaining={pageOf(closedList, visibleArchived).remaining}
+            label="Mostra altri archiviati"
+            onShowMore={() => setVisibleArchived((count) => count + LIST_PAGE_SIZE)}
+          />
         </div>
         </div>
+        )}
       </details>
     ) : null
 
   if (!topic) {
     return (
       <div className="stack">
+        <div className="page-head">
+          <h1 className="page-title">Quaderno</h1>
+        </div>
         <StudyFlowGuide current="studio" />
         <SectionProgress section="studio" />
         <div className="panel empty">
@@ -517,12 +547,15 @@ export function StudioView() {
 
   return (
     <div className="stack">
+      <div className="page-head">
+        <h1 className="page-title">Quaderno</h1>
+      </div>
       <StudyFlowGuide current="studio" />
       <SectionProgress section="studio" />
       <section id={`studio-search-quaderno-${topic.id}`} tabIndex={-1} className="panel">
         <div className="section-head">
           <div style={{ flex: 1, minWidth: 0 }}>
-            <p className="section-kicker">3 · Quaderno</p>
+            <p className="section-kicker">Argomento attivo</p>
             {editingTitle ? (
               <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
                 <input

@@ -34,6 +34,8 @@ import type { BibleReadingKind, BibleReadingPlan, BibleScriptureRef, StudyResour
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { toSimpleError } from '../lib/simpleError'
+import { ShowMoreButton } from '../components/ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 
 export function LettureBibbiaView() {
   const language = useAppStore((s) => s.settings.language)
@@ -54,6 +56,8 @@ export function LettureBibbiaView() {
   const [loadingPlan, setLoadingPlan] = useState<{ id: string; phase: 'fonti' | 'riflessioni' } | null>(null)
   const busy = loadingPlan !== null
   const [searchBusy, setSearchBusy] = useState(false)
+  const [visibleVerses, setVisibleVerses] = useState(LIST_PAGE_SIZE)
+  const [visibleResources, setVisibleResources] = useState(LIST_PAGE_SIZE)
   const [error, setError] = useState('')
   const [enrichmentError, setEnrichmentError] = useState<{ id: string; message: string } | null>(null)
   const readingResume = useAppStore((s) => s.readingResume)
@@ -168,7 +172,7 @@ export function LettureBibbiaView() {
     if (busy) return
     setEnrichmentError(null)
     if (!navigator.onLine) {
-      setEnrichmentError({ id: base.id, message: 'Connessione assente. Riprova quando torni online.' })
+      setEnrichmentError({ id: base.id, message: 'Connessione assente. Riprova quando torna la rete.' })
       return
     }
     setLoadingPlan({ id: base.id, phase: 'fonti' })
@@ -357,7 +361,7 @@ export function LettureBibbiaView() {
       <section className="panel">
         <div className="section-head">
           <div>
-            <h2>Letture della Bibbia</h2>
+            <h2>Letture Bibbia</h2>
             <p className="muted" style={{ margin: '0.35rem 0 0' }}>
               {tab === 'lettura'
                 ? 'Un capitolo alla volta, con calma. Piano completo, catalogo e ricerca sono in «Altro».'
@@ -737,7 +741,7 @@ export function LettureBibbiaView() {
             <h3>Versetti e libri (jw.org)</h3>
             <p className="muted">Apri direttamente in JW Library o sul sito.</p>
             <div className="list">
-              {searchVerses.map((v) => (
+              {pageOf(searchVerses, visibleVerses).visible.map((v) => (
                 <div className="list-item" key={v.id}>
                   <strong>{v.label}</strong>
                   {v.note && (
@@ -756,12 +760,17 @@ export function LettureBibbiaView() {
               {searchVerses.length === 0 && (
                 <div className="empty">Cerca un personaggio, un racconto o un tema su jw.org.</div>
               )}
+              <ShowMoreButton
+                remaining={pageOf(searchVerses, visibleVerses).remaining}
+                label="Mostra altri versetti"
+                onShowMore={() => setVisibleVerses((count) => count + LIST_PAGE_SIZE)}
+              />
             </div>
           </section>
           <section className="panel">
             <h3>Articoli e video collegati</h3>
             <div className="list">
-              {searchResources.map((r) => (
+              {pageOf(searchResources, visibleResources).visible.map((r) => (
                 <div className="list-item" key={r.id}>
                   <strong>{r.title}</strong>
                   {r.notes && (
@@ -796,6 +805,11 @@ export function LettureBibbiaView() {
               {searchResources.length === 0 && (
                 <div className="empty">I materiali pubblicati appariranno qui dopo la ricerca.</div>
               )}
+              <ShowMoreButton
+                remaining={pageOf(searchResources, visibleResources).remaining}
+                label="Mostra altri materiali"
+                onShowMore={() => setVisibleResources((count) => count + LIST_PAGE_SIZE)}
+              />
             </div>
             {(searchVerses.length > 0 || searchResources.length > 0) && (
               <button
@@ -847,7 +861,7 @@ export function LettureBibbiaView() {
                         type="button"
                         onClick={() => {
                           let added = 0
-                          for (const r of active.resources.slice(0, 5)) {
+                          for (const r of active.resources) {
                             if (saveResource(r, active.query)) added += 1
                           }
                           setPlanMsg(added
@@ -855,7 +869,7 @@ export function LettureBibbiaView() {
                             : 'Questi materiali sono già in Da leggere.')
                         }}
                       >
-                        <BookmarkPlus size={14} /> Salva materiali
+                        <BookmarkPlus size={14} /> Salva tutti i materiali
                       </button>
                     )}
                   </AltroMenu>
@@ -939,7 +953,7 @@ export function LettureBibbiaView() {
                           setOfflineDownload({ id, busy: false, message: chapters.size
                             ? `${available} di ${chapters.size} capitoli disponibili offline.`
                             : 'Nessun capitolo riconoscibile nel percorso.' })
-                        }}>{offlineDownload?.busy ? 'Sto preparando…' : 'Prepara per la lettura offline'}</button>
+                        }}>{offlineDownload?.busy ? 'Sto preparando…' : 'Prepara per leggere senza rete'}</button>
                     )}
                     {offlineDownload?.id === active.id && <p role="status">{offlineDownload.message}</p>}
                     <div className="list">

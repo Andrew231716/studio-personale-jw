@@ -92,7 +92,7 @@ export async function listICloudDiscourseRecordings(
   discourseId: string,
 ): Promise<DiscourseRecordingMeta[]> {
   const config = getICloudAudioConfig()
-  if (!config) throw new Error('Accedi a iCloud in Impostazioni per usare le registrazioni cloud.')
+  if (!config) throw new Error('Accedi a iCloud in Impostazioni per usare le registrazioni salvate in rete.')
   const container = await configureCloudKit(config)
   const db = container.privateCloudDatabase
   if (!db.performQuery) {
@@ -277,6 +277,6 @@ export async function syncDiscourseRecordingsToICloud(
       ? failed
         ? `Caricate ${uploaded}/${pending.length}. ${lastError}`
         : `Caricate su iCloud: ${uploaded} registrazioni.`
-      : 'Niente di nuovo da caricare: già su iCloud o solo cloud.',
+      : 'Niente di nuovo da caricare: è già su iCloud.',
   }
 }

@@ -108,7 +108,7 @@ export function createDiscourseCapture(
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false
     if (offline) {
       handlers.onWarning?.(
-        'Offline: registro l’audio sul dispositivo. La trascrizione automatica riprenderà quando torni online (o riascolta e completa a mano).',
+        'Senza rete: registro l’audio sul dispositivo. La trascrizione automatica riprenderà quando torna la rete (o riascolta e completa a mano).',
       )
       return
     }

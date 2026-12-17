@@ -23,6 +23,8 @@ import {
   ministryCardFromTemplate,
 } from '../lib/ministryCards'
 import { useAppStore } from '../store/useAppStore'
+import { ShowMoreButton } from './ShowMoreButton'
+import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
 import type { JwResult, MinistryConversationCard } from '../types'
 
 /**
@@ -58,6 +60,8 @@ export function MinistryCardsPanel() {
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkError, setLinkError] = useState('')
   const [pendingConfirm, setPendingConfirm] = useState<MinistryLinkOutcome | null>(null)
+  const [cardQuery, setCardQuery] = useState('')
+  const [visibleCards, setVisibleCards] = useState(LIST_PAGE_SIZE)
   const [aiBusy, setAiBusy] = useState(false)
   const [aiError, setAiError] = useState('')
   const searchLanding = useAppStore((state) => state.searchLanding)
@@ -75,6 +79,16 @@ export function MinistryCardsPanel() {
   }
 
   const selected = cards.find((c) => c.id === selectedId) || cards[0] || null
+  const needle = cardQuery.trim().toLocaleLowerCase('it')
+  const filteredCards = needle
+    ? cards.filter((c) =>
+        [c.title, c.sourceTitle || '', c.points || '', c.questions, c.verses, c.visitNotes]
+          .join(' ')
+          .toLocaleLowerCase('it')
+          .includes(needle),
+      )
+    : cards
+  const pagedCards = pageOf(filteredCards, visibleCards)
   const aiKeyPresent = hasAiKeyConfigured()
 
   function aiHint(): string {
@@ -542,8 +556,26 @@ export function MinistryCardsPanel() {
         </div>
       ) : (
         <>
+          <div className="field" style={{ marginBottom: '0.5rem' }}>
+            <label htmlFor="mincard-search">Cerca tra le tue schede ({cards.length})</label>
+            <input
+              id="mincard-search"
+              type="search"
+              value={cardQuery}
+              placeholder="Titolo, punto, domanda o Scrittura…"
+              onChange={(e) => {
+                setCardQuery(e.target.value)
+                setVisibleCards(LIST_PAGE_SIZE)
+              }}
+            />
+          </div>
+          {filteredCards.length === 0 && (
+            <div className="empty" role="status">
+              Nessuna scheda con «{cardQuery.trim()}». Prova un’altra parola o cancella la ricerca.
+            </div>
+          )}
           <div className="stack ministry-card-list" style={{ gap: '0.5rem' }}>
-            {cards.map((card) => (
+            {pagedCards.visible.map((card) => (
               <button
                 key={card.id}
                 type="button"
@@ -559,6 +591,11 @@ export function MinistryCardsPanel() {
                 {card.title}
               </button>
             ))}
+            <ShowMoreButton
+              remaining={pagedCards.remaining}
+              label="Mostra altre schede"
+              onShowMore={() => setVisibleCards((count) => count + LIST_PAGE_SIZE)}
+            />
           </div>
 
           {selected && !editing && (

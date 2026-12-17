@@ -56,7 +56,7 @@ test('una sola modalità: nessun interruttore, nessuna classe che nasconde', () 
   // Import backup visibile accanto a Esporta, non solo in Altro.
   assert.ok(impostazioni.includes('Importa e unisci'), 'import backup resta')
   assert.ok(
-    impostazioni.indexOf('Salva / condividi backup (JSON)') < impostazioni.indexOf('Importa e unisci'),
+    impostazioni.indexOf('Salva / condividi copia di sicurezza') < impostazioni.indexOf('Importa e unisci'),
     'import accanto a export',
   )
 })
@@ -86,11 +86,11 @@ test('funzioni prima nascoste ora raggiungibili in Altro o pannelli chiusi', () 
     ]],
     ['src/views/PdfJwpubView.tsx', ['Leggi e prepara', 'Crea e salva EPUB', 'Altro: altre azioni per il PDF']],
     ['src/views/DiscorsoView.tsx', [
-      'Altro: aiuto intelligente, esporta ed elimina',
+      'Altro: aiuto intelligente, salva come file ed elimina',
       'Elimina discorso',
       'Altro per questo blocco: revisione e tagli',
     ]],
-    ['src/views/DiarioView.tsx', ['La tua costanza', 'Condividi una scheda', 'Esporta riepilogo']],
+    ['src/views/DiarioView.tsx', ['La tua costanza', 'Condividi una scheda', 'Salva riepilogo come file']],
     ['src/views/HomeView.tsx', [
       'Altro: programma e video recenti',
       'Programma il prossimo studio',
