@@ -27,7 +27,7 @@ import {
   trashTopic,
   type TrashItem,
 } from '../lib/trash'
-import { defaultSections, joinSections, totalMinutes } from '../lib/discourseStructure'
+import { defaultSections, joinSections } from '../lib/discourseStructure'
 import { isSectionHeading, normalizeJwItalian, normalizeJwItalianList } from '../lib/jwItalianTerms'
 import type {
   AiMessage,
@@ -1043,7 +1043,9 @@ export const useAppStore = create<AppState>()(
           title: title?.trim() || fallbackTitle,
           body: joinSections(sections),
           sections,
-          estimatedMinutes: totalMinutes(sections),
+          // Nessuna durata preimpostata: la scrive Andrea a mano oppure
+          // arriva dalla prima registrazione.
+          durationMigrated: true,
           kind,
           speaker: opts?.speaker,
           talkDate: opts?.talkDate,
@@ -1074,7 +1076,11 @@ export const useAppStore = create<AppState>()(
             }
             if (patch.sections) {
               next.body = joinSections(patch.sections)
-              next.estimatedMinutes = totalMinutes(patch.sections)
+              // La vecchia stima non è la durata: non si ricalcola più
+              // e una modifica ai blocchi la toglie dai dati salvati.
+              if (patch.estimatedMinutes === undefined) {
+                next.estimatedMinutes = undefined
+              }
             }
             return next
           }),

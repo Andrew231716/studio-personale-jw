@@ -20,6 +20,7 @@ import {
   CloudUpload,
   CloudDownload,
   Cloud,
+  X,
 } from 'lucide-react'
 import {
   ScriptureAssist,
@@ -28,6 +29,7 @@ import {
 import { DiscourseLivePreview } from '../components/DiscourseLivePreview'
 import { SectionProgress } from '../components/SectionProgress'
 import { DiscourseTrialPanel } from '../components/DiscourseTrialPanel'
+import { CopyTextButton } from '../components/CopyTextButton'
 import { HowItWorks } from '../components/HowItWorks'
 import {
   TOTAL_BIBLE_CHAPTERS,
@@ -67,8 +69,24 @@ import {
   joinSections,
   sectionDurationSeconds,
   sectionIndexForElapsed,
-  totalMinutes,
 } from '../lib/discourseStructure'
+import {
+  discourseDurationLabel,
+  discourseDurationNoticeSeen,
+  durationInputValues,
+  durationPatchFromRecordings,
+  formatDurationSeconds,
+  isPresetDurationShape,
+  manualDurationPatch,
+  markDiscourseDurationNoticeSeen,
+  migrateDiscourseDuration,
+  sumRecordingSeconds,
+} from '../lib/discourseDuration'
+import {
+  buildDiscourseTextCopy,
+  buildFullTranscriptText,
+  transcribedClips,
+} from '../lib/discourseCopy'
 import { createDiscourseCapture } from '../lib/discourseCapture'
 import {
   countSectionRecordings,
@@ -152,6 +170,11 @@ export function DiscorsoView() {
     catch { /* Il blocco resta utilizzabile quando lo spazio locale non è disponibile. */ }
   }, [blockViews])
   const [captureSeconds, setCaptureSeconds] = useState(0)
+  const [capturePaused, setCapturePaused] = useState(false)
+  const [micRetrySectionId, setMicRetrySectionId] = useState<string | null>(null)
+  const [recordingsLoaded, setRecordingsLoaded] = useState(false)
+  const [showDurationNotice, setShowDurationNotice] = useState(false)
+  const [durationDraft, setDurationDraft] = useState({ minutes: '', seconds: '' })
   const language = useAppStore((s) => s.settings.language)
   const ministryNotes = useAppStore((s) => s.ministryNotes)
   const addNote = useAppStore((s) => s.addDiscourseNote)
@@ -203,11 +226,14 @@ export function DiscorsoView() {
   const livePolishRef = useRef<LivePolishController | null>(null)
   useEffect(() => {
     if (!listening) return
-    const started = performance.now()
-    setCaptureSeconds(0)
-    const timer = window.setInterval(() => setCaptureSeconds(Math.floor((performance.now() - started) / 1000)), 250)
+    // Il tempo mostrato viene dall'orologio della registrazione:
+    // in pausa resta fermo, come la durata che verrà salvata.
+    const tick = () =>
+      setCaptureSeconds(Math.floor(capture.current.elapsedMs() / 1000))
+    tick()
+    const timer = window.setInterval(tick, 250)
     return () => window.clearInterval(timer)
-  }, [listening])
+  }, [listening, capturePaused])
   const [captureSectionId, setCaptureSectionId] = useState<string | null>(null)
   const [captureSaving, setCaptureSaving] = useState(false)
   const [partial, setPartial] = useState('')
@@ -352,6 +378,99 @@ export function DiscorsoView() {
     if (listKind === 'ascoltato') setPracticeOn(false)
   }, [listKind])
 
+  // Migrazione una tantum dei vecchi 8 minuti preimpostati: solo il
+  // blocco unico libero a 8 minuti senza registrazioni e senza prove
+  // perde l'obiettivo inventato; scelte diverse restano. Si salva
+  // senza toccare updatedAt: è una migrazione, non una modifica.
+  const migrationCheckedRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const candidates = notes.filter(
+      (item) => !item.durationMigrated && !migrationCheckedRef.current.has(item.id),
+    )
+    if (!candidates.length) return
+    candidates.forEach((item) => migrationCheckedRef.current.add(item.id))
+    void (async () => {
+      const migrated = new Map<string, DiscourseNote>()
+      const snapshots = new Map<string, DiscourseNote>()
+      for (const candidate of candidates) {
+        const current = useAppStore
+          .getState()
+          .discourseNotes.find((item) => item.id === candidate.id)
+        if (!current || current.durationMigrated) continue
+        let hasRecordings = false
+        if (isPresetDurationShape(current)) {
+          // Senza accesso alle registrazioni non si decide alla cieca:
+          // la migrazione di questo discorso aspetta la prossima apertura.
+          if (typeof indexedDB === 'undefined') {
+            migrationCheckedRef.current.delete(current.id)
+            continue
+          }
+          const local = await listDiscourseRecordings(current.id)
+          hasRecordings =
+            (await mergeLocalAndICloudRecordings(current.id, local)).length > 0
+        }
+        const hasTrials = useAppStore
+          .getState()
+          .discourseTrials.some((trial) => trial.discourseId === current.id)
+        const result = migrateDiscourseDuration(current, { hasRecordings, hasTrials })
+        if (result.changed) {
+          migrated.set(current.id, result.note)
+          snapshots.set(current.id, current)
+        }
+      }
+      if (!migrated.size) return
+      let appliedCleared = 0
+      useAppStore.setState((state) => ({
+        discourseNotes: state.discourseNotes.map((item) => {
+          const next = migrated.get(item.id)
+          if (!next || item.durationMigrated) return item
+          // Se nel frattempo Andrea ha modificato il discorso, non
+          // sovrascrivere: la migrazione si rivaluta alla prossima apertura.
+          if (item.updatedAt !== snapshots.get(item.id)?.updatedAt) {
+            migrationCheckedRef.current.delete(item.id)
+            return item
+          }
+          if (next.sections !== item.sections) appliedCleared++
+          return next
+        }),
+      }))
+      const activeMigrated = visibleNoteId.current
+        ? migrated.get(visibleNoteId.current)
+        : undefined
+      const activeApplied =
+        activeMigrated &&
+        useAppStore
+          .getState()
+          .discourseNotes.find((item) => item.id === activeMigrated.id) ===
+          activeMigrated
+      if (activeApplied && activeMigrated.sections) {
+        sectionsRef.current = activeMigrated.sections
+        setSections(activeMigrated.sections)
+      }
+      if (appliedCleared > 0 && !discourseDurationNoticeSeen()) {
+        setShowDurationNotice(true)
+      }
+    })()
+  }, [notes])
+
+  // Caselle minuti/secondi della durata: seguono il discorso aperto e
+  // gli aggiornamenti dalla registrazione, senza disturbare la scrittura.
+  const durationDraftRef = useRef({ minutes: '', seconds: '' })
+  const durationDraftNoteRef = useRef<string | null>(null)
+  const durationSavedRef = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!note) return
+    if (
+      durationDraftNoteRef.current !== note.id ||
+      durationSavedRef.current !== note.durationSeconds
+    ) {
+      durationDraftNoteRef.current = note.id
+      durationSavedRef.current = note.durationSeconds
+      durationDraftRef.current = durationInputValues(note)
+      setDurationDraft(durationDraftRef.current)
+    }
+  }, [note])
+
   useEffect(() => {
     if (!note) {
       setTitleDraft('')
@@ -379,6 +498,7 @@ export function DiscorsoView() {
     }
     let active = true
     setRecordings([])
+    setRecordingsLoaded(false)
     if (playUrlRef.current) URL.revokeObjectURL(playUrlRef.current)
     playUrlRef.current = null
     setPlayId(null)
@@ -387,6 +507,15 @@ export function DiscorsoView() {
       const merged = await mergeLocalAndICloudRecordings(note.id, items)
       if (!active) return
       setRecordings(merged)
+      setRecordingsLoaded(true)
+      // Se la durata viene dalle registrazioni, resta allineata alla
+      // loro somma (es. clip eliminata su un altro dispositivo).
+      const current = useAppStore
+        .getState()
+        .discourseNotes.find((item) => item.id === note.id)
+      if (current?.durationSource === 'registrazione') {
+        syncDiscourseDuration(note.id, merged)
+      }
       const sectionIds = new Set(
         merged.map((item) => item.sectionId).filter((id): id is string => Boolean(id)),
       )
@@ -427,6 +556,9 @@ export function DiscorsoView() {
       if ('recordedDurationMs' in patch && patch.recordedDurationMs == null) {
         delete merged.recordedDurationMs
       }
+      if ('minutes' in patch && patch.minutes == null) {
+        delete merged.minutes
+      }
       return merged
     })
     if (visibleNoteId.current === noteId) {
@@ -450,6 +582,47 @@ export function DiscorsoView() {
 
   function patchSection(id: string, patch: Partial<DiscourseSection>) {
     if (note) patchSavedSection(note.id, id, patch)
+  }
+
+  /**
+   * Allinea la durata del discorso alla somma di tutte le sue
+   * registrazioni, solo se non è impostata a mano. Con zero clip e
+   * fonte «registrazione» torna «non impostata».
+   */
+  function syncDiscourseDuration(noteId: string, items: DiscourseRecordingMeta[]) {
+    const current = useAppStore
+      .getState()
+      .discourseNotes.find((item) => item.id === noteId)
+    if (!current) return
+    const patch = durationPatchFromRecordings(
+      current,
+      items.filter((item) => item.discourseId === noteId),
+    )
+    if (patch) updateNote(noteId, patch)
+  }
+
+  /** Durata scritta a mano: si salva da sola mentre Andrea scrive. */
+  function changeDuration(part: 'minutes' | 'seconds', value: string) {
+    const clean = value.replace(/\D/g, '').slice(0, part === 'seconds' ? 2 : 3)
+    // Ref sempre aggiornata: minuti e secondi modificati in rapida
+    // successione non devono sovrascriversi a vicenda.
+    const next = { ...durationDraftRef.current, [part]: clean }
+    durationDraftRef.current = next
+    setDurationDraft(next)
+    if (!note) return
+    const patch = manualDurationPatch(next.minutes, next.seconds)
+    durationSavedRef.current = patch.durationSeconds
+    updateNote(note.id, patch)
+  }
+
+  function normalizeDurationDraft() {
+    const current = useAppStore
+      .getState()
+      .discourseNotes.find((item) => item.id === note?.id)
+    if (current) {
+      durationDraftRef.current = durationInputValues(current)
+      setDurationDraft(durationDraftRef.current)
+    }
   }
 
   async function runPolish(sectionId?: string) {
@@ -552,8 +725,10 @@ export function DiscorsoView() {
   function toggleMic(sectionId: string) {
     setMicError('')
     setRecHint('')
+    setMicRetrySectionId(sectionId)
     if (listening) {
       setCaptureSaving(true)
+      setCapturePaused(false)
       capture.current.stop()
       setListening(false)
       setPartial('')
@@ -577,6 +752,8 @@ export function DiscorsoView() {
     // Discorso ascoltato: solo audio e trascrizione, niente dettatura
     // negli appunti.
     const dictate = discourseKindOf(note) === 'mio'
+    setCapturePaused(false)
+    setCaptureSeconds(0)
     setCaptureSectionId(section.id)
     setActiveSectionId(section.id)
     if (dictate) ensureLivePolish(noteId, sectionId)
@@ -595,9 +772,27 @@ export function DiscorsoView() {
       },
       onLevel: setMicLevel,
       onError: (msg) => {
+        // Microfono negato o non disponibile: istruzioni semplici e
+        // pulsante Riprova, nessuna sessione appesa.
         setMicError(msg)
         setListening(false)
+        setCapturePaused(false)
+        setCaptureSaving(false)
+        setCaptureSectionId(null)
+        setPartial('')
         setMicLevel(0)
+      },
+      onCancelled: () => {
+        livePolishRef.current?.cancel()
+        setCaptureSaving(false)
+        setCaptureSectionId(null)
+        setListening(false)
+        setCapturePaused(false)
+        setPartial('')
+        setMicLevel(0)
+        setRecHint(
+          'Registrazione annullata: nessuna clip salvata, durata del discorso invariata.',
+        )
       },
       onWarning: (msg) => setRecHint(msg),
       onEnd: () => {
@@ -607,6 +802,7 @@ export function DiscorsoView() {
             setCaptureSaving(false)
             setCaptureSectionId(null)
             setListening(false)
+            setCapturePaused(false)
             setPartial('')
             setMicLevel(0)
             return
@@ -631,6 +827,7 @@ export function DiscorsoView() {
           setCaptureSaving(false)
           setCaptureSectionId(null)
           setListening(false)
+          setCapturePaused(false)
           setPartial('')
           setMicLevel(0)
           setRecHint(
@@ -643,14 +840,21 @@ export function DiscorsoView() {
         setRecordings((prev) => {
           const next = [meta, ...prev.filter((r) => r.id !== meta.id)]
           syncSectionRecordedSum(noteId, sectionId, next)
-          const count = countSectionRecordings(next, sectionId)
-          const sum = sumSectionRecordingDurationMs(next, sectionId)
+          syncDiscourseDuration(noteId, next)
+          const totalSeconds = sumRecordingSeconds(next)
+          const current = useAppStore
+            .getState()
+            .discourseNotes.find((item) => item.id === noteId)
           setRecHint(
-            !online
-              ? `Registrazione offline salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Trascrizione in coda.`
-              : dictate
-                ? `Registrazione salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Obiettivo minuti invariato.`
-                : `Registrazione salvata (${count} clip · totale ${formatRecordingDuration(sum)}). Tocca «Trascrivi» per leggerla.`,
+            current?.durationSource === 'manuale' && current.durationSeconds
+              ? `Registrazione salvata. Registrato ${formatDurationSeconds(totalSeconds)} · Durata impostata ${formatDurationSeconds(current.durationSeconds)}: non l’ho cambiata.`
+              : `Registrazione salvata. Durata dalla registrazione: ${formatDurationSeconds(totalSeconds)}.${
+                  !online
+                    ? ' Trascrizione in coda.'
+                    : dictate
+                      ? ''
+                      : ' Tocca «Trascrivi» per leggerla.'
+                }`,
           )
           return next
         })
@@ -667,6 +871,41 @@ export function DiscorsoView() {
         'Modalità offline: registro l’audio in locale. Il testo automatico e la trascrizione riprendono online (coda automatica).',
       )
     }
+  }
+
+  function toggleCapturePause() {
+    if (capturePaused) {
+      if (capture.current.resume()) {
+        setCapturePaused(false)
+        setRecHint('Registrazione ripresa.')
+      }
+    } else if (capture.current.pause()) {
+      setCapturePaused(true)
+      setPartial('')
+      setMicLevel(0)
+      setRecHint('Registrazione in pausa: il tempo in pausa non conta nella durata.')
+    }
+  }
+
+  async function cancelCapture() {
+    if (!listening) return
+    // In pausa mentre Andrea decide: il tempo della conferma non conta.
+    const wasPaused = capturePaused
+    if (!wasPaused && capture.current.pause()) setCapturePaused(true)
+    const ok = await confirmInApp({
+      title: 'Annullare la registrazione?',
+      message: isAscoltato
+        ? 'La registrazione in corso non verrà salvata e la durata del discorso resta com’è.'
+        : 'La registrazione in corso non verrà salvata e la durata del discorso resta com’è. Il testo già dettato nel blocco resta.',
+      confirmLabel: 'Annulla registrazione',
+      cancelLabel: 'Continua a registrare',
+      danger: true,
+    })
+    if (!ok) {
+      if (!wasPaused && capture.current.resume()) setCapturePaused(false)
+      return
+    }
+    capture.current.cancel()
   }
 
   async function playRecording(id: string, start?: number) {
@@ -716,11 +955,28 @@ export function DiscorsoView() {
         }
       }
     }
+    const discourseId = recording?.discourseId
+    const durationWasFromRecordings =
+      discourseId != null &&
+      useAppStore.getState().discourseNotes.find((item) => item.id === discourseId)
+        ?.durationSource === 'registrazione'
     await deleteDiscourseRecording(id)
     setRecordings((prev) => {
       const next = prev.filter((r) => r.id !== id)
       if (recording?.sectionId && recording.discourseId) {
         syncSectionRecordedSum(recording.discourseId, recording.sectionId, next)
+      }
+      if (discourseId) {
+        // Ricalcola solo se la durata viene dalle registrazioni;
+        // senza clip torna «non impostata». A mano non si tocca.
+        syncDiscourseDuration(discourseId, next)
+        if (durationWasFromRecordings) {
+          setRecHint(
+            next.length
+              ? `Registrazione eliminata. Durata dalla registrazione: ${formatDurationSeconds(sumRecordingSeconds(next))}.`
+              : 'Registrazione eliminata. Senza clip, la durata torna non impostata.',
+          )
+        }
       }
       return next
     })
@@ -753,7 +1009,7 @@ export function DiscorsoView() {
       kind: 'libera',
       title: kind === 'libera' ? '' : SECTION_KIND_LABEL[kind],
       body: '',
-      minutes: 5,
+      // Nessun obiettivo preimpostato per il nuovo blocco.
     }
     persistSections([...sections, next])
     setActiveSectionId(next.id)
@@ -860,9 +1116,20 @@ export function DiscorsoView() {
         setRecordings((items) => {
           const next = [saved, ...items]
           syncSectionRecordedSum(noteId, sectionId, next)
+          // Un file audio importato conta come una registrazione.
+          syncDiscourseDuration(noteId, next)
           return next
         })
-        setRecHint('File importato. Premi «Trascrivi» per elaborarlo.')
+        const current = useAppStore
+          .getState()
+          .discourseNotes.find((item) => item.id === noteId)
+        setRecHint(
+          !saved.durationMs
+            ? 'File importato, ma non sono riuscito a leggerne la durata. Premi «Trascrivi» per elaborarlo.'
+            : current?.durationSource === 'manuale' && current.durationSeconds
+              ? 'File importato. La durata impostata a mano resta com’è. Premi «Trascrivi» per elaborarlo.'
+              : 'File importato e contato nella durata del discorso. Premi «Trascrivi» per elaborarlo.',
+        )
       }
     } catch {
       setRecHint('Impossibile salvare il file su questo dispositivo.')
@@ -1081,7 +1348,7 @@ export function DiscorsoView() {
   }
 
   async function suggestTimingCuts(section: DiscourseSection) {
-    if (analysisBusy || section.recordedDurationMs == null) return
+    if (analysisBusy || section.recordedDurationMs == null || !section.minutes) return
     const source = section.revision?.text || section.body
     if (!source.trim()) return
     setAnalysisBusy(true)
@@ -1119,7 +1386,9 @@ export function DiscorsoView() {
       const saved = await downloadICloudDiscourseAudio(recording.iCloudRecordName)
       setRecordings((items) => {
         const without = items.filter((item) => item.id !== saved.id && item.iCloudRecordName !== saved.iCloudRecordName)
-        return [saved, ...without]
+        const next = [saved, ...without]
+        syncDiscourseDuration(saved.discourseId, next)
+        return next
       })
       setRecHint('Audio scaricato su questo dispositivo.')
     } catch (e) {
@@ -1179,6 +1448,12 @@ export function DiscorsoView() {
               {transcribeBusyId === recording.id ? 'Trascrivo…' : recording.progress ? 'Riprendi' : recording.transcript ? 'Ritrascrivi' : 'Trascrivi'}
             </button>
           )}
+          <CopyTextButton
+            label="Copia trascrizione"
+            text={recording.transcript || ''}
+            disabled={!recording.transcript?.trim()}
+            disabledReason="Prima tocca Trascrivi"
+          />
           {icloudOk && remoteOnly && recording.iCloudRecordName && (
             <button className="btn secondary small" type="button"
               onClick={() => void downloadRecordingFromICloud(recording)}>
@@ -1204,7 +1479,7 @@ export function DiscorsoView() {
           </button>
         </div>
         {recording.transcript && (
-            <details className="stack" open>
+            <details className="stack">
             <summary>Leggi, modifica e analizza la trascrizione</summary>
             <label className="field">
               <span>Velocità di ascolto</span>
@@ -1435,7 +1710,6 @@ export function DiscorsoView() {
       title,
       sections: nextSections,
       body: joinSections(nextSections),
-      estimatedMinutes: totalMinutes(nextSections),
     })
     setSaveHint('Discorso salvato.')
     window.setTimeout(() => setSaveHint(''), 2500)
@@ -1475,14 +1749,12 @@ export function DiscorsoView() {
         ...note,
         sections,
         body: joinSections(sections),
-        estimatedMinutes: totalMinutes(sections),
       }
       const { note: revised, meta } = await reviseDiscourseForExport(draft, language)
       updateNote(revised.id, {
         title: revised.title,
         sections: revised.sections,
         body: revised.body,
-        estimatedMinutes: revised.estimatedMinutes,
       })
       if (kind === 'pdf') await exportDiscoursePdf(revised)
       else if (kind === 'epub') await exportDiscourseEpub(revised, { language })
@@ -1588,6 +1860,7 @@ export function DiscorsoView() {
               ? ` · Relatore: ${n.speaker.trim()}`
               : ''}
           </span>
+          <span className="muted">{discourseDurationLabel(n)}</span>
           <span className="muted">
             {preview
               ? `${preview.slice(0, 90)}${preview.length > 90 ? '…' : ''}`
@@ -1606,6 +1879,12 @@ export function DiscorsoView() {
     )
   }
 
+  const recordedTotalSeconds = sumRecordingSeconds(recordings)
+  const objectiveTotalSeconds = sections.reduce(
+    (sum, section) => sum + sectionDurationSeconds(section),
+    0,
+  )
+  const hasTranscripts = transcribedClips(recordings).length > 0
   const visibleSearchResults = searchResults.slice(0, visibleCount)
   let remainingVisible = visibleCount
   const visibleGroups = dateGroups
@@ -1636,6 +1915,30 @@ export function DiscorsoView() {
             onClick={() => {
               markDiscourseSectionsIntroSeen()
               setShowSectionsIntro(false)
+            }}
+          >
+            Ho capito
+          </button>
+        </section>
+      )}
+
+      {showDurationNotice && (
+        <section className="panel discourse-sections-intro" role="status">
+          <h3>Durata dei discorsi: niente più 8 minuti preimpostati</h3>
+          <p>
+            Nei discorsi con un solo blocco libero a 8 minuti, senza
+            registrazioni o prove, ho tolto gli 8 minuti che l’app metteva
+            da sola: ora la durata è «non impostata» e il testo è rimasto
+            com’era. Puoi scriverla tu in minuti e secondi, oppure si
+            imposta da sola con la somma delle registrazioni. Gli obiettivi
+            diversi che avevi scelto sono rimasti.
+          </p>
+          <button
+            className="btn accent"
+            type="button"
+            onClick={() => {
+              markDiscourseDurationNoticeSeen()
+              setShowDurationNotice(false)
             }}
           >
             Ho capito
@@ -1812,6 +2115,21 @@ export function DiscorsoView() {
             </p>
           )}
           {saveHint && <p className="muted" style={{ margin: '0 0 0.75rem' }}>{saveHint}</p>}
+          {micError && (
+            <div className="discourse-mic-error" role="alert">
+              <p className="error-text" style={{ margin: 0 }}>{micError}</p>
+              {micRetrySectionId && (
+                <button
+                  className="btn accent small"
+                  type="button"
+                  disabled={listening || captureSaving}
+                  onClick={() => toggleMic(micRetrySectionId)}
+                >
+                  <RotateCcw size={14} /> Riprova
+                </button>
+              )}
+            </div>
+          )}
           {mode === 'registra' && queueCount > 0 && (
             <p className="muted" style={{ margin: '0 0 0.75rem' }}>
               Trascrizioni in attesa: {queueCount}
@@ -1887,22 +2205,68 @@ export function DiscorsoView() {
                     giorno in cui hai creato il discorso.
                   </small>
                 </div>
+                <div className="field discourse-duration-field">
+                  <span id="discorso-duration-label">Durata del discorso</span>
+                  <div
+                    className="discourse-duration-inputs"
+                    role="group"
+                    aria-labelledby="discorso-duration-label"
+                  >
+                    <label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        autoComplete="off"
+                        aria-label="Minuti della durata"
+                        placeholder="—"
+                        value={durationDraft.minutes}
+                        onChange={(e) => changeDuration('minutes', e.target.value)}
+                        onBlur={normalizeDurationDraft}
+                      />
+                      <span className="muted">min</span>
+                    </label>
+                    <span aria-hidden="true">:</span>
+                    <label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        autoComplete="off"
+                        aria-label="Secondi della durata"
+                        placeholder="—"
+                        value={durationDraft.seconds}
+                        onChange={(e) => changeDuration('seconds', e.target.value)}
+                        onBlur={normalizeDurationDraft}
+                      />
+                      <span className="muted">sec</span>
+                    </label>
+                  </div>
+                  <small className="muted">
+                    {discourseDurationLabel(note)}. Si salva da sola mentre
+                    scrivi. Lascia vuoto per nessuna durata: la prossima
+                    registrazione la imposterà da sola. Se la scrivi tu, le
+                    registrazioni non la cambiano. Se elimini tutte le clip
+                    di una durata dalla registrazione, torna non impostata.
+                  </small>
+                </div>
               </div>
 
               <div className="row discourse-meta-row">
-                {!isAscoltato && (
-                  <strong>
-                    Obiettivo totale · {formatTime(sections.reduce((sum, section) => sum + sectionDurationSeconds(section), 0))}
-                    {mode === 'registra' && recordings.some((item) => item.durationMs)
-                      ? ` · Registrato ${formatRecordingDuration(recordings.reduce((sum, item) => sum + (item.durationMs || 0), 0))}`
-                      : ''}
-                  </strong>
-                )}
-                {isAscoltato && mode === 'registra' && recordings.some((item) => item.durationMs) && (
-                  <strong>
-                    Registrato {formatRecordingDuration(recordings.reduce((sum, item) => sum + (item.durationMs || 0), 0))}
-                  </strong>
-                )}
+                <strong>
+                  {note.durationSource === 'manuale' &&
+                  note.durationSeconds &&
+                  recordedTotalSeconds > 0
+                    ? `Registrato ${formatDurationSeconds(recordedTotalSeconds)} · Durata impostata ${formatDurationSeconds(note.durationSeconds)}`
+                    : `${discourseDurationLabel(note)}${
+                        mode === 'registra' && recordedTotalSeconds > 0
+                          ? ` · Registrato ${formatDurationSeconds(recordedTotalSeconds)}`
+                          : ''
+                      }`}
+                  {!isAscoltato && objectiveTotalSeconds > 0
+                    ? ` · Obiettivo totale ${formatTime(objectiveTotalSeconds)}`
+                    : ''}
+                </strong>
                 {mode === 'scrivi' && (
                   <button className="btn secondary small" type="button" onClick={() => addSection('libera')}>
                     <Plus size={14} /> Blocco
@@ -1950,6 +2314,35 @@ export function DiscorsoView() {
                 )}
               </div>
 
+              {(mode === 'registra' || mode === 'scrivi') && (
+                <div className="row discourse-copy-row">
+                  {mode === 'scrivi' && (
+                    <CopyTextButton
+                      label={isAscoltato ? 'Copia gli appunti' : 'Copia testo del discorso'}
+                      text={() => buildDiscourseTextCopy(note, sections)}
+                      disabled={!sections.some((section) => section.body.trim())}
+                      disabledReason={
+                        isAscoltato ? 'Scrivi prima gli appunti' : 'Scrivi prima il discorso'
+                      }
+                    />
+                  )}
+                  {(mode === 'registra' || isAscoltato) && (
+                    <CopyTextButton
+                      label="Copia tutta la trascrizione"
+                      text={() => buildFullTranscriptText(note, recordings)}
+                      disabled={!hasTranscripts}
+                      disabledReason={
+                        !recordingsLoaded
+                          ? undefined
+                          : recordings.length
+                            ? 'Prima tocca Trascrivi'
+                            : 'Nessuna registrazione ancora'
+                      }
+                    />
+                  )}
+                </div>
+              )}
+
               {mode !== 'prova' && (
               <details className="jw-view-index">
                 <summary>Indice dei blocchi</summary>
@@ -1959,7 +2352,8 @@ export function DiscorsoView() {
                       setBlockViews((current) => ({ ...current, [section.id]: { ...current[section.id], collapsed: false } }))
                       document.getElementById(`discourse-block-${section.id}`)?.scrollIntoView({ block: 'start' })
                     }}>
-                    {section.title || `Blocco ${index + 1}`} · {formatTime(sectionDurationSeconds(section))}
+                    {section.title || `Blocco ${index + 1}`}
+                    {section.minutes ? ` · obiettivo ${section.minutes} min` : ''}
                     {recordings.some((item) => item.sectionId === section.id && item.transcript) && ' · Trascritto'}
                   </button>)}
                 </nav>
@@ -1996,19 +2390,31 @@ export function DiscorsoView() {
                       )}
                       {mode === 'scrivi' && !isAscoltato ? (
                       <label className="row" style={{ gap: 4 }}>
-                        <span className="muted">Obiettivo (min)</span>
+                        <span className="muted">Obiettivo (min, facoltativo)</span>
                         <input
-                          type="number"
-                          min={1}
-                          max={30}
-                          value={s.minutes}
-                          onChange={(e) =>
-                            patchSection(s.id, { minutes: Number(e.target.value) || 1 })
-                          }
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          autoComplete="off"
+                          aria-label="Obiettivo del blocco in minuti (facoltativo, vuoto per nessuno)"
+                          placeholder="—"
+                          value={s.minutes ?? ''}
+                          onChange={(e) => {
+                            const clean = e.target.value.replace(/\D/g, '')
+                            const minutes = clean
+                              ? Math.min(600, Number(clean))
+                              : undefined
+                            patchSection(s.id, { minutes: minutes || undefined })
+                            // Scelta a mano: la migrazione non deve mai
+                            // cancellarla come fosse il vecchio preset.
+                            if (note && !note.durationMigrated) {
+                              updateNote(note.id, { durationMigrated: true })
+                            }
+                          }}
                           style={{ width: 64 }}
                         />
                       </label>
-                      ) : !isAscoltato ? (
+                      ) : !isAscoltato && s.minutes ? (
                         <span className="muted">Obiettivo {s.minutes} min</span>
                       ) : null}
                       {mode === 'registra' && (() => {
@@ -2019,10 +2425,11 @@ export function DiscorsoView() {
                           <span>
                             <Timer size={14} /> Registrato {formatRecordingDuration(recordedMs)}
                             {clipCount > 1 ? ` · ${clipCount} clip` : clipCount === 1 ? ' · 1 clip' : ''}
-                            {!isAscoltato &&
-                              (recordedMs > s.minutes * 60_000
+                            {!isAscoltato && s.minutes
+                              ? recordedMs > s.minutes * 60_000
                                 ? ` · Oltre obiettivo di ${formatRecordingDuration(recordedMs - s.minutes * 60_000)}`
-                                : ` · Obiettivo ${s.minutes} min`)}
+                                : ` · Obiettivo ${s.minutes} min`
+                              : ''}
                           </span>
                         )
                       })()}
@@ -2050,6 +2457,7 @@ export function DiscorsoView() {
                   {mode !== 'scrivi' && (
                   <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                     {mode === 'registra' && (
+                    <>
                     <button
                       className={`btn ${captureSectionId === s.id && listening ? 'danger' : 'accent'}`}
                       type="button"
@@ -2060,6 +2468,27 @@ export function DiscorsoView() {
                         ? <><MicOff size={16} /> Ferma</>
                         : <><Mic size={16} /> {captureSaving && captureSectionId === s.id ? 'Salvo…' : countSectionRecordings(recordings, s.id) ? 'Aggiungi registrazione' : isAscoltato ? 'Registra' : 'Detta e registra'}</>}
                     </button>
+                    {listening && captureSectionId === s.id && (
+                      <>
+                        <button
+                          className="btn secondary"
+                          type="button"
+                          aria-pressed={capturePaused}
+                          onClick={toggleCapturePause}
+                        >
+                          {capturePaused ? <Play size={16} /> : <Pause size={16} />}{' '}
+                          {capturePaused ? 'Riprendi' : 'Pausa'}
+                        </button>
+                        <button
+                          className="btn secondary"
+                          type="button"
+                          onClick={() => void cancelCapture()}
+                        >
+                          <X size={16} /> Annulla registrazione
+                        </button>
+                      </>
+                    )}
+                    </>
                     )}
                     {mode === 'prova' && (
                     <button
@@ -2075,7 +2504,12 @@ export function DiscorsoView() {
                   )}
                   {listening && captureSectionId === s.id && (
                     <>
-                      {partial && <p className="muted discourse-partial">In corso · {partial}</p>}
+                      <p className="muted" role="status" style={{ margin: 0 }}>
+                        {capturePaused
+                          ? `Registrazione in pausa · ${formatTime(captureSeconds)} — il tempo in pausa non conta. Tocca Riprendi per continuare.`
+                          : `Sto registrando · ${formatTime(captureSeconds)}`}
+                      </p>
+                      {partial && !capturePaused && <p className="muted discourse-partial">In corso · {partial}</p>}
                       <div className="mic-level" aria-hidden>
                         <span style={{ width: `${Math.round(micLevel * 100)}%` }} />
                       </div>
@@ -2163,7 +2597,7 @@ export function DiscorsoView() {
                       <details className="discourse-block-altro">
                         <summary>Altro per questo blocco</summary>
                         <div className="stack" style={{ marginTop: '0.6rem' }}>
-                          {s.recordedDurationMs != null && s.recordedDurationMs > s.minutes * 60_000 && (
+                          {s.recordedDurationMs != null && s.minutes != null && s.recordedDurationMs > s.minutes * 60_000 && (
                             <div className="row">
                               <button type="button" className="btn secondary small" disabled={!online || analysisBusy || !(s.revision?.text || s.body).trim()}
                                 onClick={() => void suggestTimingCuts(s)}>Suggerisci tagli</button>
@@ -2299,11 +2733,34 @@ export function DiscorsoView() {
 
               {listening && captureSectionId && (
                 <div className="discourse-capture-bar" role="region" aria-label="Registrazione in corso">
-                  <div><strong>Registrazione · {formatTime(captureSeconds)}</strong>
-                    {partial && <p>{partial}</p>}</div>
-                  <button type="button" className="btn danger" onClick={() => toggleMic(captureSectionId)}>
-                    <MicOff size={16} /> Ferma
-                  </button>
+                  <div>
+                    <strong>
+                      {capturePaused ? 'Registrazione in pausa' : 'Registrazione'} ·{' '}
+                      {formatTime(captureSeconds)}
+                    </strong>
+                    {partial && !capturePaused && <p>{partial}</p>}
+                  </div>
+                  <div className="discourse-capture-actions">
+                    <button
+                      type="button"
+                      className="btn secondary small"
+                      aria-pressed={capturePaused}
+                      onClick={toggleCapturePause}
+                    >
+                      {capturePaused ? <Play size={14} /> : <Pause size={14} />}{' '}
+                      {capturePaused ? 'Riprendi' : 'Pausa'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn secondary small"
+                      onClick={() => void cancelCapture()}
+                    >
+                      <X size={14} /> Annulla
+                    </button>
+                    <button type="button" className="btn danger small" onClick={() => toggleMic(captureSectionId)}>
+                      <MicOff size={14} /> Ferma
+                    </button>
+                  </div>
                 </div>
               )}
               {playId && playUrl && !listening && (
@@ -2424,7 +2881,6 @@ export function DiscorsoView() {
                 <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />
               )}
 
-              {micError && <p className="error-text">{micError}</p>}
               {recHint && <p className="muted">{recHint}</p>}
               {mode === 'registra' && iCloudAudioAvailable() && recordings.some((r) => !r.iCloudSyncedAt && !r.iCloudRemoteOnly) && (
                 <div className="row" style={{ marginTop: '0.5rem' }}>

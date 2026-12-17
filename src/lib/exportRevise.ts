@@ -1,6 +1,6 @@
 import { aiRequestExtras } from './ai'
 import { localPolishDiscourse } from './discourseAi'
-import { ensureSections, joinSections, totalMinutes } from './discourseStructure'
+import { ensureSections, joinSections } from './discourseStructure'
 import { normalizeJwItalian } from './jwItalianTerms'
 import type { StudySummary } from './studySummary'
 import type {
@@ -114,7 +114,9 @@ export async function reviseDiscourseForExport(
     title: nextTitle,
     sections: nextSections,
     body: joinSections(nextSections),
-    estimatedMinutes: totalMinutes(nextSections),
+    // La durata vera (manuale o dalla registrazione) resta quella di
+    // Andrea: la revisione per l'export non la tocca.
+    estimatedMinutes: undefined,
     updatedAt: new Date().toISOString(),
   }
 

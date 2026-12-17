@@ -282,5 +282,6 @@ test('vista Discorso: due sezioni, creazione, sposta, lista prima dell’editor'
   // Ascoltati: la registrazione non detta negli appunti.
   assert.match(view, /dictate = discourseKindOf\(note\) === 'mio'/)
   const capture = read('../src/lib/discourseCapture.ts')
-  assert.match(capture, /if \(dictate && dictation\.isSupported/)
+  assert.match(capture, /if \(dictate\) startDictation\(handlers\)/)
+  assert.match(capture, /if \(!dictation\.isSupported\)/)
 })
