@@ -1,10 +1,10 @@
 /**
  * Converte testo estratto da PDF in EPUB leggibile (Libri / Apple Books).
  */
-import { saveAs } from 'file-saver'
 import JSZip from 'jszip'
 import { EPUB_PAGE_CSS } from './epubPageCss'
 import { extractTextFromPdf, type PdfExtractResult } from './pdfExtract'
+import { shareOrDownloadFile, type SaveFileResult } from './saveFile'
 
 function escapeXml(s: string): string {
   return s
@@ -46,7 +46,7 @@ export async function convertPdfToEpub(options: {
   file: File | Blob
   fileName?: string
   title?: string
-}): Promise<{ fileName: string; pageCount: number; extract: PdfExtractResult }> {
+}): Promise<{ fileName: string; pageCount: number; extract: PdfExtractResult; saved: SaveFileResult }> {
   const fileName =
     options.fileName || (options.file instanceof File ? options.file.name : 'documento.pdf')
   const buffer = await options.file.arrayBuffer()
@@ -123,6 +123,6 @@ export async function convertPdfToEpub(options: {
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 40) || 'documento'}.epub`
-  saveAs(blob, outName)
-  return { fileName: outName, pageCount: extract.pageCount, extract }
+  const saved = await shareOrDownloadFile(blob, outName, title)
+  return { fileName: outName, pageCount: extract.pageCount, extract, saved }
 }

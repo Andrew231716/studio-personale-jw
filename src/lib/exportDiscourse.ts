@@ -1,4 +1,3 @@
-import { saveAs } from 'file-saver'
 import {
   fetchScriptureVerse,
   findScriptureRefsInText,
@@ -10,6 +9,7 @@ import { discourseDurationLabel } from './discourseDuration'
 import { EPUB_PAGE_CSS } from './epubPageCss'
 import { pdfSafeText } from './pdfSafeText'
 import type { DiscourseNote } from '../types'
+import { shareOrDownloadFile, type SaveFileResult } from './saveFile'
 
 function slug(title: string) {
   return (
@@ -34,11 +34,11 @@ export function discourseToPlainText(note: DiscourseNote): string {
   return lines.join('\n').trim() + '\n'
 }
 
-export function downloadDiscourseText(note: DiscourseNote): void {
+export function downloadDiscourseText(note: DiscourseNote): Promise<SaveFileResult> {
   const blob = new Blob([discourseToPlainText(note)], {
     type: 'text/plain;charset=utf-8',
   })
-  saveAs(blob, `jw-studio-discorso-${slug(note.title)}.txt`)
+  return shareOrDownloadFile(blob, `jw-studio-discorso-${slug(note.title)}.txt`, note.title || 'Discorso')
 }
 
 /**
@@ -92,14 +92,14 @@ export function discourseToPreachOutline(note: DiscourseNote, language = 'I'): s
   return lines.join('\n')
 }
 
-export function downloadDiscoursePreachOutline(note: DiscourseNote, language = 'I'): void {
+export function downloadDiscoursePreachOutline(note: DiscourseNote, language = 'I'): Promise<SaveFileResult> {
   const blob = new Blob([discourseToPreachOutline(note, language)], {
     type: 'text/plain;charset=utf-8',
   })
-  saveAs(blob, `jw-studio-outline-${slug(note.title)}.txt`)
+  return shareOrDownloadFile(blob, `jw-studio-outline-${slug(note.title)}.txt`, note.title || 'Discorso')
 }
 
-export async function exportDiscoursePdf(note: DiscourseNote): Promise<void> {
+export async function exportDiscoursePdf(note: DiscourseNote): Promise<SaveFileResult> {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const margin = 22
@@ -165,7 +165,7 @@ export async function exportDiscoursePdf(note: DiscourseNote): Promise<void> {
     y += 6
   }
 
-  doc.save(`jw-studio-discorso-${slug(note.title)}.pdf`)
+  return shareOrDownloadFile(doc.output('blob') as Blob, `jw-studio-discorso-${slug(note.title)}.pdf`, note.title || 'Discorso')
 }
 
 const TRANSLATION_IT =
@@ -176,7 +176,7 @@ const TRANSLATION_EN =
 export async function exportDiscourseEpub(
   note: DiscourseNote,
   opts?: { language?: string },
-): Promise<void> {
+): Promise<SaveFileResult> {
   const language = opts?.language || 'I'
   const sections = ensureSections(note)
   const title = note.title || 'Discorso'
@@ -285,7 +285,7 @@ ${popupsHtml}
 </html>`,
   )
   const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip' })
-  saveAs(blob, `jw-studio-discorso-${slug(note.title)}.epub`)
+  return shareOrDownloadFile(blob, `jw-studio-discorso-${slug(note.title)}.epub`, note.title || 'Discorso')
 }
 
 function refKey(ref: ParsedScriptureRef): string {

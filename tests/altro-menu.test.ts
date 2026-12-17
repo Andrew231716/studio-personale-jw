@@ -30,14 +30,14 @@ test('componente Altro: chiuso di default, aria-expanded, Esc, tocchi 44px', () 
 
 test('ogni sezione principale ha Altro con le azioni secondarie', () => {
   const sections: Array<[string, string[]]> = [
-    ['src/views/HomeView.tsx', ['Scarica backup', 'Apri Diario']],
+    ['src/views/HomeView.tsx', ['Salva / condividi backup', 'Apri Diario']],
     ['src/views/ArgomentiView.tsx', ['Rinomina', 'Archivia', 'Elimina argomento']],
-    ['src/views/StudioView.tsx', ['AI: obiettivi', 'Esporta PDF', 'Esporta EPUB', 'Elimina tutto']],
+    ['src/views/StudioView.tsx', ['AI: obiettivi', 'Salva / condividi PDF', 'Salva / condividi EPUB', 'Elimina tutto']],
     ['src/views/DiarioView.tsx', ['Condividi una scheda (PDF)', 'Esporta riepilogo', 'Elimina sessione']],
     ['src/views/LettureBibbiaView.tsx', ['approfondimento AI', 'Salva materiali']],
     ['src/views/MinisteroView.tsx', ['Cerca articoli su jw.org', 'Apri in Discorso']],
     ['src/components/MinistryCardsPanel.tsx', ['Stampa scheda', 'Duplica scheda', 'Elimina scheda']],
-    ['src/views/DecisioniView.tsx', ['Esporta PDF', 'Elimina decisione', 'Apri obiettivi']],
+    ['src/views/DecisioniView.tsx', ['Salva / condividi PDF', 'Elimina decisione', 'Apri obiettivi']],
     ['src/views/ObiettiviDecisioniView.tsx', ['Vai a Decisioni', 'Elimina obiettivo']],
     ['src/views/VideoStudioView.tsx', ['Cerca un video su jw.org', 'Elimina trascrizione']],
     ['src/views/PdfJwpubView.tsx', ['Crea argomento nel Quaderno']],

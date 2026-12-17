@@ -46,7 +46,7 @@ test('12 · Decisioni a passi: Scelta, Pro e contro, Materiale, Conclusione', ()
   assert.match(decisioni, /step === 'procontro'/)
   assert.match(decisioni, /step === 'materiale'/)
   assert.match(decisioni, /step === 'conclusione'/)
-  for (const kept of ['Priorità', 'Materiali che ti aiutano', 'Vedere chiaro', 'Esporta PDF', 'Elimina decisione']) {
+  for (const kept of ['Priorità', 'Materiali che ti aiutano', 'Vedere chiaro', 'Salva / condividi PDF', 'Elimina decisione']) {
     assert.ok(decisioni.includes(kept), `resta raggiungibile: ${kept}`)
   }
 })

@@ -447,7 +447,7 @@ export function ImpostazioniView() {
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn accent" type="button" onClick={() => void exportBackup()}>
-            <Download size={16} /> Esporta backup JSON
+            <Download size={16} /> Salva / condividi backup (JSON)
           </button>
           <button
             className="btn secondary"

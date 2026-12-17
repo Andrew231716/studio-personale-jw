@@ -125,7 +125,9 @@ export function PdfJwpubView() {
       setStep(3)
       setProgress('')
       setMessage(
-        `EPUB scaricato (${result.fileName}, ${result.pageCount} pagine). Su iPhone lo trovi di solito in File → Download: aprilo con Libri / Apple Books.`,
+        result.saved.cancelled
+          ? result.saved.message
+          : `${result.saved.message} (${result.pageCount} pagine) Aprilo con Libri / Apple Books.`,
       )
     } catch (e) {
       setProgress('')

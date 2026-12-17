@@ -1,4 +1,5 @@
 import { backupReminderDue } from './backupReminder'
+import { shareOrDownloadFile } from './saveFile'
 import { mergeTrash, normalizeTrash, type TrashItem } from './trash'
 import { repairBiblePlanTitle } from './biblePlanTitle'
 import { trackSyncChanges } from './icloud/merge'
@@ -145,36 +146,20 @@ export function downloadBackup(): string {
 
 /**
  * Salva il backup con il foglio di condivisione di iPhone quando è possibile
- * (così Andrea sceglie dove metterlo, es. File), altrimenti lo scarica.
- * Restituisce come è andata, per spiegarlo in italiano semplice.
+ * (così Andrea sceglie dove metterlo, es. File), altrimenti lo scarica
+ * dicendo dove finisce. Restituisce come è andata, per spiegarlo in
+ * italiano semplice. Se annulla, il backup non risulta fatto.
  */
 export async function shareOrDownloadBackup(): Promise<{
   filename: string
   shared: boolean
   cancelled: boolean
+  message: string
 }> {
   const { blob, filename } = backupBlob()
-  const nav = navigator as Navigator & {
-    canShare?: (data: { files: File[] }) => boolean
-    share?: (data: { files: File[]; title?: string }) => Promise<void>
-  }
-  if (typeof File !== 'undefined' && nav.share && nav.canShare) {
-    const file = new File([blob], filename, { type: 'application/json' })
-    if (nav.canShare({ files: [file] })) {
-      try {
-        await nav.share({ files: [file], title: 'Backup Studio Personale JW' })
-        markBackupExported()
-        return { filename, shared: true, cancelled: false }
-      } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') {
-          return { filename, shared: false, cancelled: true }
-        }
-        // Condivisione non riuscita: si passa al download normale.
-      }
-    }
-  }
-  const name = downloadBackup()
-  return { filename: name, shared: false, cancelled: false }
+  const result = await shareOrDownloadFile(blob, filename, 'Backup Studio Personale JW')
+  if (!result.cancelled) markBackupExported()
+  return result
 }
 
 export function parseBackup(raw: string): StudioBackup {

@@ -205,7 +205,7 @@ export function HomeView() {
       <div className="page-head">
         <h1 className="page-title">Oggi</h1>
         <AltroMenu ariaLabel="Altro: altre azioni in Home">
-          <button type="button" onClick={() => void saveBackupNow()}>Scarica backup</button>
+          <button type="button" onClick={() => void saveBackupNow()}>Salva / condividi backup</button>
           <button type="button" onClick={() => setView('diario')}>Apri Diario</button>
           {settings.features.argomenti && (
             <button type="button" onClick={() => setView('argomenti')}>Scegli un argomento</button>
@@ -240,7 +240,7 @@ export function HomeView() {
             <>
               <span>È da un po' che non salvi un backup, la copia dei tuoi studi in un file.</span>
               <button className="btn discreto" type="button" onClick={() => void saveBackupNow()}>
-                Scarica backup
+                Salva / condividi backup
               </button>
               <button className="btn discreto" type="button" onClick={snoozeBackupReminder}>
                 Non ora
