@@ -20,9 +20,11 @@ test('3. Home alleggerita: titolo grande, una scheda Oggi, backup riga discreta'
   assert.ok(!home.includes('Strumenti di studio'), 'scorciatoie via: ci pensa il menu')
   assert.ok(home.includes('className="backup-line"'), 'backup come riga discreta')
   assert.ok(!home.includes('panel backup-reminder'), 'backup mai come scheda')
-  // Il resto (spunto, ultima sessione, programma, video) resta in «Altro» chiuso.
-  assert.ok(home.includes('<details className="home-more">'), 'resto in Altro chiuso')
-  for (const label of ['Spunto di oggi', 'Ultima sessione', 'Programma il prossimo studio', 'Video recenti']) {
+  // Pacchetto 7: ultima sessione visibile in «Altre cose di oggi» senza
+  // doppioni; programma e video restano in «Altro» chiuso.
+  assert.ok(home.includes('className="home-more"'), 'resto in Altro chiuso')
+  assert.ok(home.includes('Altre cose di oggi'), 'altre cose di oggi senza triplicazioni')
+  for (const label of ['Ultima sessione', 'Programma il prossimo studio', 'Video recenti']) {
     assert.ok(home.includes(label), `«${label}» resta raggiungibile`)
   }
 })

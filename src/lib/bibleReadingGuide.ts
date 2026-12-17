@@ -130,3 +130,96 @@ export function findReadingNotebook(plan: BibleReadingPlan, topics: StudyTopic[]
   if (excerpt.length < 80) return
   return topics.find((topic) => topic.title === plan.title && topic.interest.includes(excerpt))
 }
+
+function normalizeCopyText(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLocaleLowerCase('it')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export interface ReadingNotebookMerge {
+  patch: Partial<StudyTopic>
+  /** Quante novità sono entrate nella copia del Quaderno. */
+  added: number
+}
+
+/**
+ * «Aggiorna copia» (Pacchetto 7): porta nella copia del Quaderno ciò
+ * che il percorso ha di nuovo (risposte alle domande, diario libero,
+ * azione pratica, Scritture e materiali), senza duplicare ciò che
+ * c'è già e senza toccare le modifiche fatte nel Quaderno.
+ * Ripeterlo è idempotente: la seconda volta aggiunge zero novità.
+ */
+export function mergeReadingIntoNotebook(
+  plan: BibleReadingPlan,
+  topic: StudyTopic,
+  makeId: (prefix: string) => string,
+): ReadingNotebookMerge {
+  let added = 0
+
+  const reflections = [...(topic.reflections || [])]
+  const seenReflections = new Set(
+    reflections.map((r) => `${normalizeCopyText(r.prompt)}|${normalizeCopyText(r.response)}`),
+  )
+  const pushReflection = (prompt: string, response: string) => {
+    const key = `${normalizeCopyText(prompt)}|${normalizeCopyText(response)}`
+    if (!normalizeCopyText(response) || seenReflections.has(key)) return
+    seenReflections.add(key)
+    reflections.push({ id: makeId('ref'), prompt, response })
+    added += 1
+  }
+  for (const [prompt, response] of Object.entries(plan.studyProgress?.answers || {})) {
+    pushReflection(prompt, response)
+  }
+  for (const reflection of plan.reflections || []) {
+    pushReflection('Dal percorso di lettura Bibbia', reflection.text)
+  }
+
+  const practices = [...(topic.practices || [])]
+  const action = plan.studyProgress?.action?.trim() || ''
+  if (
+    action &&
+    !practices.some((p) => normalizeCopyText(p.action) === normalizeCopyText(action))
+  ) {
+    practices.push({
+      id: makeId('practice'),
+      action,
+      tried: Boolean(plan.studyProgress?.actionDone),
+      outcome: '',
+    })
+    added += 1
+  }
+
+  const resources = [...(topic.resources || [])]
+  const seenResources = new Set(
+    resources.map((r) => normalizeCopyText(r.url) || normalizeCopyText(r.title)),
+  )
+  for (const resource of plan.resources || []) {
+    const key = normalizeCopyText(resource.url) || normalizeCopyText(resource.title)
+    if (!key || seenResources.has(key)) continue
+    seenResources.add(key)
+    resources.push(resource)
+    added += 1
+  }
+  for (const scripture of plan.scriptures || []) {
+    const already = resources.some(
+      (r) => r.kind === 'bible' && normalizeCopyText(r.title) === normalizeCopyText(scripture.label),
+    )
+    if (already) continue
+    resources.push({
+      id: makeId('verse'),
+      title: scripture.label,
+      url: scripture.url || '',
+      kind: 'bible',
+      bible: scripture.bible,
+      notes: 'Scrittura del percorso di lettura',
+    })
+    added += 1
+  }
+
+  return { added, patch: { reflections, practices, resources } }
+}

@@ -1,6 +1,6 @@
 import { AltroMenu } from './AltroMenu'
 import { useState } from 'react'
-import { Check, ExternalLink, Plus, Route, Trash2 } from 'lucide-react'
+import { Check, ExternalLink, PlayCircle, Plus, Route, Trash2 } from 'lucide-react'
 import { confirmInApp, showUndoToast } from './confirmInApp'
 import { createStudyPath, FINAL_CHECK_QUESTIONS, pathProgress } from '../lib/studyPaths'
 import { uid } from '../lib/id'
@@ -14,6 +14,8 @@ export function StudyPathsPanel() {
   const addPath = useAppStore((s) => s.addStudyPath)
   const updatePath = useAppStore((s) => s.updateStudyPath)
   const removePath = useAppStore((s) => s.removeStudyPath)
+  const startSession = useAppStore((s) => s.startSession)
+  const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [topicId, setTopicId] = useState('')
   const [weeks, setWeeks] = useState(4)
@@ -27,6 +29,7 @@ export function StudyPathsPanel() {
   if (searchLanding?.kind === 'percorso' && searchLanding.request !== handledLanding) {
     setHandledLanding(searchLanding.request)
     setSelectedId(searchLanding.id)
+    setOpen(true)
   }
 
   const selected = paths.find((p) => p.id === selectedId) || paths[0] || null
@@ -67,13 +70,24 @@ export function StudyPathsPanel() {
     showUndoToast(`Percorso «${selected.title}» eliminato.`, () => useAppStore.setState(snapshot))
   }
 
+  const nextStep = selected ? pathProgress(selected).next : null
   return (
-    <section className="panel" style={{ marginTop: '1rem' }}>
-      <div className="section-head">
+    <details
+      className="panel study-paths-panel"
+      style={{ marginTop: '1rem' }}
+      open={open}
+      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary className="study-paths-summary">
+        Percorsi settimanali{paths.length ? ` (${paths.length})` : ''}
+        {selected && nextStep ? ` · prossima tappa: ${nextStep.title}` : ''}
+        {paths.length === 0 ? ' · crea il primo quando vuoi' : ''}
+      </summary>
+      <div className="section-head" style={{ marginTop: '0.85rem' }}>
         <div>
           <p className="section-kicker">Percorso di studio</p>
           <h2>Un tema, settimana dopo settimana</h2>
-          <p className="lede">Crea un percorso con tappe ordinate. Ogni tappa ha un obiettivo semplice e un materiale da cercare su jw.org.</p>
+          <p className="lede">Crea un percorso con tappe ordinate. Ogni tappa ha un obiettivo semplice e un materiale da cercare su jw.org. Da ogni tappa puoi partire con una sessione.</p>
         </div>
         {selected && (
           <AltroMenu ariaLabel="Altro: altre azioni per il percorso di studio">
@@ -134,9 +148,22 @@ export function StudyPathsPanel() {
               <div className="list-item" key={step.id}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <strong>{step.done ? '✓ ' : ''}{step.title}</strong>
-                  <button type="button" className={`btn small ${step.done ? 'discreto' : 'secondary'}`} onClick={() => toggleStep(step.id)}>
-                    <Check size={14} /> {step.done ? 'Segna da fare' : 'Segna fatta'}
-                  </button>
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    {!step.done && (
+                      <button
+                        type="button"
+                        className="btn small secondary"
+                        onClick={() =>
+                          startSession(selected.topicId, 'completa', step.goal || step.title)
+                        }
+                      >
+                        <PlayCircle size={14} /> Sessione su questa tappa
+                      </button>
+                    )}
+                    <button type="button" className={`btn small ${step.done ? 'discreto' : 'discreto'}`} onClick={() => toggleStep(step.id)}>
+                      <Check size={14} /> {step.done ? 'Segna da fare' : 'Segna fatta'}
+                    </button>
+                  </div>
                 </div>
                 {step.goal && <p className="muted" style={{ margin: '0.25rem 0' }}>{step.goal}</p>}
                 {step.materialUrl && (
@@ -164,6 +191,6 @@ export function StudyPathsPanel() {
           </div>
         </div>
       )}
-    </section>
+    </details>
   )
 }

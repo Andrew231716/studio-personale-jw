@@ -290,10 +290,15 @@ test('apertura su iPhone: Home Oggi, ripasso, sessione, Diario, ministero, cesti
     )
     assert.deepEqual(doorLabels, ['Studia', 'Quaderno', 'Prepara', 'Altro'], 'quattro porte in Oggi')
     assert.ok(text(window).includes("Cerca in tutta l'app"), 'ricerca unica visibile')
+    // Pacchetto 7: le porte sono scorciatoie alle singole sezioni.
     const preparaDoor = [...window.document.querySelectorAll('.home-door')].find((b) =>
       (b.textContent || '').includes('Prepara'),
+    ) as HTMLElement
+    const ministeroLink = [...preparaDoor.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').trim() === 'Ministero',
     ) as HTMLButtonElement
-    preparaDoor.click()
+    assert.ok(ministeroLink, 'porta Prepara con scorciatoia Ministero')
+    ministeroLink.click()
     await waitFor(window, () => text(window).includes('Torna a Oggi'), 'ritorno a Oggi dalla sezione')
     assert.ok(text(window).includes('Sei in: Ministero'), 'sezione corrente detta in chiaro')
     await clickButton(window, 'Torna a Oggi')
@@ -766,11 +771,14 @@ test('19 · una sola modalità: vecchia preferenza ignorata, niente nascosto', a
     )
     await waitFor(window, () => text(window).includes('Lettura del giorno'), 'Home pronta')
     assert.equal(window.innerWidth, 390)
-    // Oggi: programma e ultima sessione raggiungibili da Altro chiuso.
+    // Oggi: ultima sessione visibile in «Altre cose di oggi»,
+    // programma raggiungibile da Altro chiuso.
+    assert.ok(text(window).includes('Altre cose di oggi'), 'altre cose di oggi visibili')
+    assert.ok(text(window).includes('Ultima sessione'), 'ultima sessione visibile senza doppioni')
     const homeAltro = [...window.document.querySelectorAll('summary')].find((el) =>
-      (el.textContent || '').includes('programma, ultima sessione'),
+      (el.textContent || '').includes('programma e video recenti'),
     ) as HTMLElement | undefined
-    assert.ok(homeAltro, 'Altro di Oggi con programma e ultima sessione')
+    assert.ok(homeAltro, 'Altro di Oggi con programma e video recenti')
     assert.notEqual(window.getComputedStyle(homeAltro!).display, 'none', 'Altro di Oggi visibile')
     await new Promise((resolve) => setTimeout(resolve, 300))
     await clickNav(window, 'Altro', 'Impostazioni')

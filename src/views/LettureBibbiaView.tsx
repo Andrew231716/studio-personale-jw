@@ -16,13 +16,15 @@ import { clampReadingIndex, markReadingDone, nextUnreadIndex } from '../lib/simp
 import {
   BIBLE_KIND_LABELS,
   BIBLE_READING_SUGGESTIONS,
+  CATALOG_PAGE_SIZE,
   createBibleReadingPlan,
   enrichBibleReadingPlan,
   filterCatalog,
+  pageCatalog,
   searchBibleTopic,
   type BibleCatalogEntry,
 } from '../lib/bibleReading'
-import { buildBibleReadingGuide, findReadingNotebook, getBibleReadingStatus, sortBibleReadingPlans } from '../lib/bibleReadingGuide'
+import { buildBibleReadingGuide, findReadingNotebook, getBibleReadingStatus, mergeReadingIntoNotebook, sortBibleReadingPlans } from '../lib/bibleReadingGuide'
 import { uid } from '../lib/id'
 import { preloadChapter } from '../lib/bibleText'
 import { parseScriptureLabel } from '../lib/bibleRefs'
@@ -54,16 +56,30 @@ export function LettureBibbiaView() {
   const [searchBusy, setSearchBusy] = useState(false)
   const [error, setError] = useState('')
   const [enrichmentError, setEnrichmentError] = useState<{ id: string; message: string } | null>(null)
-  const [activeId, setActiveId] = useState<string | null>(target?.id || orderedPlans[0]?.id || null)
+  const readingResume = useAppStore((s) => s.readingResume)
+  const setReadingResume = useAppStore((s) => s.setReadingResume)
+  const [activeId, setActiveIdState] = useState<string | null>(
+    target?.id || readingResume.planId || orderedPlans[0]?.id || null,
+  )
+  // Percorso e scheda si ricordano: riaprendo Letture si torna dove eri.
+  const setActiveId = (id: string | null) => {
+    setActiveIdState(id)
+    setReadingResume({ planId: id })
+  }
   const [handledRequest, setHandledRequest] = useState(target?.request)
   const [reflectionDraft, setReflectionDraft] = useState('')
   const [offlineDownload, setOfflineDownload] = useState<{ id: string; message: string; busy: boolean } | null>(null)
   const [searchVerses, setSearchVerses] = useState<BibleScriptureRef[]>([])
   const [searchResources, setSearchResources] = useState<StudyResource[]>([])
   // 15 · Letture pulite: si apre sul capitolo da leggere; piano e catalogo in «Altro».
-  const [tab, setTab] = useState<'lettura' | 'catalogo' | 'ricerca' | 'piano'>(
-    orderedPlans.length ? 'lettura' : 'catalogo',
+  const [tab, setTabState] = useState<'lettura' | 'catalogo' | 'ricerca' | 'piano'>(
+    orderedPlans.length ? readingResume.tab : 'catalogo',
   )
+  const setTab = (next: 'lettura' | 'catalogo' | 'ricerca' | 'piano') => {
+    setTabState(next)
+    setReadingResume({ tab: next })
+  }
+  const [catalogVisible, setCatalogVisible] = useState(CATALOG_PAGE_SIZE)
   const [readingPick, setReadingPick] = useState<{ planId: string; index: number } | null>(null)
   const [planMsg, setPlanMsg] = useState('')
   const [searchFailed, setSearchFailed] = useState(false)
@@ -73,15 +89,15 @@ export function LettureBibbiaView() {
   const [handledLanding, setHandledLanding] = useState<string | null>(null)
   if (searchLanding?.kind === 'lettura' && searchLanding.request !== handledLanding) {
     setHandledLanding(searchLanding.request)
-    setActiveId(searchLanding.id)
-    setTab('lettura')
+    setActiveIdState(searchLanding.id)
+    setTabState('lettura')
     setReflectionDraft('')
   }
 
   if (target && target.request !== handledRequest) {
     setHandledRequest(target.request)
-    setActiveId(target.id)
-    setTab('lettura')
+    setActiveIdState(target.id)
+    setTabState('lettura')
     setReflectionDraft('')
   }
 
@@ -133,6 +149,8 @@ export function LettureBibbiaView() {
     () => filterCatalog(kind, catalogFilter),
     [kind, catalogFilter],
   )
+  // Catalogo a pagine: i 66 libri non si renderizzano tutti insieme.
+  const catalogPage = pageCatalog(catalog, catalogVisible)
 
   async function generate(q = query, entry?: BibleCatalogEntry) {
     const text = (entry?.label || q).trim()
@@ -259,6 +277,26 @@ export function LettureBibbiaView() {
     )
   }
 
+  /**
+   * La copia nel Quaderno non si aggiorna da sola: questo pulsante
+   * porta le novità del percorso (risposte, diario libero, azione,
+   * Scritture, materiali) senza duplicare e senza toccare le
+   * modifiche fatte nel Quaderno.
+   */
+  function updateNotebookCopy() {
+    if (!active || !linkedTopic) return
+    if (active.notebookTopicId !== linkedTopic.id) {
+      updateBiblePlan(active.id, { notebookTopicId: linkedTopic.id })
+    }
+    const { patch, added } = mergeReadingIntoNotebook(active, linkedTopic, uid)
+    if (added > 0) updateTopic(linkedTopic.id, patch)
+    setPlanMsg(
+      added > 0
+        ? `Copia nel Quaderno aggiornata: ${added} ${added === 1 ? 'novità aggiunta' : 'novità aggiunte'}.`
+        : 'La copia nel Quaderno è già aggiornata: nessuna novità da aggiungere.',
+    )
+  }
+
   function savePlanAsStudy() {
     if (!active || !guide) return
     if (linkedTopic) {
@@ -342,6 +380,11 @@ export function LettureBibbiaView() {
                   <NotebookPen size={14} /> {linkedTopic ? 'Apri nel Quaderno' : 'Salva nel Quaderno'}
                 </button>
               )}
+              {active && linkedTopic && (
+                <button type="button" onClick={updateNotebookCopy}>
+                  <NotebookPen size={14} /> Aggiorna copia nel Quaderno
+                </button>
+              )}
             </AltroMenu>
           )}
         </div>
@@ -384,6 +427,7 @@ export function LettureBibbiaView() {
               onClick={() => {
                 setKind(k)
                 setCatalogFilter('')
+                setCatalogVisible(CATALOG_PAGE_SIZE)
                 const first = BIBLE_READING_SUGGESTIONS[k][0]
                 if (first) setQuery(first.label)
                 setTab('catalogo')
@@ -403,6 +447,7 @@ export function LettureBibbiaView() {
               onChange={(e) => {
                 setQuery(e.target.value)
                 setCatalogFilter(e.target.value)
+                setCatalogVisible(CATALOG_PAGE_SIZE)
               }}
               placeholder="Es. Rut, Salmi, fede, figlio prodigo…"
               onKeyDown={(e) => {
@@ -465,6 +510,26 @@ export function LettureBibbiaView() {
             <>
               <span className="badge">{BIBLE_KIND_LABELS[active.kind]}</span>
               <h3 className="reading-clean-title">{active.title}</h3>
+              {orderedPlans.length > 1 && (
+                <div className="field reading-plan-picker">
+                  <label htmlFor="reading-plan-select">Percorso</label>
+                  <select
+                    id="reading-plan-select"
+                    value={active.id}
+                    onChange={(event) => {
+                      setActiveId(event.target.value)
+                      setReflectionDraft('')
+                      setReadingPick(null)
+                    }}
+                  >
+                    {orderedPlans.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.title}{getBibleReadingStatus(plan).next ? '' : ' · Completato'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {loadingPlan?.id === active.id && (
                 <BusyStatus
                   message={loadingPlan.phase === 'fonti'
@@ -507,20 +572,15 @@ export function LettureBibbiaView() {
                   {completedReadings.includes(currentReading.text) && (
                     <p className="muted">Questo capitolo è già finito. Puoi rileggerlo con calma.</p>
                   )}
-                  <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '1rem' }}>
-                    <button
-                      type="button"
-                      className="btn discreto"
-                      disabled={readingIndex >= readingTexts.length - 1}
-                      onClick={() => pickReading(readingIndex + 1)}
-                    >
-                      Capitolo dopo →
-                    </button>
-                  </div>
                 </>
               ) : (
                 <div className="empty">
-                  Questo percorso non ha capitoli da spuntare. Aprilo dal Piano completo in «Altro».
+                  Questo percorso non ha capitoli da spuntare.
+                  <div style={{ marginTop: '0.8rem' }}>
+                    <button type="button" className="btn" onClick={() => setTab('piano')}>
+                      Apri il Piano completo
+                    </button>
+                  </div>
                 </div>
               )}
               {allReadingsDone && (
@@ -544,14 +604,32 @@ export function LettureBibbiaView() {
                   >
                     ← Prima
                   </button>
-                  <button
-                    type="button"
-                    className="btn reading-done"
-                    disabled={allReadingsDone && completedReadings.includes(currentReading.text)}
-                    onClick={finishChapter}
-                  >
-                    {allReadingsDone ? 'Percorso completato ✓' : 'Capitolo finito ✓'}
-                  </button>
+                  {completedReadings.includes(currentReading.text) &&
+                  readingIndex < readingTexts.length - 1 ? (
+                    <button
+                      type="button"
+                      className="btn reading-done"
+                      onClick={() => pickReading(readingIndex + 1)}
+                    >
+                      Capitolo dopo →
+                    </button>
+                  ) : allReadingsDone ? (
+                    <button
+                      type="button"
+                      className="btn reading-done"
+                      onClick={() => setTab('piano')}
+                    >
+                      Vai alle domande
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn reading-done"
+                      onClick={finishChapter}
+                    >
+                      Capitolo finito ✓
+                    </button>
+                  )}
                 </div>
               )}
             </>
@@ -571,13 +649,14 @@ export function LettureBibbiaView() {
       {tab === 'catalogo' && (
         <section className="panel">
           <h3>
-            {BIBLE_KIND_LABELS[kind]} — {catalog.length} voci
+            {BIBLE_KIND_LABELS[kind]} — {catalogPage.total} voci
           </h3>
           <p className="muted">
             Tocca una voce per preparare il percorso con scritture apribili e materiali jw.org.
+            {kind === 'libro' && ' Cerca un libro qui sopra, oppure scorri con «Mostra altri».'}
           </p>
           <div className="list">
-            {catalog.map((entry) => (
+            {catalogPage.visible.map((entry) => (
               <div className="list-item" key={entry.label}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ flex: 1 }}>
@@ -616,10 +695,39 @@ export function LettureBibbiaView() {
                 </div>
               </div>
             ))}
-            {catalog.length === 0 && (
-              <div className="empty">Nessuna voce del catalogo corrisponde al filtro.</div>
+            {catalogPage.total === 0 && (
+              <div className="empty">
+                Nessuna voce del catalogo corrisponde alla ricerca.
+                <div style={{ marginTop: '0.8rem' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setCatalogFilter('')
+                      setQuery('')
+                      setCatalogVisible(CATALOG_PAGE_SIZE)
+                    }}
+                  >
+                    Mostra tutto il catalogo
+                  </button>
+                </div>
+              </div>
             )}
           </div>
+          {catalogPage.remaining > 0 && (
+            <div className="row" style={{ marginTop: '0.85rem' }}>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => setCatalogVisible((count) => count + CATALOG_PAGE_SIZE)}
+              >
+                Mostra altri ({catalogPage.remaining} ancora)
+              </button>
+              <span className="muted">
+                {catalogPage.visible.length} di {catalogPage.total} voci
+              </span>
+            </div>
+          )}
         </section>
       )}
 
@@ -852,7 +960,12 @@ export function LettureBibbiaView() {
                   </div>
                 </details>
 
-                <h4>Le mie riflessioni</h4>
+                <h4>Diario libero del percorso</h4>
+                <p className="muted" style={{ margin: '0 0 0.5rem' }}>
+                  Appunti liberi su questo percorso. Sono diversi dalle risposte
+                  alle domande dello Studio guidato qui sopra: quelle restano
+                  nelle domande, questi restano nel diario libero.
+                </p>
                 <div className="field">
                   <textarea
                     value={reflectionDraft}
@@ -888,7 +1001,7 @@ export function LettureBibbiaView() {
                     </div>
                   ))}
                   {!active.reflections?.length && (
-                    <div className="empty">Annota qui le tue riflessioni per il piano di studio.</div>
+                    <div className="empty">Nessun appunto nel diario libero. Scrivi qui sopra la prima riflessione.</div>
                   )}
                 </div>
 
@@ -898,12 +1011,28 @@ export function LettureBibbiaView() {
                       <NotebookPen size={14} /> {linkedTopic ? 'Apri nel Quaderno' : 'Salva nel Quaderno'}
                     </span>
                   </button>
+                  {linkedTopic && (
+                    <button className="btn secondary" type="button" onClick={updateNotebookCopy}>
+                      Aggiorna copia nel Quaderno
+                    </button>
+                  )}
                 </div>
+                {linkedTopic && (
+                  <p className="muted" style={{ margin: '0.45rem 0 0' }}>
+                    La copia nel Quaderno non si aggiorna da sola: «Aggiorna copia»
+                    aggiunge le novità senza duplicare e senza toccare le tue
+                    modifiche nel Quaderno.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="empty">
-                Scegli una voce dal <strong>Catalogo</strong> oppure scrivi un tema e tocca{' '}
-                <strong>Prepara percorso</strong>.
+                Nessun percorso ancora. Scegli una voce dal Catalogo per iniziare.
+                <div style={{ marginTop: '0.8rem' }}>
+                  <button type="button" className="btn" onClick={() => setTab('catalogo')}>
+                    Apri il Catalogo
+                  </button>
+                </div>
               </div>
             )}
           </section>

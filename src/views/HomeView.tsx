@@ -7,21 +7,28 @@ import { ReviewPanel } from '../components/ReviewPanel'
 import { ScheduleNextStudy } from '../components/ScheduleNextStudy'
 import { SectionProgress } from '../components/SectionProgress'
 import { getBibleReadingStatus, sortBibleReadingPlans } from '../lib/bibleReadingGuide'
-import { formatScheduleLabel } from '../lib/calendar'
 import { fetchLatestVideos, type LatestMediaItem } from '../lib/jwApi'
 import {
   SESSION_STEPS,
   computeStreak,
   dailyEncouragement,
   sessionsThisWeek,
-  studiedToday,
   sessionStepIndexes,
 } from '../lib/progress'
+import { countDueReviewCards } from '../lib/review'
+import { pathProgress } from '../lib/studyPaths'
 import { pickFocusTopic } from '../lib/studyFlow'
-import { pickNextStep, syncSentence } from '../lib/todayStep'
+import {
+  italianDayLabel,
+  italianWhenLabel,
+  listTodaySteps,
+  syncSentence,
+  type NextStep,
+} from '../lib/todayStep'
 import { getCloudSyncState, subscribeCloudSync } from '../lib/cloudSync'
 import { getICloudSyncState, subscribeICloudSync } from '../lib/icloud/sync'
 import { useAppStore } from '../store/useAppStore'
+import type { AppView } from '../types'
 import { toSimpleError } from '../lib/simpleError'
 import { backupReminderDue, getLastBackupAt, shareOrDownloadBackup } from '../lib/backup'
 
@@ -44,14 +51,19 @@ export function HomeView() {
   const sessionDraft = useAppStore((s) => s.sessionDraft)
   const setView = useAppStore((s) => s.setView)
   const setActiveTopic = useAppStore((s) => s.setActiveTopic)
+  const openNotebookTopic = useAppStore((s) => s.openNotebookTopic)
+  const activeTopicId = useAppStore((s) => s.activeTopicId)
   const decisions = useAppStore((s) => s.decisions)
   const setActiveDecision = useAppStore((s) => s.setActiveDecision)
+  const reviewProgress = useAppStore((s) => s.reviewProgress)
+  const studyPaths = useAppStore((s) => s.studyPaths)
   const cloudSync = useSyncExternalStore(subscribeCloudSync, getCloudSyncState, getCloudSyncState)
   const icloudSync = useSyncExternalStore(subscribeICloudSync, getICloudSyncState, getICloudSyncState)
   const startSession = useAppStore((s) => s.startSession)
   const [latest, setLatest] = useState<LatestMediaItem[]>([])
   const [feedError, setFeedError] = useState('')
   const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [homeMoreOpen, setHomeMoreOpen] = useState(false)
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: apri il programma, così lo studio cercato si vede.
@@ -59,6 +71,7 @@ export function HomeView() {
   if (searchLanding?.kind === 'programma' && searchLanding.request !== handledLanding) {
     setHandledLanding(searchLanding.request)
     setScheduleOpen(true)
+    setHomeMoreOpen(true)
   }
   const [backupMsg, setBackupMsg] = useState('')
   const [backupSnoozed, setBackupSnoozed] = useState(() => {
@@ -100,13 +113,12 @@ export function HomeView() {
 
   const streak = useMemo(() => computeStreak(logs), [logs])
   const weekCount = useMemo(() => sessionsThisWeek(logs), [logs])
-  const todayDone = useMemo(() => studiedToday(logs), [logs])
   const nextSchedule = useMemo(
     () =>
       [...schedules]
-        .filter((s) => new Date(s.startsAt).getTime() > Date.now())
+        .filter((s) => new Date(s.startsAt).getTime() > now.getTime())
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0],
-    [schedules],
+    [schedules, now],
   )
   const focusTopic = pickFocusTopic(topics)
   const readingPlan = settings.features.lettureBibbia !== false
@@ -116,17 +128,53 @@ export function HomeView() {
   const readingStatus = readingPlan && getBibleReadingStatus(readingPlan)
   const sessionSteps = sessionStepIndexes(sessionDraft?.mode)
   const sessionStepTitle = sessionDraft && SESSION_STEPS[sessionSteps[sessionDraft.step]]?.title
-  const nextStep = pickNextStep({
+  const reviewDue = useMemo(
+    () => countDueReviewCards(logs, reviewProgress, now),
+    [logs, reviewProgress, now],
+  )
+  // Prossima tappa del primo percorso settimanale non finito.
+  const pathStep = useMemo(() => {
+    for (const path of studyPaths) {
+      const next = pathProgress(path).next
+      if (next) {
+        return {
+          pathId: path.id,
+          pathTitle: path.title,
+          stepTitle: next.title,
+          stepGoal: next.goal,
+          topicId: path.topicId,
+        }
+      }
+    }
+    return null
+  }, [studyPaths])
+
+  // Un solo prossimo passo; tutto il resto, senza doppioni, sta in
+  // «Altre cose di oggi». Il ripasso ha già il suo pannello qui sotto,
+  // quindi non viene ripetuto nella lista.
+  const todaySteps = listTodaySteps({
+    now,
     sessionDraft: canResumeSession && sessionDraft
-      ? { topicId: sessionDraft.topicId, goal: sessionDraft.goal, step: sessionDraft.step, stepsTotal: sessionSteps.length, stepTitle: sessionStepTitle || undefined }
+      ? {
+          topicId: sessionDraft.topicId,
+          goal: sessionDraft.goal,
+          practice: sessionDraft.practice,
+          step: sessionDraft.step,
+          stepsTotal: sessionSteps.length,
+          stepTitle: sessionStepTitle || undefined,
+        }
       : null,
     schedules,
     decisions,
     readingPlan: readingPlan && readingStatus ? { id: readingPlan.id, title: readingPlan.title, label: readingStatus.label } : null,
+    reviewDue,
+    pathStep,
     topics,
     focusTopic,
     features: settings.features,
   })
+  const nextStep = todaySteps[0]
+  const otherSteps = todaySteps.slice(1).filter((step) => step.kind !== 'ripasso')
   const syncText = syncSentence({
     cloud: {
       enabled: settings.cloudSync?.enabled === true && settings.cloudSync?.consent === true,
@@ -139,51 +187,80 @@ export function HomeView() {
       lastSyncedAt: icloudSync.lastSyncedAt,
     },
   })
-  const openNextStep = () => {
-    if (nextStep.kind === 'riprendi-sessione') setView('sessione')
-    else if (nextStep.kind === 'studio-oggi' || nextStep.kind === 'argomento') startSession(nextStep.topicId)
-    else if (nextStep.kind === 'decisione-da-rivedere' && nextStep.decisionId) {
-      setActiveDecision(nextStep.decisionId)
+
+  const openStep = (step: NextStep) => {
+    if (step.kind === 'riprendi-sessione') setView('sessione')
+    else if (step.kind === 'studio-oggi' || step.kind === 'argomento') startSession(step.topicId)
+    else if (step.kind === 'tappa-percorso') startSession(step.topicId, 'completa', step.seedGoal)
+    else if (step.kind === 'decisione-da-rivedere' && step.decisionId) {
+      setActiveDecision(step.decisionId)
       setView('decisioni')
-    } else if (nextStep.kind === 'lettura' && nextStep.readingPlanId) openBibleReadingPlan(nextStep.readingPlanId)
-    else if (nextStep.kind === 'pratica' && nextStep.topicId) setActiveTopic(nextStep.topicId)
-    else setView('argomenti')
+    } else if (step.kind === 'lettura' && step.readingPlanId) openBibleReadingPlan(step.readingPlanId)
+    else if (step.kind === 'ripasso') {
+      document.getElementById('oggi-ripasso')?.scrollIntoView({ block: 'start' })
+    } else if (step.kind === 'pratica' && step.topicId) {
+      // Atterra sulla scheda Pratiche di quell'argomento, non sugli Obiettivi.
+      openNotebookTopic(step.topicId, 'pratiche')
+    } else setView('argomenti')
   }
 
-  // Oggi è la porta unica: da qui si parte, le sezioni sono approfondimenti.
-  // Ogni porta apre la prima sezione attiva del gruppo; se un gruppo è
-  // tutto disattivato in Impostazioni, la porta non compare.
+  // Le 4 porte sono scorciatoie chiare: ogni porta mostra le sue
+  // sezioni e ognuna apre proprio quella sezione, non sempre la prima.
   const f = settings.features
-  const homeDoors = [
+  const activeTopic = topics.find((t) => t.id === activeTopicId)
+  const homeDoors: Array<{
+    id: string
+    label: string
+    detail: string
+    icon: typeof BookOpenText
+    links: Array<{ label: string; view: AppView }>
+  }> = [
     {
       id: 'studia',
       label: 'Studia',
       detail: 'Sessione guidata, letture bibliche e argomenti',
       icon: BookOpenText,
-      view: f.sessione !== false ? 'sessione' : f.lettureBibbia !== false ? 'lettureBibbia' : f.argomenti ? 'argomenti' : null,
+      links: [
+        ...(f.sessione !== false ? [{ label: 'Sessione', view: 'sessione' as AppView }] : []),
+        ...(f.lettureBibbia !== false ? [{ label: 'Letture Bibbia', view: 'lettureBibbia' as AppView }] : []),
+        ...(f.argomenti ? [{ label: 'Argomenti', view: 'argomenti' as AppView }] : []),
+      ],
     },
     {
       id: 'quaderno',
       label: 'Quaderno',
-      detail: 'I tuoi argomenti, obiettivi e riflessioni',
+      detail: activeTopic
+        ? `Ora aperto: ${plainText(activeTopic.title)}`
+        : 'I tuoi argomenti, obiettivi e riflessioni',
       icon: NotebookPen,
-      view: f.studio ? 'studio' : null,
+      links: f.studio ? [{ label: 'Apri il Quaderno', view: 'studio' as AppView }] : [],
     },
     {
       id: 'prepara',
       label: 'Prepara',
       detail: 'Ministero, discorso, decisioni e obiettivi',
       icon: Compass,
-      view: f.ministero !== false ? 'ministero' : f.discorso !== false ? 'discorso' : f.decisioni ? 'decisioni' : f.obiettiviDecisioni !== false ? 'obiettiviDecisioni' : null,
+      links: [
+        ...(f.ministero !== false ? [{ label: 'Ministero', view: 'ministero' as AppView }] : []),
+        ...(f.discorso !== false ? [{ label: 'Discorso', view: 'discorso' as AppView }] : []),
+        ...(f.decisioni ? [{ label: 'Decisioni', view: 'decisioni' as AppView }] : []),
+        ...(f.obiettiviDecisioni !== false ? [{ label: 'Obiettivi', view: 'obiettiviDecisioni' as AppView }] : []),
+      ],
     },
     {
       id: 'altro',
       label: 'Altro',
       detail: 'Diario, da leggere, video, assistente e impostazioni',
       icon: Ellipsis,
-      view: f.diario !== false ? 'diario' : f.salvati !== false ? 'salvati' : f.videoStudio !== false ? 'videoStudio' : f.assistente ? 'assistente' : 'impostazioni',
+      links: [
+        ...(f.diario !== false ? [{ label: 'Diario', view: 'diario' as AppView }] : []),
+        ...(f.salvati !== false ? [{ label: 'Da leggere', view: 'salvati' as AppView }] : []),
+        ...(f.videoStudio !== false ? [{ label: 'Video', view: 'videoStudio' as AppView }] : []),
+        ...(f.assistente ? [{ label: 'Assistente', view: 'assistente' as AppView }] : []),
+        { label: 'Impostazioni', view: 'impostazioni' as AppView },
+      ],
     },
-  ] as const
+  ]
 
   useEffect(() => {
     if (!settings.features.recentJwFeed) return
@@ -200,6 +277,12 @@ export function HomeView() {
     }
   }, [settings.language, settings.features.recentJwFeed])
 
+  const scheduleAlreadyListed = todaySteps.some(
+    (step) => step.scheduleId && step.scheduleId === nextSchedule?.id,
+  )
+  const showOtherThings =
+    otherSteps.length > 0 || Boolean(nextSchedule && !scheduleAlreadyListed) || Boolean(logs[0])
+
   return (
     <div className="stack home-simple">
       <div className="page-head">
@@ -214,13 +297,15 @@ export function HomeView() {
         </AltroMenu>
       </div>
       <section className="section panel today-step" aria-label="Il prossimo passo di oggi">
+        <p className="section-kicker">Il prossimo passo</p>
         <h2>{nextStep.title}</h2>
         <p className="lede">{nextStep.detail}</p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <button className="btn accent" type="button" onClick={openNextStep}>
+          <button className="btn accent" type="button" onClick={() => openStep(nextStep)}>
             <PlayCircle size={16} /> {nextStep.actionLabel}
           </button>
         </div>
+        <p className="encourage">{dailyEncouragement()}</p>
         <div className="meta-line">
           {streak > 0 && (
             <span className="streak-mark">
@@ -250,25 +335,108 @@ export function HomeView() {
         </p>
       )}
 
-      <ReviewPanel />
+      <div id="oggi-ripasso">
+        <ReviewPanel />
+      </div>
+
+      {showOtherThings && (
+        <section className="section panel today-other" aria-label="Altre cose di oggi">
+          <h2>Altre cose di oggi</h2>
+          <div className="list">
+            {otherSteps.map((step) => (
+              <div className="list-item today-other-item" key={step.key}>
+                <div>
+                  <strong>{step.title}</strong>
+                  <p className="muted" style={{ margin: '0.2rem 0 0' }}>{step.detail}</p>
+                </div>
+                <button
+                  className="btn secondary small"
+                  type="button"
+                  onClick={() => openStep(step)}
+                >
+                  {step.actionLabel}
+                </button>
+              </div>
+            ))}
+            {nextSchedule && !scheduleAlreadyListed && (
+              <div className="list-item today-other-item">
+                <div>
+                  <strong>Prossimo studio programmato</strong>
+                  <p className="muted" style={{ margin: '0.2rem 0 0' }}>
+                    {plainText(nextSchedule.title)} · {italianWhenLabel(new Date(nextSchedule.startsAt), now)}
+                    {nextSchedule.topicTitle ? ` · ${plainText(nextSchedule.topicTitle)}` : ''}
+                  </p>
+                </div>
+                <button
+                  className="btn discreto small"
+                  type="button"
+                  onClick={() => { setScheduleOpen(true); setHomeMoreOpen(true) }}
+                >
+                  Programma
+                </button>
+              </div>
+            )}
+            {logs[0] && (
+              <div className="list-item today-other-item">
+                <div>
+                  <strong>Ultima sessione</strong>
+                  <p className="muted" style={{ margin: '0.2rem 0 0' }}>
+                    {plainText(logs[0].topicTitle) || 'Sessione'} · {logs[0].minutesSpent} min
+                    {' · '}
+                    {italianDayLabel(new Date(logs[0].completedAt), now)}
+                    {plainText(logs[0].highlight || logs[0].gratitude || logs[0].goal || '')
+                      ? ` · ${plainText(logs[0].highlight || logs[0].gratitude || logs[0].goal || '')}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  {logs[0].topicId && (
+                    <button
+                      className="btn discreto small"
+                      type="button"
+                      onClick={() => setActiveTopic(logs[0].topicId)}
+                    >
+                      Apri Quaderno
+                    </button>
+                  )}
+                  <button
+                    className="btn discreto small"
+                    type="button"
+                    onClick={() => setView('diario')}
+                  >
+                    Diario
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="section panel home-doors" aria-label="Da dove vuoi partire">
         <h2>Da dove vuoi partire?</h2>
-        <p className="lede">Tutto parte da Oggi. Scegli una porta: dentro trovi le sezioni.</p>
+        <p className="lede">Tutto parte da Oggi. Ogni porta mostra le sue sezioni: tocca quella che cerchi.</p>
         <div className="home-doors-grid">
-          {homeDoors.filter((door) => door.view).map((door) => {
+          {homeDoors.filter((door) => door.links.length > 0).map((door) => {
             const Icon = door.icon
             return (
-              <button
-                key={door.id}
-                type="button"
-                className="home-door"
-                onClick={() => door.view && setView(door.view)}
-              >
+              <div key={door.id} className="home-door">
                 <Icon size={22} aria-hidden />
                 <strong>{door.label}</strong>
                 <span>{door.detail}</span>
-              </button>
+                <div className="row home-door-links">
+                  {door.links.map((link) => (
+                    <button
+                      key={link.view}
+                      type="button"
+                      className="chip"
+                      onClick={() => setView(link.view)}
+                    >
+                      {link.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )
           })}
         </div>
@@ -278,220 +446,66 @@ export function HomeView() {
         </p>
       </section>
 
-      <details className="home-more">
-        <summary>Altro: programma, ultima sessione e video recenti</summary>
-        <div className="stack home-more-body">
-      <section className={`hero ${settings.theme.heroStyle === 'morbido' ? 'morbido' : ''}`}>
-        <img className="hero-logo" src="/logo.svg" alt="" width={56} height={56} />
-        <p className="hero-brand">{settings.brandName}</p>
-        <p>{settings.tagline}</p>
-        {(canResumeSession || readingPlan) && <h2 className="home-resume-title">Continua da dove eri</h2>}
-        <div className="hero-actions study-actions">
-          {canResumeSession ? (
-            <button className="btn ghost" type="button" onClick={() => setView('sessione')}>
-              Riprendi sessione
-            </button>
-          ) : readingPlan ? (
-            <button className="btn ghost" type="button" onClick={() => openBibleReadingPlan(readingPlan.id)}>
-              Riprendi lettura
-            </button>
-          ) : settings.features.sessione !== false && (
-            <button className="btn ghost" type="button" onClick={() => setView('sessione')}>
-              Inizia a studiare
-            </button>
-          )}
-        </div>
-        {canResumeSession && (
-          <p>
-            {topics.find((item) => item.id === sessionDraft.topicId)?.title || sessionDraft.goal || 'Sessione libera'}
-            {' · '}Passo {sessionDraft.step + 1} di {sessionSteps.length}{sessionStepTitle ? ` · ${sessionStepTitle}` : ''}
-          </p>
-        )}
-        {readingPlan && readingStatus && (
-          <div className="stack home-reading">
-            <p><strong>{plainText(readingPlan.title)}</strong> · {readingStatus.label}</p>
-            {canResumeSession ? (
-              <button className="btn ghost" type="button" onClick={() => openBibleReadingPlan(readingPlan.id)}>
-                Riprendi lettura
-              </button>
-            ) : settings.features.sessione !== false && (
-              <button className="btn ghost" type="button" onClick={() => setView('sessione')}>
-                Inizia una sessione
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-
-
-
-      <section className="section panel">
-        <p className="section-kicker">Oggi</p>
-        <h2>{todayDone ? 'Hai già fatto un passo' : 'Spunto di oggi'}</h2>
-        <p className="encourage">{dailyEncouragement()}</p>
-        <div className="meta-line">
-          {streak > 0 && (
-            <span className="streak-mark">
-              <Flame size={15} /> Serie di {streak === 1 ? '1 giorno' : `${streak} giorni`}
-            </span>
-          )}
-          <span>
-            Questa settimana:{' '}
-            <strong>
-              {weekCount === 1 ? '1 sessione' : `${weekCount} sessioni`}
-            </strong>
-          </span>
-          {nextSchedule && (
-            <span>
-              Prossimo: <strong>{formatScheduleLabel(nextSchedule.startsAt)}</strong>
-            </span>
-          )}
-        </div>
-
-        {nextSchedule && (
-          <div className="focus-strip" style={{ marginBottom: '0.85rem' }}>
-            <h3>{plainText(nextSchedule.title)}</h3>
-            <p className="muted" style={{ margin: 0 }}>
-              {formatScheduleLabel(nextSchedule.startsAt)}
-              {nextSchedule.topicTitle ? ` · ${plainText(nextSchedule.topicTitle)}` : ''}
-            </p>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <button
-                className="btn secondary"
-                type="button"
-                onClick={() => startSession(nextSchedule.topicId)}
-              >
-                <PlayCircle size={16} /> Inizia sessione
-              </button>
-              {nextSchedule.topicId && (
-                <button
-                  className="btn discreto"
-                  type="button"
-                  onClick={() => setActiveTopic(nextSchedule.topicId)}
-                >
-                  Apri quaderno
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {focusTopic ? (
-          <div className="focus-strip">
-            <h3>{plainText(focusTopic.title)}</h3>
-            <p className="muted" style={{ margin: 0 }}>
-              {plainText(
-                focusTopic.interest ||
-                  focusTopic.objectives[0] ||
-                  'Pronto per una sessione guidata',
-              )}
-            </p>
-            <div className="row">
-              <button className="btn secondary" type="button" onClick={() => startSession(focusTopic.id)}>
-                <PlayCircle size={16} /> Apri sessione guidata
-              </button>
-              <button className="btn discreto" type="button" onClick={() => setActiveTopic(focusTopic.id)}>
-                Apri quaderno
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="focus-strip">
-            <p className="muted" style={{ margin: 0 }}>
-              Crea un argomento per iniziare con un percorso chiaro.
-            </p>
-            <button className="btn" type="button" onClick={() => setView('argomenti')}>
-              Crea il primo argomento
-            </button>
-          </div>
-        )}
-      </section>
-
-      <SectionProgress section="home" />
-      <CloudSyncPanel compact />
-
-      {logs[0] && (
-        <section className="section panel">
-          <p className="section-kicker">Ultima sessione</p>
-          <h2>{plainText(logs[0].topicTitle) || 'Sessione'}</h2>
-          <p className="lede">
-            {logs[0].minutesSpent} min
-            {plainText(logs[0].highlight || logs[0].gratitude || logs[0].goal || '')
-              ? ` · ${plainText(logs[0].highlight || logs[0].gratitude || logs[0].goal || '')}`
-              : ''}
-          </p>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-            {logs[0].topicId && (
-              <button
-                className="btn discreto"
-                type="button"
-                onClick={() => setActiveTopic(logs[0].topicId)}
-              >
-                Apri Quaderno
-              </button>
-            )}
-            <button
-              className="btn secondary"
-              type="button"
-              onClick={() => startSession(logs[0].topicId)}
-            >
-              <PlayCircle size={16} /> Nuova sessione
-            </button>
-          </div>
-        </section>
-      )}
-
       <details
-        className="section panel study-options"
-        open={scheduleOpen}
-        onToggle={(e) => setScheduleOpen((e.target as HTMLDetailsElement).open)}
+        className="home-more"
+        open={homeMoreOpen}
+        onToggle={(e) => setHomeMoreOpen((e.target as HTMLDetailsElement).open)}
       >
-        <summary>Programma il prossimo studio</summary>
-        <ScheduleNextStudy
-          topicId={focusTopic?.id || null}
-          topicTitle={focusTopic?.title || ''}
-          defaultTitle={focusTopic ? `Studio: ${focusTopic.title}` : 'Prossimo studio personale'}
-        />
-      </details>
+        <summary>Altro: programma e video recenti</summary>
+        <div className="stack home-more-body">
+          <details
+            className="section panel study-options"
+            open={scheduleOpen}
+            onToggle={(e) => setScheduleOpen((e.target as HTMLDetailsElement).open)}
+          >
+            <summary>Programma il prossimo studio</summary>
+            <ScheduleNextStudy
+              topicId={focusTopic?.id || null}
+              topicTitle={focusTopic?.title || ''}
+              defaultTitle={focusTopic ? `Studio: ${focusTopic.title}` : 'Prossimo studio personale'}
+            />
+          </details>
 
-      {settings.features.recentJwFeed && (
-        <section className="section panel">
-          <div className="section-head">
-            <div>
-              <p className="section-kicker">jw.org</p>
-              <h2>Video recenti</h2>
-              <p className="lede">Materiale aggiornato da aprire sul sito o in JW Library</p>
-            </div>
-          </div>
-          {feedError && (
-            <p className="muted" style={{ marginTop: 0 }}>
-              {feedError.includes('API non disponibile')
-                ? 'Video non caricabili qui: manca il server API locale. Sul sito pubblicato funzionano normalmente.'
-                : feedError}
-            </p>
+          <SectionProgress section="home" />
+          <CloudSyncPanel compact />
+
+          {settings.features.recentJwFeed && (
+            <section className="section panel">
+              <div className="section-head">
+                <div>
+                  <p className="section-kicker">jw.org</p>
+                  <h2>Video recenti</h2>
+                  <p className="lede">Materiale aggiornato da aprire sul sito o in JW Library</p>
+                </div>
+              </div>
+              {feedError && (
+                <p className="muted" style={{ marginTop: 0 }}>
+                  {feedError.includes('API non disponibile')
+                    ? 'Video non caricabili qui: manca il server API locale. Sul sito pubblicato funzionano normalmente.'
+                    : feedError}
+                </p>
+              )}
+              <div className="grid-3">
+                {latest.map((item) => (
+                  <article key={item.guid} className="media-card list-item">
+                    {item.image ? (
+                      <img className="media-thumb" src={item.image} alt="" loading="lazy" />
+                    ) : (
+                      <div className="media-thumb" />
+                    )}
+                    <strong>{item.title}</strong>
+                    <span className="muted">{item.duration}</span>
+                    <JwOpenButtons
+                      url={item.url}
+                      lank={item.lank}
+                      language={settings.language}
+                      compact
+                    />
+                  </article>
+                ))}
+              </div>
+            </section>
           )}
-          <div className="grid-3">
-            {latest.map((item) => (
-              <article key={item.guid} className="media-card list-item">
-                {item.image ? (
-                  <img className="media-thumb" src={item.image} alt="" loading="lazy" />
-                ) : (
-                  <div className="media-thumb" />
-                )}
-                <strong>{item.title}</strong>
-                <span className="muted">{item.duration}</span>
-                <JwOpenButtons
-                  url={item.url}
-                  lank={item.lank}
-                  language={settings.language}
-                  compact
-                />
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
         </div>
       </details>
 

@@ -73,7 +73,8 @@ export function BibleReadingGuide({ guide, progress, language, onProgress }: Pro
       </div>
 
       <div className="bible-study-stage study-jump" id="reading-stage-reflection" tabIndex={-1}>
-        <h4>2. Rifletti e rispondi</h4>
+        <h4>2. Rifletti e rispondi alle domande</h4>
+        <p className="muted" style={{ margin: 0 }}>Le risposte restano qui, sotto ogni domanda. Gli appunti liberi vanno nel diario libero del percorso, più sotto.</p>
         <div className="stack">
           {questions.map((question, index) => (
             <label className="field study-jump" key={question} id={`reading-question-${index}`} tabIndex={-1}>

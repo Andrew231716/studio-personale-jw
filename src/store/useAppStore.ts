@@ -28,6 +28,8 @@ import {
 } from '../lib/trash'
 import { defaultSections, joinSections } from '../lib/discourseStructure'
 import { decideSessionStart, pendingSessionStart, type PendingSessionStart } from '../lib/sessionStart'
+import { keyVerseFromResources, mergeSessionIntoTopic } from '../lib/sessionComplete'
+import { normalizeNotebookTab, type NotebookTab } from '../lib/simpleFlows'
 import type { SearchLanding } from '../lib/searchLanding'
 import { isSectionHeading, normalizeJwItalian, normalizeJwItalianList } from '../lib/jwItalianTerms'
 import type {
@@ -182,6 +184,9 @@ function seededDraft(
       draft.resourceLank = topic.resources[0].lank
       draft.resourceDocid = topic.resources[0].docid
     }
+    // Se il materiale offre una Scrittura, la sessione (anche rapida)
+    // la propone già come Scrittura chiave, modificabile.
+    draft.keyVerse = keyVerseFromResources(topic.resources)
   }
   return draft
 }
@@ -204,8 +209,14 @@ interface AppState {
   setSearchLanding: (landing: SearchLanding | null) => void
   bibleReadingTarget: { id: string; request: string } | null
   openBibleReadingPlan: (id: string) => void
+  /** Percorso e scheda Letture ricordati riaprendo l'app o la sezione. */
+  readingResume: { planId: string | null; tab: 'lettura' | 'catalogo' | 'ricerca' | 'piano' }
+  setReadingResume: (patch: Partial<AppState['readingResume']>) => void
   notebookArchiveTarget: string | null
-  openNotebookTopic: (id: string) => void
+  /** Scheda del Quaderno ricordata per ogni argomento. */
+  notebookTabsByTopic: Record<string, NotebookTab>
+  setNotebookTab: (topicId: string, tab: NotebookTab) => void
+  openNotebookTopic: (id: string, tab?: NotebookTab) => void
   sessionLogs: StudySessionLog[]
   schedules: ScheduledStudy[]
   savedResources: SavedResource[]
@@ -222,7 +233,7 @@ interface AppState {
   activeDiscourseId: string | null
   /** Trascrizioni salvate in Video → studio. */
   savedVideoTranscripts: SavedVideoTranscript[]
-  /** Ultima sessione completata: mostra «E adesso?» anche dopo un cambio sezione. */
+  /** Sessione appena completata: «E adesso?» solo in questa apertura, mai salvata. */
   lastCompletedSessionId: string | null
   /** Cestino: elementi eliminati, ripristinabili per 30 giorni. */
   trash: TrashItem[]
@@ -253,7 +264,7 @@ interface AppState {
   recomputeDecisionConclusion: (id: string) => void
   pushAiMessage: (message: AiMessage) => void
   clearAi: () => void
-  startSession: (topicId?: string | null, mode?: StudySessionDraft['mode']) => void
+  startSession: (topicId?: string | null, mode?: StudySessionDraft['mode'], seedGoal?: string) => void
   updateSessionDraft: (patch: Partial<StudySessionDraft>) => void
   completeSession: () => StudySessionLog | null
   abandonSession: () => void
@@ -542,23 +553,36 @@ export const useAppStore = create<AppState>()(
         // Ricomincia: solo ora, dopo la scelta, la bozza viene sostituita.
         // Argomento, Quaderno e Diario non si toccano.
         const id = pending.requestedTopicId
+        const draft = seededDraft(id, pending.mode || 'completa', get().topics)
+        if (pending.seedGoal) draft.goal = pending.seedGoal
         set({
           pendingSessionStart: null,
-          sessionDraft: seededDraft(id, pending.mode || 'completa', get().topics),
+          sessionDraft: draft,
           activeTopicId: id,
           view: 'sessione',
           lastCompletedSessionId: null,
         })
       },
       bibleReadingTarget: null,
+      readingResume: { planId: null, tab: 'lettura' },
+      setReadingResume: (patch) =>
+        set((s) => ({ readingResume: { ...s.readingResume, ...patch } })),
       notebookArchiveTarget: null,
-      openNotebookTopic: (id) => {
+      notebookTabsByTopic: {},
+      setNotebookTab: (topicId, tab) =>
+        set((s) => ({
+          notebookTabsByTopic: { ...s.notebookTabsByTopic, [topicId]: normalizeNotebookTab(tab) },
+        })),
+      openNotebookTopic: (id, tab) => {
         const topic = get().topics.find((item) => item.id === id)
         if (!topic) return
+        // Atterraggio preciso: «pratica» apre la scheda Pratiche di
+        // quell'argomento, e la scheda resta ricordata per lui.
+        if (tab) get().setNotebookTab(id, tab)
         if (topic.status === 'completato') set({ view: 'studio', notebookArchiveTarget: id })
         else get().setActiveTopic(id)
       },
-      openBibleReadingPlan: (id) => set({ view: 'lettureBibbia', bibleReadingTarget: { id, request: uid('reading') } }),
+      openBibleReadingPlan: (id) => set({ view: 'lettureBibbia', bibleReadingTarget: { id, request: uid('reading') }, readingResume: { planId: id, tab: 'lettura' } }),
       sessionLogs: [],
       schedules: [],
       savedResources: [],
@@ -611,6 +635,15 @@ export const useAppStore = create<AppState>()(
           topics: s.topics.map((t) => {
             if (t.id !== id) return t
             const merged = { ...t, ...patch, updatedAt: new Date().toISOString() }
+            // La casella «raggiunto» segue l'obiettivo: se gli obiettivi
+            // cambiano senza dire quali sono raggiunti, resta raggiunto
+            // solo quello uguale nella stessa posizione.
+            if (patch.objectives && !patch.objectivesDone) {
+              merged.objectivesDone = patch.objectives.map(
+                (objective, i) =>
+                  objective === t.objectives?.[i] && t.objectivesDone?.[i] === true,
+              )
+            }
             return normalizeTopicTerms(merged)
           }),
         })),
@@ -708,7 +741,7 @@ export const useAppStore = create<AppState>()(
       pushAiMessage: (message) =>
         set((s) => ({ aiMessages: [...s.aiMessages, message] })),
       clearAi: () => set({ aiMessages: [] }),
-      startSession: (topicId, mode = 'completa') => {
+      startSession: (topicId, mode = 'completa', seedGoal) => {
         const draft = get().sessionDraft
         const decision = decideSessionStart({
           hasDraft: Boolean(draft),
@@ -716,8 +749,15 @@ export const useAppStore = create<AppState>()(
           requestedTopicId: topicId,
         })
         if (decision === 'riprendi') {
-          // Stessa bozza, stesso argomento: si riprende subito.
-          set({ view: 'sessione' })
+          // Stessa bozza, stesso argomento: si riprende subito. Se la
+          // richiesta porta un obiettivo preciso (tappa del percorso),
+          // la bozza lo mostra, senza perdere gli altri appunti.
+          set({
+            view: 'sessione',
+            ...(seedGoal && draft
+              ? { sessionDraft: { ...draft, goal: seedGoal } }
+              : {}),
+          })
           return
         }
         if (decision === 'chiedi' && draft) {
@@ -728,14 +768,17 @@ export const useAppStore = create<AppState>()(
               draftTopicId: draft.topicId ?? null,
               requestedTopicId: topicId ?? null,
               mode,
+              seedGoal,
               topics: get().topics,
             }),
           })
           return
         }
         const id = topicId === undefined ? get().activeTopicId : topicId
+        const nextDraft = seededDraft(id, mode, get().topics)
+        if (seedGoal) nextDraft.goal = seedGoal
         set({
-          sessionDraft: seededDraft(id, mode, get().topics),
+          sessionDraft: nextDraft,
           activeTopicId: id,
           view: 'sessione',
           lastCompletedSessionId: null,
@@ -775,94 +818,17 @@ export const useAppStore = create<AppState>()(
           resourceUrl: draft.resourceUrl,
         }
 
-        // Merge insights into topic notebook
+        // Nel Quaderno entra solo ciò che è nuovo: obiettivo, domanda,
+        // pratica e materiale presi dal Quaderno a inizio sessione non
+        // rientrano come doppioni (completamento idempotente).
         if (topic) {
-          const reflections = [...topic.reflections]
-          if (draft.reflection.trim()) {
-            reflections.unshift({
-              id: uid('ref'),
-              prompt: 'Dalla sessione di oggi',
-              response: draft.reflection,
-            })
-          }
-          const questions = [...topic.questions]
-          if (draft.answer.trim()) {
-            questions.unshift({
-              id: uid('q'),
-              question: draft.question,
-              answer: draft.answer,
-            })
-          }
-          const practices = [...topic.practices]
-          if (draft.practice.trim()) {
-            practices.unshift({
-              id: uid('prac'),
-              action: draft.practice,
-              tried: false,
-              outcome: '',
-            })
-          }
-          // Resta «in corso» se era nuovo; non archivia automaticamente
-          // (l’utente sceglie dopo: archiviare o programmare altri giorni).
-          const nextStatus =
-            topic.status === 'da_iniziare' || topic.status === 'completato'
-              ? 'in_corso'
-              : topic.status
-
-          // Porta nel Quaderno il materiale e la scrittura usati in sessione
-          let resources = [...topic.resources]
-          if (draft.resourceUrl?.trim() || draft.resourceTitle?.trim()) {
-            const already = resources.some(
-              (r) =>
-                (draft.resourceUrl && r.url === draft.resourceUrl) ||
-                (draft.resourceTitle &&
-                  r.title === draft.resourceTitle &&
-                  !draft.resourceUrl),
-            )
-            if (!already) {
-              resources = [
-                {
-                  id: uid('res'),
-                  title: draft.resourceTitle || 'Materiale della sessione',
-                  url: draft.resourceUrl || '',
-                  kind: 'article',
-                  lank: draft.resourceLank,
-                  docid: draft.resourceDocid,
-                  notes: 'Aggiunto dalla sessione guidata',
-                },
-                ...resources,
-              ]
-            }
-          }
-          if (draft.keyVerse?.trim()) {
-            const verseTitle = draft.keyVerse.trim()
-            const verseAlready = resources.some(
-              (r) => r.kind === 'bible' && r.title === verseTitle,
-            )
-            if (!verseAlready) {
-              resources = [
-                {
-                  id: uid('verse'),
-                  title: verseTitle,
-                  url: `https://www.jw.org/finder?prefer=lang&wtlocale=I&q=${encodeURIComponent(verseTitle)}`,
-                  kind: 'bible',
-                  notes: 'Scrittura chiave della sessione',
-                },
-                ...resources,
-              ]
-            }
-          }
-
-          get().updateTopic(topic.id, {
-            status: nextStatus,
-            reflections,
-            questions,
-            practices,
-            resources,
-            objectives: draft.goal
-              ? [draft.goal, ...topic.objectives.filter((o) => o !== draft.goal)]
-              : topic.objectives,
-          })
+          const { patch } = mergeSessionIntoTopic(
+            topic,
+            draft,
+            uid,
+            get().settings.language,
+          )
+          get().updateTopic(topic.id, patch)
         }
 
         // Resta in Sessione così compare la schermata «completata» con le scelte successive
@@ -1428,7 +1394,26 @@ export const useAppStore = create<AppState>()(
           savedVideoTranscripts: Array.isArray(p.savedVideoTranscripts)
             ? p.savedVideoTranscripts
             : current.savedVideoTranscripts || [],
-          lastCompletedSessionId: p.lastCompletedSessionId ?? null,
+          // La celebrazione vale solo per l'apertura in cui la sessione
+          // finisce: riaprendo l'app non deve riapparire.
+          lastCompletedSessionId: null,
+          readingResume: (() => {
+            const saved = (p as { readingResume?: { planId?: unknown; tab?: unknown } }).readingResume
+            const tabs = ['lettura', 'catalogo', 'ricerca', 'piano'] as const
+            return {
+              planId: typeof saved?.planId === 'string' ? saved.planId : null,
+              tab: tabs.includes(saved?.tab as (typeof tabs)[number])
+                ? (saved?.tab as (typeof tabs)[number])
+                : 'lettura',
+            }
+          })(),
+          notebookTabsByTopic: (() => {
+            const saved = (p as { notebookTabsByTopic?: Record<string, unknown> }).notebookTabsByTopic
+            if (!saved || typeof saved !== 'object') return {}
+            return Object.fromEntries(
+              Object.entries(saved).map(([topicId, tab]) => [topicId, normalizeNotebookTab(tab)]),
+            )
+          })(),
           trash: normalizeTrash(p.trash),
           view: (p.view as AppView | undefined) || current.view || 'home',
           topics: (p.topics || current.topics || []).map(normalizeTopicTerms),
@@ -1463,7 +1448,8 @@ export const useAppStore = create<AppState>()(
         discourseNotes: s.discourseNotes,
         activeDiscourseId: s.activeDiscourseId,
         savedVideoTranscripts: s.savedVideoTranscripts,
-        lastCompletedSessionId: s.lastCompletedSessionId,
+        readingResume: s.readingResume,
+        notebookTabsByTopic: s.notebookTabsByTopic,
         trash: s.trash,
       }),
     },

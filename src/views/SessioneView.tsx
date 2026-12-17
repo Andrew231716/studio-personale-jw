@@ -249,6 +249,18 @@ export function SessioneView() {
             </button>
           </div>
           <p className="muted">Rapida: leggi, rifletti, applica. Guidata: otto passi, uno alla volta.</p>
+          {topics.filter((item) => item.status !== 'completato').length === 0 && (
+            <p className="muted">
+              Non hai ancora un argomento: puoi fare una sessione libera, oppure{' '}
+              <button
+                className="btn discreto small"
+                type="button"
+                onClick={() => setView('argomenti')}
+              >
+                crea il primo argomento
+              </button>
+            </p>
+          )}
 
           {lastLog && (
             <div className="footnote">
@@ -451,6 +463,32 @@ export function SessioneView() {
 
         {currentStep === 4 && (
           <>
+            {draft.mode === 'rapida' && (
+              <div className="stack">
+                <ExpandableField
+                  label="Scrittura chiave (se ce n’è una)"
+                  value={draft.keyVerse}
+                  onChange={(value) => updateDraft({ keyVerse: value })}
+                  placeholder="Es. Filippesi 4:6, 7"
+                  multiline={false}
+                />
+                {draft.keyVerse.trim() && (() => {
+                  const parsed = parseScriptureLabel(draft.keyVerse)
+                  const openUrl = parsed.bible
+                    ? bibleOpenUrl(parsed.bible, language)
+                    : `https://www.jw.org/finder?prefer=lang&wtlocale=${language}&q=${encodeURIComponent(draft.keyVerse.trim())}`
+                  return (
+                    <JwOpenButtons
+                      url={openUrl}
+                      bible={parsed.bible}
+                      language={language}
+                      compact
+                      webLabel={draft.keyVerse.trim()}
+                    />
+                  )
+                })()}
+              </div>
+            )}
             <ExpandableField
               label="La mia meditazione"
               value={draft.reflection}
@@ -508,7 +546,7 @@ export function SessioneView() {
                 <p>{draft.goal || '—'}</p>
               </div>
               <div>
-                <strong>Highlight</strong>
+                <strong>Ciò che ti ha colpito</strong>
                 <p>{draft.highlight || draft.reflection || '—'}</p>
               </div>
               <div>
