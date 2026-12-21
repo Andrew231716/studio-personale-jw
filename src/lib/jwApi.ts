@@ -525,7 +525,7 @@ export async function fetchVideoTranscript(
   // diretto all'host JW dei sottotitoli veniva bloccato e sembrava
   // un problema di connessione.
   const vttRes = await fetchAppApi(
-    `/api/jw-subtitles?language=${encodeURIComponent(lang)}&lank=${encodeURIComponent(lank)}`,
+    `/api/jw-media?subtitles=1&language=${encodeURIComponent(lang)}&lank=${encodeURIComponent(lank)}`,
   )
   if (!vttRes.ok) {
     throw new Error(await apiErrorMessage(vttRes, MSG_SERVIZIO))

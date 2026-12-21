@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { handleJwSubtitles, validateJwSubtitleUrl } from '../shared/jw-proxy.js'
+import { handleJwMedia, handleJwSubtitles, validateJwSubtitleUrl } from '../shared/jw-proxy.js'
 
 /**
  * Video → studio (segnalazione Andrea 21 dicembre 2026): i sottotitoli
@@ -208,4 +208,18 @@ test('sottotitoli: servizio che non risponde, tetto dimensione, non VTT', async 
   )
   assert.equal(res.statusCode, 502)
   assert.equal(res.body.code, 'sottotitoli-non-disponibili')
+})
+
+test('sottotitoli: stessa funzione jw-media con subtitles=1 (limite 12 funzioni)', async () => {
+  const res = fakeRes()
+  await handleJwMedia(
+    { method: 'GET', query: { subtitles: '1', language: 'I', lank: 'pub-prova_1_VIDEO' } },
+    res,
+    async (url) =>
+      url.includes('media-items')
+        ? mediaResponse('https://cfp2.jw-cdn.org/a/abc/1/o/video_i.vtt')
+        : vttResponse(),
+  )
+  assert.equal(res.statusCode, 200)
+  assert.match(res.body, /^WEBVTT/)
 })

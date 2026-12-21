@@ -6,7 +6,7 @@ import { toSimpleError } from '../src/lib/simpleError.ts'
 /**
  * Video → studio: link finder condivisi da JW Library (srcid=jwlshare)
  * devono arrivare alla trascrizione. I sottotitoli li scarica il server
- * dell'app (/api/jw-subtitles): dal telefono il fetch diretto all'host
+ * dell'app (/api/jw-media?subtitles=1): dal telefono il fetch diretto all'host
  * JW veniva bloccato dalla CSP e sembrava mancare la connessione.
  */
 
@@ -61,16 +61,16 @@ function restore() {
 test('finder jwlshare: trascrizione via proxy app, mai host sottotitoli', async () => {
   setOnline(true)
   const calls = stubFetch((url) => {
+    if (url.startsWith('/api/jw-media?subtitles=1')) {
+      return new Response(VTT, {
+        status: 200,
+        headers: { 'Content-Type': 'text/vtt' },
+      })
+    }
     if (url.startsWith('/api/jw-media')) {
       return new Response(JSON.stringify(mediaJson()), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      })
-    }
-    if (url.startsWith('/api/jw-subtitles')) {
-      return new Response(VTT, {
-        status: 200,
-        headers: { 'Content-Type': 'text/vtt' },
       })
     }
     throw new Error(`chiamata inattesa: ${url}`)
@@ -87,7 +87,7 @@ test('finder jwlshare: trascrizione via proxy app, mai host sottotitoli', async 
       assert.match(result.transcript, /Prima riga di prova/)
       assert.equal(result.media.title, 'Video di prova')
       assert.ok(
-        calls.some((u) => u.startsWith('/api/jw-subtitles?language=I&lank=pub-prova_1_VIDEO')),
+        calls.some((u) => u.startsWith('/api/jw-media?subtitles=1&language=I&lank=pub-prova_1_VIDEO')),
         `proxy sottotitoli per ${link}`,
       )
       assert.ok(

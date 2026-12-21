@@ -133,6 +133,11 @@ export async function handleJwSearch(req, res, fetchImpl = fetch) {
 
 /** Video e categorie media da jw.org. */
 export async function handleJwMedia(req, res, fetchImpl = fetch) {
+  // Sottotitoli dentro la stessa funzione Vercel: il piano gratuito ne
+  // consente al massimo 12 e una route nuova le superava.
+  if (String(queryOf(req).subtitles || '') === '1') {
+    return handleJwSubtitles(req, res, fetchImpl)
+  }
   if (!isGet(req, res)) return
   try {
     const query = queryOf(req)
@@ -652,12 +657,11 @@ export async function handleJwResolve(req, res, fetchImpl = fetch) {
   }
 }
 
-/** Le sei rotte proxy, con il loro gestore. */
+/** Le cinque rotte proxy, con il loro gestore. */
 export const JW_PROXY_ROUTES = {
   '/api/jw-token': handleJwToken,
   '/api/jw-search': handleJwSearch,
   '/api/jw-media': handleJwMedia,
-  '/api/jw-subtitles': handleJwSubtitles,
   '/api/jw-bible': handleJwBible,
   '/api/jw-resolve': handleJwResolve,
 }
