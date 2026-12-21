@@ -17,6 +17,7 @@ import { normalizeDiscourseTrials } from '../lib/discourseTrials'
 import {
   normalizeTrash,
   pruneTrash,
+  trashBibleReadingPlan,
   trashDecision,
   trashDiscourse,
   trashMinistryCard,
@@ -31,10 +32,10 @@ import { decideSessionStart, pendingSessionStart, type PendingSessionStart } fro
 import { keyVerseFromResources, mergeSessionIntoTopic } from '../lib/sessionComplete'
 import { normalizeNotebookTab, type NotebookTab } from '../lib/simpleFlows'
 import type { SearchLanding } from '../lib/searchLanding'
-import { isSectionHeading, normalizeJwItalian, normalizeJwItalianList } from '../lib/jwItalianTerms'
+import { isSectionHeading, normalizeJwItalian } from '../lib/jwItalianTerms'
 import {
   cleanGuideItem,
-  cleanSavedGuideLines,
+  cleanSavedGuideLinesPreservingEmpty,
   isGuideHeadingFragment,
   stripGuideMarkdown,
 } from '../lib/guideText'
@@ -339,8 +340,12 @@ function resourceKey(r: { url: string; lank?: string; docid?: string }) {
  * resta anche se il suo titolo era un frammento.
  */
 export function normalizeTopicTerms(topic: StudyTopic): StudyTopic {
-  const cleanedObjectives = cleanSavedGuideLines(
-    normalizeJwItalianList(topic.objectives || []),
+  // Niente perdite silenziose: le righe vuote restano (si tolgono solo con
+  // «Elimina») e una frase che inizia con «Obiettivi…» è un appunto vero,
+  // non un'intestazione. Spariscono solo i frammenti di intestazione
+  // esatti delle vecchie guide AI.
+  const cleanedObjectives = cleanSavedGuideLinesPreservingEmpty(
+    (topic.objectives || []).map((objective) => normalizeJwItalian(objective || '')),
   )
   const objectivePairs = cleanedObjectives.lines
     .map((line, i) => ({ line, sources: cleanedObjectives.sources[i] }))
@@ -692,7 +697,22 @@ export const useAppStore = create<AppState>()(
                   objective === t.objectives?.[i] && t.objectivesDone?.[i] === true,
               )
             }
-            return normalizeTopicTerms(merged)
+            // Salvataggio dal Quaderno: il testo resta parola per parola,
+            // come l'hai scritto. La pulizia delle guide AI avviene solo
+            // sulle risposte AI (parseStudyStructure) e, in modo
+            // conservativo, sulle guide già salvate alla riapertura
+            // (normalizeTopicTerms): mai sugli appunti scritti a mano.
+            // Così un obiettivo che inizia con «Obiettivi…» resta, e
+            // svuotare un campo lascia la riga vuota invece di eliminarla
+            // in silenzio (per toglierla c'è «Elimina», con Annulla).
+            return {
+              ...merged,
+              objectives: Array.isArray(merged.objectives) ? merged.objectives : [],
+              reflections: Array.isArray(merged.reflections) ? merged.reflections : [],
+              questions: Array.isArray(merged.questions) ? merged.questions : [],
+              practices: Array.isArray(merged.practices) ? merged.practices : [],
+              resources: Array.isArray(merged.resources) ? merged.resources : [],
+            }
           }),
         })),
       removeTopic: (id) =>
@@ -1027,9 +1047,17 @@ export const useAppStore = create<AppState>()(
           ),
         })),
       removeBibleReadingPlan: (id) =>
-        set((s) => ({
-          bibleReadingPlans: s.bibleReadingPlans.filter((p) => p.id !== id),
-        })),
+        set((s) => {
+          const plan = s.bibleReadingPlans.find((p) => p.id === id)
+          return {
+            bibleReadingPlans: s.bibleReadingPlans.filter((p) => p.id !== id),
+            // Come sessioni e materiali: resta nel Cestino 30 giorni,
+            // con riflessioni e progressi, e si può ripristinare.
+            trash: plan
+              ? [trashBibleReadingPlan(plan), ...pruneTrash(s.trash)]
+              : s.trash,
+          }
+        }),
       pushMinistryNote: (note) =>
         set((s) => ({
           ministryNotes: [note, ...s.ministryNotes],
@@ -1285,6 +1313,16 @@ export const useAppStore = create<AppState>()(
               return s.studyPaths.some((x) => x.id === entry.item.id)
                 ? { trash }
                 : { trash, studyPaths: normalizeStudyPaths([{ ...entry.item, updatedAt: now }, ...s.studyPaths]) }
+            case 'lettura':
+              return s.bibleReadingPlans.some((plan) => plan.id === entry.item.id)
+                ? { trash }
+                : {
+                    trash,
+                    bibleReadingPlans: [
+                      repairBiblePlanTitle({ ...entry.item, updatedAt: now }),
+                      ...s.bibleReadingPlans,
+                    ],
+                  }
             case 'scheda-ministero':
               return s.ministryCards.some((c) => c.id === entry.item.id)
                 ? { trash }

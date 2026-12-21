@@ -80,6 +80,43 @@ function startsLowercase(text: string): boolean {
  * Restituisce anche gli indici originali confluiti in ogni voce, così le
  * liste parallele (es. obiettivi fatti) restano allineate.
  */
+/**
+ * Come cleanSavedGuideLines, ma le righe vuote restano al loro posto:
+ * una riga vuota aggiunta a mano (es. «Aggiungi obiettivo» non ancora
+ * scritto, o un obiettivo svuotato) non sparisce in silenzio al
+ * salvataggio o alla riapertura. Per toglierla serve «Elimina».
+ */
+export function cleanSavedGuideLinesPreservingEmpty(lines: string[]): {
+  lines: string[]
+  sources: number[][]
+} {
+  const out: string[] = []
+  const sources: number[][] = []
+  let run: string[] = []
+  let runStart = 0
+  const flushRun = () => {
+    if (!run.length) return
+    const cleaned = cleanSavedGuideLines(run)
+    cleaned.lines.forEach((line, i) => {
+      out.push(line)
+      sources.push(cleaned.sources[i].map((index) => runStart + index))
+    })
+    run = []
+  }
+  lines.forEach((raw, index) => {
+    if (!String(raw || '').trim()) {
+      flushRun()
+      out.push('')
+      sources.push([index])
+      return
+    }
+    if (!run.length) runStart = index
+    run.push(raw)
+  })
+  flushRun()
+  return { lines: out, sources }
+}
+
 export function cleanSavedGuideLines(lines: string[]): { lines: string[]; sources: number[][] } {
   const out: string[] = []
   const sources: number[][] = []

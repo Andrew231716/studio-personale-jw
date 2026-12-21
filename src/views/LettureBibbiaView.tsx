@@ -268,15 +268,16 @@ export function LettureBibbiaView() {
   async function removePlan(plan: BibleReadingPlan) {
     const ok = await confirmInApp({
       title: 'Eliminare questo percorso?',
-      message: `«${plan.title}» verrà eliminato, con riflessioni e progressi di lettura. Subito dopo potrai annullare per qualche secondo.`,
+      message: `«${plan.title}» va nel Cestino (Impostazioni → I tuoi dati → Cestino) per 30 giorni, con riflessioni e progressi di lettura: da lì puoi ripristinarlo. Subito dopo puoi anche annullare.`,
       confirmLabel: 'Elimina percorso',
       danger: true,
     })
     if (!ok) return
-    const snapshot = { bibleReadingPlans: useAppStore.getState().bibleReadingPlans }
+    const before = useAppStore.getState()
+    const snapshot = { bibleReadingPlans: before.bibleReadingPlans, trash: before.trash }
     removeBiblePlan(plan.id)
     if (activeId === plan.id) setActiveId(null)
-    setPlanMsg(`Percorso «${plan.title}» eliminato.`)
+    setPlanMsg(`Percorso «${plan.title}» eliminato: resta nel Cestino per 30 giorni.`)
     showUndoToast(`Percorso «${plan.title}» eliminato.`, () =>
       useAppStore.setState(snapshot),
     )

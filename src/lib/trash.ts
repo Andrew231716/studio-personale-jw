@@ -1,5 +1,6 @@
 import { uid } from './id'
 import type {
+  BibleReadingPlan,
   DecisionItem,
   DiscourseNote,
   MinistryConversationCard,
@@ -37,6 +38,14 @@ export type TrashItem =
   | { id: string; kind: 'percorso'; title: string; deletedAt: string; item: StudyPath }
   | {
       id: string
+      kind: 'lettura'
+      title: string
+      deletedAt: string
+      /** Percorso di lettura Bibbia intero: riflessioni e progressi inclusi. */
+      item: BibleReadingPlan
+    }
+  | {
+      id: string
       kind: 'scheda-ministero'
       title: string
       deletedAt: string
@@ -51,6 +60,7 @@ export const TRASH_KIND_LABELS: Record<TrashItem['kind'], string> = {
   sessione: 'Studio nel Diario',
   'scheda-ministero': 'Scheda conversazione',
   percorso: 'Percorso di studio',
+  lettura: 'Percorso di lettura Bibbia',
 }
 
 function titleOf(value: unknown, fallback: string): string {
@@ -128,6 +138,16 @@ export function trashMinistryCard(
   }
 }
 
+export function trashBibleReadingPlan(item: BibleReadingPlan, now = new Date()): TrashItem {
+  return {
+    id: uid('trash'),
+    kind: 'lettura',
+    title: titleOf(item.title, 'Percorso di lettura Bibbia'),
+    deletedAt: now.toISOString(),
+    item,
+  }
+}
+
 export function trashStudyPath(item: StudyPath, now = new Date()): TrashItem {
   return { id: uid('trash'), kind: 'percorso', title: titleOf(item.title, 'Percorso di studio'), deletedAt: now.toISOString(), item }
 }
@@ -159,6 +179,7 @@ const KINDS = new Set([
   'sessione',
   'scheda-ministero',
   'percorso',
+  'lettura',
 ])
 
 /**

@@ -846,6 +846,12 @@ export function StudioView() {
               «Raggiunto» quando lo completi.
             </p>
           )}
+          {topic.objectives.length > 0 && (
+            <p className="muted" style={{ margin: '0 0 0.65rem' }}>
+              Se svuoti un obiettivo, la riga resta vuota: per toglierla usa
+              «Elimina obiettivo» (puoi annullare subito dopo).
+            </p>
+          )}
           <div className="stack">
             {topic.objectives.map((obj, idx) => (
               <div key={`obj-${idx}`} id={`notebook-objective-${idx}`} className="stack">

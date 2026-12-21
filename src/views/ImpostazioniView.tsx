@@ -3,7 +3,11 @@ import { Bell, BookOpen, Download, Square, Upload } from 'lucide-react'
 import { SyncSimplePanel } from '../components/SyncSimplePanel'
 import { TrashPanel } from '../components/TrashPanel'
 import {
+  EMPTY_BACKUP_MESSAGE,
   applyBackup,
+  backupItemCount,
+  buildBackup,
+  describeBackupContents,
   getLastBackupAt,
   mergeBackup,
   readBackupFile,
@@ -23,6 +27,7 @@ import {
 import { AI_PROVIDER_OPTIONS, GEMINI_MODEL_OPTIONS, probeAiEngine, supportedGeminiModel } from '../lib/ai'
 import { parseKeysText } from '../lib/aiKeys'
 import { clearAppState } from '../lib/appStorage'
+import { clearAllLocalData } from '../lib/clearAllLocalData'
 import { estimateTranscribeCapacity } from '../lib/transcribeCapacity'
 import { NARRATION_VOICES } from '../lib/speechNarration'
 import type {
@@ -160,10 +165,23 @@ export function ImpostazioniView() {
       const when = backup.exportedAt
         ? new Date(backup.exportedAt).toLocaleString('it-IT')
         : 'data sconosciuta'
+      // Una copia vuota non sostituisce (e non unisce) niente: prima
+      // azzerava tutto senza dire che conteneva 0 elementi.
+      if (backupItemCount(backup) === 0) {
+        setBackupMsg(EMPTY_BACKUP_MESSAGE)
+        return
+      }
+      const contents = describeBackupContents(backup)
       if (importMode === 'replace') {
+        const current = buildBackup()
+        const currentCount = backupItemCount(current)
+        const currentText =
+          currentCount === 0
+            ? 'Su questo dispositivo ora non ci sono elementi salvati.'
+            : `Su questo dispositivo ora ci sono ${currentCount} elementi: ${describeBackupContents(current).replace(/^Contiene \d+ elementi?: /, '')} Verranno cancellati e sostituiti con quelli della copia.`
         const ok = await confirmInApp({
           title: 'Sostituire tutti i dati?',
-          message: `I dati di questo dispositivo verranno cancellati e sostituiti con la copia di sicurezza del ${when}. Questa azione non si può annullare.`,
+          message: `Copia di sicurezza del ${when}. ${contents} ${currentText} Questa azione non si può annullare.`,
           confirmLabel: 'Sostituisci',
           danger: true,
         })
@@ -176,7 +194,7 @@ export function ImpostazioniView() {
       } else {
         const ok = await confirmInApp({
           title: 'Unire la copia di sicurezza ai tuoi dati?',
-          message: `La copia di sicurezza del ${when} verrà unita ai dati di questo dispositivo. Se un elemento è presente in entrambi, resta la versione più recente.`,
+          message: `Copia di sicurezza del ${when}. ${contents} Verrà unita ai dati di questo dispositivo, senza cancellare niente. Se un elemento è presente in entrambi, resta la versione più recente.`,
           confirmLabel: 'Unisci',
         })
         if (!ok) {
@@ -670,19 +688,16 @@ export function ImpostazioniView() {
               onClick={async () => {
                 const ok = await confirmInApp({
                   title: 'Cancellare tutti i dati locali?',
-                  message: 'Studi, diario, decisioni e impostazioni di questo dispositivo verranno cancellati. Non si può annullare: se ti serve, prima salva una copia di sicurezza.',
+                  message: 'Verrà cancellato tutto ciò che l’app tiene su questo dispositivo: studi, Quaderno, diario, decisioni, Cestino, versioni salvate, registrazioni audio dei discorsi, Bibbia scaricata, impostazioni e chiavi inserite. Non si può annullare: se ti serve, prima salva una copia di sicurezza in un file. Le copie già sincronizzate su altri dispositivi o iCloud non vengono toccate.',
                   confirmLabel: 'Cancella tutto',
                   danger: true,
                 })
                 if (!ok) return
                 void (async () => {
-                  await clearOfflineBible()
-                  await clearAppState('studio-personale-jw-v1')
-                  localStorage.removeItem('jw-studio-bible-verse-cache-v2')
-                  localStorage.removeItem('jw-studio-bible-chapter-cache-v1')
-                  for (const key of Object.keys(localStorage)) {
-                    if (key.startsWith('jw-studio-bible-')) localStorage.removeItem(key)
-                  }
+                  await clearOfflineBible().catch(() => undefined)
+                  await clearAllLocalData({
+                    clearMainState: () => clearAppState('studio-personale-jw-v1'),
+                  })
                   window.location.reload()
                 })()
               }}
@@ -690,7 +705,8 @@ export function ImpostazioniView() {
               Cancella tutti i dati locali
             </button>
             <p className="muted" style={{ margin: '0.55rem 0 0' }}>
-              Cancella anche la Bibbia scaricata e le copie salvate su questo dispositivo.
+              Cancella anche il Cestino, le versioni salvate, le registrazioni
+              audio dei discorsi e la Bibbia scaricata su questo dispositivo.
             </p>
           </section>
         </div>

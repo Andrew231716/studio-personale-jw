@@ -104,10 +104,19 @@ export function normalizeJwItalianList(items: string[]): string[] {
     .filter((s) => s.length > 0 && !isSectionHeading(s))
 }
 
+/**
+ * True solo se la riga è SOLO un'intestazione («OBIETTIVI», «Obiettivi:»,
+ * «## Domande»). Una frase vera che inizia con quella parola («Obiettivi
+ * per questa settimana: pregare con calma») NON è un'intestazione e non
+ * deve mai sparire: è un appunto scritto a mano.
+ */
 export function isSectionHeading(line: string): boolean {
-  return /^(TITOLO|RIASSUNTO|OBIETTIVI|RIFLESSIONI|DOMANDE|PRATICHE)\b/i.test(
-    line.replace(/[*#:]+/g, '').trim(),
-  )
+  const plain = line
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/[*_`]+/g, '')
+    .replace(/[:：.\s]+$/, '')
+    .trim()
+  return /^(TITOLO|RIASSUNTO|OBIETTIVI|RIFLESSIONI|DOMANDE|PRATICHE)$/i.test(plain)
 }
 
 /** Nota da includere nei prompt di sistema. */

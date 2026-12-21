@@ -107,9 +107,11 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
               })
               if (!ok) return
             }
-            const next = await saveVersion()
-            setVersions(next)
-            setMessage('Copia salvata. La trovi in questa lista.')
+            const result = await saveVersion()
+            setVersions(result.versions)
+            // «Copia salvata» solo se la scrittura è stata verificata:
+            // a spazio pieno arriva il messaggio onesto di errore.
+            setMessage(result.message)
           }}
         >
           Salva una copia adesso
@@ -138,7 +140,15 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
                     className="btn discreto danger small"
                     type="button"
                     aria-label={`Elimina la copia ${version.label}`}
-                    onClick={() => setVersions(deleteVersion(version.id))}
+                    onClick={() => {
+                      const next = deleteVersion(version.id)
+                      setVersions(next)
+                      setMessage(
+                        next.some((saved) => saved.id === version.id)
+                          ? 'Non sono riuscito a eliminare questa copia: è ancora in lista. Riprova tra poco.'
+                          : 'Copia eliminata.',
+                      )
+                    }}
                   >
                     Elimina copia
                   </button>
