@@ -16,6 +16,7 @@ import {
   type JwSearchMode,
 } from '../lib/jwSearchState'
 import { BusyStatus } from './WorkStatus'
+import { decodeHtmlEntities } from '../lib/htmlText'
 import { ShowMoreButton } from './ShowMoreButton'
 import { pageOf } from '../lib/listPage'
 
@@ -156,7 +157,7 @@ export function JwSearch({
   function saveForLater(result: JwResult) {
     const res = toResource(result)
     const saved = saveResource(res, query.trim() || undefined)
-    setToast(saved ? `Salvato per dopo: ${result.title}` : 'Già presente in Da leggere')
+    setToast(saved ? `Salvato per dopo: ${decodeHtmlEntities(result.title)}` : 'Già presente in Da leggere')
   }
 
   function saveCurrentSearch() {
@@ -347,17 +348,17 @@ export function JwSearch({
                     return (
                       <div className="list-item" key={`${sec.id}-${r.id}-${r.url}`}>
                         <div className="row" style={{ justifyContent: 'space-between' }}>
-                          <strong>{r.title}</strong>
+                          <strong>{decodeHtmlEntities(r.title)}</strong>
                           <span className="badge">{kindLabel(r.kind)}</span>
                         </div>
                         {r.context && (
                           <p className="muted result-context" style={{ margin: 0 }}>
-                            {r.context}
+                            {decodeHtmlEntities(r.context)}
                           </p>
                         )}
                         {r.snippet && (
                           <p className="muted" style={{ margin: 0 }}>
-                            {r.snippet}
+                            {decodeHtmlEntities(r.snippet)}
                           </p>
                         )}
                         <JwOpenButtons

@@ -72,10 +72,11 @@ export function DiscourseTrialPanel({ note, sections, recordings }: {
   }
 
   return (
-    <section className="panel discourse-side-compact">
+    <section className="panel discourse-side-compact" id="prova-con-timer">
       <h3><Timer size={16} /> Prova con timer</h3>
       <p className="muted" style={{ marginTop: 0 }}>
-        Prova il discorso blocco per blocco. Alla fine vedi durata, ritmo e un consiglio gentile, senza voti.
+        L’unico timer della prova: provalo blocco per blocco e alla fine la
+        prova viene salvata, con durata, ritmo e un consiglio gentile, senza voti.
         {!hasObjective &&
           ' Senza obiettivo: vedrai solo quanto è durata la prova e il ritmo, senza confronti con un obiettivo.'}
       </p>

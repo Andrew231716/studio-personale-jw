@@ -41,6 +41,10 @@ import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus } from '../components/WorkStatus'
 import { ShowMoreButton } from '../components/ShowMoreButton'
 import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
+import { CopyTextButton } from '../components/CopyTextButton'
+import { ShareTextButton } from '../components/ShareTextButton'
+import { buildMinistryNoteText } from '../lib/ministryCardText'
+import { decodeHtmlEntities } from '../lib/htmlText'
 
 
 export function MinisteroView() {
@@ -554,6 +558,31 @@ export function MinisteroView() {
                   <button className="btn secondary" type="button" onClick={saveAsStudy} disabled={editing}>
                     <NotebookPen size={14} /> Salva nel Quaderno
                   </button>
+                  <CopyTextButton
+                    label="Copia scheda"
+                    className="btn secondary"
+                    text={() =>
+                      buildMinistryNoteText({
+                        title: ministryDisplayTitle(active.title, active.topic || 'Nota visita'),
+                        content: active.content,
+                        sourceTitle: active.sourceTitle,
+                        sourceUrl: active.sourceUrl,
+                      })
+                    }
+                  />
+                  <ShareTextButton
+                    label="Condividi"
+                    title={ministryDisplayTitle(active.title, active.topic || 'Nota visita')}
+                    filename="nota-visita.txt"
+                    text={() =>
+                      buildMinistryNoteText({
+                        title: ministryDisplayTitle(active.title, active.topic || 'Nota visita'),
+                        content: active.content,
+                        sourceTitle: active.sourceTitle,
+                        sourceUrl: active.sourceUrl,
+                      })
+                    }
+                  />
                   <AltroMenu ariaLabel="Altro: altre azioni per questa scheda">
                     <button
                       type="button"
@@ -749,7 +778,7 @@ export function MinisteroView() {
           <div className="list">
             {pageOf(articles, visibleArticles).visible.map((a) => (
               <div className="list-item" key={a.id + a.url}>
-                <strong>{a.title}</strong>
+                <strong>{decodeHtmlEntities(a.title)}</strong>
                 {(a.context || a.snippet) && (
                   <p className="muted" style={{ margin: '0.25rem 0' }}>
                     {[a.context, a.snippet].filter(Boolean).join(' — ').slice(0, 160)}
@@ -844,7 +873,7 @@ export function MinisteroView() {
                     />
                   )}
                   <div style={{ flex: 1 }}>
-                    <strong>{v.title}</strong>
+                    <strong>{decodeHtmlEntities(v.title)}</strong>
                     {v.description && (
                       <p className="muted" style={{ margin: '0.25rem 0' }}>
                         {v.description.slice(0, 140)}

@@ -14,6 +14,7 @@ import {
   scoreThemeMatch,
 } from './jwThemeSearch'
 import { formatTranscriptWithTimestamps, parseVtt, type VttCue } from './vtt'
+import { decodeHtmlEntities, stripHtmlText } from './htmlText'
 
 let cachedToken = ''
 let tokenFetchedAt = 0
@@ -123,7 +124,8 @@ function uidFallback() {
 }
 
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  // Anche le entità: «Romani&nbsp;9:2» deve leggersi «Romani 9:2».
+  return stripHtmlText(html)
 }
 
 export type JwSearchFilter =
@@ -156,6 +158,10 @@ export async function searchJw(
 /**
  * Ricerca approfondita: più query tematiche + filtri del sito (anche Bibbia),
  * punteggio stretto sul tema dell’utente e risultati divisi per sezione.
+ * Garanzia: include sempre tutti i risultati della ricerca semplice
+ * («Tutto il sito» con le parole esatte dell’utente), così approfondita
+ * non trova mai meno della semplice. Il punteggio ordina e aggiunge
+ * risultati attinenti dalle altre query, non toglie quelli di base.
  */
 export async function searchJwDeep(
   userText: string,
@@ -170,7 +176,8 @@ export async function searchJwDeep(
 ): Promise<JwDeepSearchResult> {
   const language = opts.language || 'I'
   const scriptureQuery = looksLikeScriptureQuery(userText)
-  const filters = opts.filters || [
+  const explicitFilters = opts.filters
+  const filters = explicitFilters || [
     'publications',
     'videos',
     'indexes',
@@ -185,16 +192,28 @@ export async function searchJwDeep(
     return { sections: [], flat: [], queriesUsed: [], themeTokens: [] }
   }
 
-  // Per riferimenti tipo «Proverbi 3:5» privilegia la query originale sulla Bibbia
-  const searchQueries = scriptureQuery
-    ? [userText.trim(), ...queries.filter((q) => q.toLowerCase() !== userText.trim().toLowerCase())]
-    : queries
+  // Le parole esatte dell’utente vanno sempre cercate per prime: sono
+  // la base della ricerca semplice, che l’approfondita deve contenere.
+  const exactQuery = userText.trim()
+  const searchQueries = [
+    exactQuery,
+    ...queries.filter((q) => q.toLowerCase() !== exactQuery.toLowerCase()),
+  ]
 
   let attempted = 0
   let failed = 0
   let lastError: unknown = null
-  const jobs = searchQueries.flatMap((q) =>
-    filters.map(async (filter) => {
+  const baseKeys = new Set<string>()
+  const jobs = searchQueries.flatMap((q) => {
+    // Senza filtri espliciti, la query esatta cerca anche in «Tutto il
+    // sito» (il filtro della ricerca semplice): prima mancava, e con
+    // il punteggio stretto restavano 4 risultati dove la semplice ne
+    // trovava molti.
+    const queryFilters =
+      q === exactQuery && !explicitFilters
+        ? Array.from(new Set<JwSearchFilter>(['all', ...filters]))
+        : filters
+    return queryFilters.map(async (filter) => {
       try {
         // Su query non scritturali, evita di moltiplicare ricerche bible su ogni variante
         if (filter === 'bible' && !scriptureQuery && q !== searchQueries[0]) {
@@ -202,6 +221,11 @@ export async function searchJwDeep(
         }
         attempted += 1
         const rows = await searchJw(q, { language, filter })
+        if (q === exactQuery && filter === 'all') {
+          for (const row of rows) {
+            baseKeys.add(`${row.docid || ''}|${row.lank || ''}|${row.url}`)
+          }
+        }
         return rows.map((r) => ({
           ...r,
           themeScore: scoreThemeMatch(r, themeTokens, q, userTokens),
@@ -212,8 +236,8 @@ export async function searchJwDeep(
         lastError = error
         return [] as JwResult[]
       }
-    }),
-  )
+    })
+  })
 
   const batches = await Promise.all(jobs)
   // Offline o jw.org giù non è «nessun risultato»: se ogni ricerca è
@@ -263,8 +287,11 @@ export async function searchJwDeep(
   }
 
   const minScore = opts.minThemeScore ?? (scriptureQuery ? 2.5 : 4.5)
+  const isBase = (r: JwResult) =>
+    baseKeys.has(`${r.docid || ''}|${r.lank || ''}|${r.url}`)
   let flat = Array.from(byKey.values())
     .filter((r) => {
+      if (isBase(r)) return true
       const score = r.themeScore || 0
       if (score >= minScore) return true
       if (r.rank !== undefined && r.rank <= 2 && score >= 2) return true
@@ -279,7 +306,7 @@ export async function searchJwDeep(
   // Fallback cauto: pochi risultati ma comunque attinenti (score >= 2), non i primi 40 a caso
   if (flat.length < 4) {
     flat = Array.from(byKey.values())
-      .filter((r) => (r.themeScore || 0) >= 2)
+      .filter((r) => isBase(r) || (r.themeScore || 0) >= 2)
       .sort(
         (a, b) =>
           (b.themeScore || 0) - (a.themeScore || 0) || (a.rank || 99) - (b.rank || 99),
@@ -288,10 +315,18 @@ export async function searchJwDeep(
   }
 
   const perSection = opts.perSection ?? (scriptureQuery ? 10 : 6)
-  const sections = groupResultsBySection(flat).map((s) => ({
-    ...s,
-    items: s.items.slice(0, perSection),
-  }))
+  const sections = groupResultsBySection(flat).map((s) => {
+    // Il tetto per sezione vale per i risultati aggiunti dalle query
+    // tematiche: quelli della ricerca semplice restano tutti, altrimenti
+    // il tetto potrebbe di nuovo far trovare meno alla approfondita.
+    let extras = 0
+    const items = s.items.filter((item) => {
+      if (isBase(item)) return true
+      extras += 1
+      return extras <= perSection
+    })
+    return { ...s, items }
+  })
   const cappedFlat = sections.flatMap((s) => s.items)
 
   return {
@@ -358,8 +393,8 @@ function mapMediaItem(m: Record<string, unknown>, language: string): JwMediaDeta
     buildJwLibraryShareLink({ lank: naturalKey, wtlocale: language }, language) ||
     `https://www.jw.org/finder?srcid=jwlshare&wtlocale=${language}&lank=${encodeURIComponent(naturalKey)}`
   return {
-    title: String(m.title || ''),
-    description: String(m.description || ''),
+    title: decodeHtmlEntities(String(m.title || '')),
+    description: decodeHtmlEntities(String(m.description || '')),
     lank: naturalKey,
     duration: String(m.durationFormattedMinSec || m.durationFormattedHHMM || ''),
     image,
