@@ -21,6 +21,17 @@ export interface CalmPalette {
   onPrimary: string
   /** Testo sopra il colore accento. */
   onAccent: string
+  /**
+   * Colore principale usato come TESTO su sfondo/scheda del tema
+   * (link, discreto, chip, titoli piccoli). Separato da `primary`,
+   * che è uno sfondo per pulsanti pieni: in Scuro/serale `primary`
+   * come testo starebbe sotto 4.5:1, questo no (Pacchetto 4).
+   */
+  primaryText: string
+  /** Testo di errore/pericolo leggibile su sfondo e scheda del tema. */
+  dangerText: string
+  /** Testo di avviso (scadenze) leggibile su sfondo e scheda del tema. */
+  warningText: string
 }
 
 export interface CalmTheme {
@@ -46,6 +57,9 @@ export const CALM_THEMES: CalmTheme[] = [
       muted: '#4A5D55',
       onPrimary: '#FFFFFF',
       onAccent: '#FFFFFF',
+      primaryText: '#14524B',
+      dangerText: '#8B2E2E',
+      warningText: '#7A4D0F',
     },
   },
   {
@@ -62,6 +76,9 @@ export const CALM_THEMES: CalmTheme[] = [
       muted: '#66563F',
       onPrimary: '#FFFFFF',
       onAccent: '#FFFFFF',
+      primaryText: '#7C4F16',
+      dangerText: '#8B2E2E',
+      warningText: '#7A4D0F',
     },
   },
   {
@@ -78,6 +95,9 @@ export const CALM_THEMES: CalmTheme[] = [
       muted: '#B7C4BC',
       onPrimary: '#FFFFFF',
       onAccent: '#FFFFFF',
+      primaryText: '#8FD0BE',
+      dangerText: '#F0A49A',
+      warningText: '#E8C47C',
     },
   },
 ]
@@ -93,6 +113,9 @@ export const EVENING_PALETTE: CalmPalette = {
   muted: '#C4B79E',
   onPrimary: '#FFFFFF',
   onAccent: '#1D2A22',
+  primaryText: '#D9B36C',
+  dangerText: '#F0A49A',
+  warningText: '#E8C47C',
 }
 
 export function calmTheme(id: CalmThemeId): CalmTheme {

@@ -115,7 +115,12 @@ test('7. Nomi chiari: «Da leggere» ovunque, chiavi interne invariate', () => {
 
 test('8. Spazi e titoli: sistema calmo, solo variabili dei temi', () => {
   const css = read('src/index.css')
-  const block = css.slice(css.indexOf('Semplificazioni quick win 3-8'))
+  // Solo il blocco quick win: i pacchetti successivi (es. Pacchetto 4
+  // «Scuro leggibile») hanno i loro test di contrasto dedicati.
+  const block = css.slice(
+    css.indexOf('Semplificazioni quick win 3-8'),
+    css.indexOf('Pacchetto 4 «Scuro leggibile ovunque»'),
+  )
   assert.ok(block.includes('.page-title'), 'titolo sezione grande')
   assert.ok(block.includes('clamp(2rem, 6vw, 2.6rem)'), 'titolo grande ma leggibile')
   assert.ok(block.includes('.settings-entry'), 'righe elenco Impostazioni')
