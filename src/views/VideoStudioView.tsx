@@ -98,6 +98,7 @@ export function VideoStudioView() {
     if (searchLanding?.kind !== 'video') return
     setPhase('pick')
     setResultsOpen(true)
+    setVisibleSaved(Number.MAX_SAFE_INTEGER)
   }, [searchLanding])
 
   async function loadLatest() {

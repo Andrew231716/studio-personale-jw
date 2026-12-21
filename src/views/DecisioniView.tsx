@@ -71,6 +71,7 @@ export function DecisioniView() {
   const createTopic = useAppStore((s) => s.createTopic)
   const setActiveTopic = useAppStore((s) => s.setActiveTopic)
   const setView = useAppStore((s) => s.setView)
+  const searchLanding = useAppStore((s) => s.searchLanding)
   const language = useAppStore((s) => s.settings.language)
   const [title, setTitle] = useState('')
   const [scale, setScale] = useState<'piccola' | 'grande'>('piccola')
@@ -112,6 +113,18 @@ export function DecisioniView() {
     () => decisions.find((d) => d.id === activeDecisionId) || decisions[0] || null,
     [decisions, activeDecisionId],
   )
+
+  // Dalla ricerca globale: apri il passo dove sta il contenuto cercato.
+  const [handledLanding, setHandledLanding] = useState<string | null>(null)
+  if (
+    searchLanding?.kind === 'decisione' &&
+    searchLanding.decisionStep &&
+    searchLanding.request !== handledLanding
+  ) {
+    setHandledLanding(searchLanding.request)
+    setStepPick({ decisionId: searchLanding.id, step: searchLanding.decisionStep })
+    setVisibleDecisions(Number.MAX_SAFE_INTEGER)
+  }
 
   useEffect(() => {
     setLuciditySources([])
@@ -636,7 +649,7 @@ export function DecisioniView() {
               {failedAction?.area === 'export' && (
                 <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={Boolean(exportBusy)} />
               )}
-              <SavedNote />
+              <SavedNote text="I campi di testo si salvano con «Salva» quando li chiudi (se chiudi senza salvare, ti chiedo prima cosa farne). Gli altri campi si salvano mentre li cambi." />
             </div>
             {isDecided && step === 'conclusione' && (
               <>

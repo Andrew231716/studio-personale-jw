@@ -32,7 +32,13 @@ import { BrandLogo } from './components/BrandLogo'
 import { InAppReminders } from './components/InAppReminders'
 import { StudySearch } from './components/StudySearch'
 import { SessionStartDialog } from './components/SessionStartDialog'
-import { landingForResult, landingMessage } from './lib/searchLanding'
+import {
+  decisionStepFor,
+  landingForResult,
+  landingMessage,
+  notebookLandingFor,
+  readingTabFor,
+} from './lib/searchLanding'
 import type { StudySearchResult } from './lib/studySearch'
 import { resolveEvening } from './lib/eveningMode'
 import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes'
@@ -227,8 +233,35 @@ export default function App() {
       `landing-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     )
     const state = useAppStore.getState()
-    if (result.kind === 'quaderno') state.openNotebookTopic(result.id)
-    else if (result.kind === 'decisione') state.setActiveDecision(result.id)
+    if (result.kind === 'quaderno') {
+      const topic = state.topics.find((item) => item.id === result.id)
+      if (topic && topic.status !== 'completato') {
+        // Scheda giusta e voce evidenziata: il contenuto cercato si vede,
+        // non resta nascosto nella scheda ricordata.
+        const spot = notebookLandingFor(topic, result.matchedText)
+        landing.notebookTab = spot.tab
+        landing.targetId = spot.targetId
+        landing.viewLabel = `Quaderno · ${spot.tabLabel}`
+        state.openNotebookTopic(result.id, spot.tab)
+      } else {
+        state.openNotebookTopic(result.id)
+      }
+    } else if (result.kind === 'decisione') {
+      const decision = state.decisions.find((item) => item.id === result.id)
+      if (decision) {
+        const spot = decisionStepFor(decision, result.matchedText)
+        landing.decisionStep = spot.step
+        landing.viewLabel = `Decisioni · ${spot.stepLabel}`
+      }
+      state.setActiveDecision(result.id)
+    } else if (result.kind === 'lettura') {
+      const plan = state.bibleReadingPlans.find((item) => item.id === result.id)
+      if (plan) {
+        landing.readingTab = readingTabFor(plan, result.matchedText)
+        landing.viewLabel =
+          landing.readingTab === 'piano' ? 'Letture Bibbia · Piano' : 'Letture Bibbia · Leggi'
+      }
+    }
     else if (result.kind === 'obiettivo' && result.decisionId) {
       state.setActiveDecision(result.decisionId)
     } else if (result.kind === 'discorso') state.setActiveDiscourse(result.id)

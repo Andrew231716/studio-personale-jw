@@ -40,6 +40,10 @@ export type StudySearchResult = {
   ministryKind?: 'scheda' | 'nota'
   /** Solo Obiettivi: decisione a cui appartiene l'obiettivo. */
   decisionId?: string
+  /** Anteprima breve per l'elenco risultati. */
+  preview?: string
+  /** Testo intero che ha combaciato: serve ad atterrare sulla scheda giusta. */
+  matchedText?: string
 }
 
 export function indexStudies(data: {
@@ -235,10 +239,23 @@ export function findStudies(
       : words.every((word) => normalized.includes(word))
     if (!matches) return []
 
+    // Il testo combaciato guida l'atterraggio (scheda/passo giusti):
+    // preferisci quello con TUTTE le parole cercate, non il primo con una.
     const match = words.length
-      ? item.texts.find((line) => words.some((word) => normalize(line).includes(word)))
+      ? item.texts.find((line) => words.every((word) => normalize(line).includes(word))) ||
+        item.texts
+          .map((line) => ({
+            line,
+            hits: words.filter((word) => normalize(line).includes(word)).length,
+          }))
+          .filter((entry) => entry.hits > 0)
+          .sort((a, b) => b.hits - a.hits)[0]?.line
       : undefined
     const preview = (match || item.texts.find((line) => line?.trim()) || '').trim()
-    return [{ ...item, preview: preview.length > 180 ? `${preview.slice(0, 177)}…` : preview }]
+    return [{
+      ...item,
+      preview: preview.length > 180 ? `${preview.slice(0, 177)}…` : preview,
+      matchedText: match || item.title,
+    }]
   })
 }
