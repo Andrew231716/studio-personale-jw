@@ -15,7 +15,13 @@ import { exportSummaryEpub, exportSummaryPdf } from '../lib/exportStudy'
 import { reviseSummaryForExport } from '../lib/exportRevise'
 import { uid } from '../lib/id'
 import { statusLabel } from '../lib/studyFlow'
-import { buildStudySummary, type StudySummary } from '../lib/studySummary'
+import {
+  buildStudySummary,
+  stripPrivateFromSummary,
+  summaryPrivateParts,
+  type StudySummary,
+} from '../lib/studySummary'
+import { ExportAiConsent } from '../components/AiSendNotice'
 import type { SummaryPeriod } from '../types'
 import { useAppStore } from '../store/useAppStore'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
@@ -59,6 +65,10 @@ export function DiarioView() {
   const [showExport, setShowExport] = useState(false)
   const [showStats, setShowStats] = useState(false)
   const [failedExport, setFailedExport] = useState<{ message: string; retry: () => void } | null>(null)
+  // Privacy riepilogo: privato fuori dal file, salvo scelta esplicita.
+  const [includePrivate, setIncludePrivate] = useState(false)
+  // Revisione AI del file: solo con consenso esplicito, di partenza spento.
+  const [exportAiConsent, setExportAiConsent] = useState(false)
   // Mesi richiudibili: di partenza è aperto solo il mese più recente,
   // così il Diario non disegna tutte le sessioni insieme.
   const [openMonths, setOpenMonths] = useState<string[] | null>(null)
@@ -194,15 +204,22 @@ export function DiarioView() {
     if (busy) return
     setBusy(kind)
     setFailedExport(null)
-    setMessage('Preparo il file: se serve sistemo grammatica e parole solo nel file, i tuoi dati restano come hai scritto…')
+    setMessage('Preparo il file sul telefono: i tuoi dati restano come hai scritto…')
     try {
-      // Revisione solo nella copia per il file: Diario, Quaderno e
-      // Decisioni salvati non vengono mai modificati dall'export.
-      const { summary: revised, meta } =
-        await reviseSummaryForExport(summary, 'riepilogo', language)
+      // Nel file va solo ciò che l'anteprima dichiara: senza la scelta
+      // esplicita le parti private restano fuori. Revisione solo nella
+      // copia per il file, e invio AI solo con consenso spuntato:
+      // Diario, Quaderno e Decisioni salvati non vengono mai modificati.
+      const forFile = includePrivate ? summary : stripPrivateFromSummary(summary)
+      const { summary: revised, meta } = await reviseSummaryForExport(
+        forFile,
+        'riepilogo',
+        language,
+        { aiConsent: exportAiConsent },
+      )
       const result = kind === 'pdf'
-        ? await exportSummaryPdf(revised)
-        : await exportSummaryEpub(revised)
+        ? await exportSummaryPdf(revised, { includePrivate })
+        : await exportSummaryEpub(revised, { includePrivate })
       setMessage(
         result.cancelled
           ? `${result.message} I tuoi dati restano come hai scritto.`
@@ -608,9 +625,11 @@ export function DiarioView() {
         <h2>Riepilogo in un unico file</h2>
         <p className="lede">
           Un documento chiaro da rileggere o condividere: sessioni, quaderno e decisioni del
-          periodo. Se serve, grammatica e parole vengono sistemate solo nel file: i tuoi
-          dati nell’app restano come hai scritto. Su iPhone scegli tu dove salvare il file;
-          se lo scarichi, lo trovi in File, nella cartella Download.
+          periodo. <strong>Le parti private restano fuori dal file</strong> (preghiera,
+          riflessioni e risposte personali, gratitudine, motivazioni oneste, analisi e
+          conclusioni personali delle decisioni), a meno che tu scelga qui sotto di
+          includerle. I tuoi dati nell’app restano come hai scritto. Su iPhone scegli tu
+          dove salvare il file; se lo scarichi, lo trovi in File, nella cartella Download.
         </p>
 
         <div className="grid-2">
@@ -637,13 +656,54 @@ export function DiarioView() {
           </div>
         </div>
 
-        <div className="list-item" style={{ marginBottom: '0.85rem' }}>
-          <strong>{summary.range.label}</strong>
-          <p className="muted" style={{ margin: 0 }}>
-            {summary.sessions.length} sessioni · {summary.totalMinutes} minuti ·{' '}
-            {summary.topics.length} argomenti collegati · {summary.decisions.length} decisioni
+        <div className="list-item" style={{ marginBottom: '0.85rem' }} aria-label="Anteprima del riepilogo">
+          <strong>Anteprima: {summary.range.label}</strong>
+          <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+            Nel file ci sarà: {summary.sessions.length}{' '}
+            {summary.sessions.length === 1 ? 'sessione' : 'sessioni'} · {summary.totalMinutes}{' '}
+            minuti · {summary.topics.length}{' '}
+            {summary.topics.length === 1 ? 'argomento collegato' : 'argomenti collegati'} ·{' '}
+            {summary.decisions.length} {summary.decisions.length === 1 ? 'decisione' : 'decisioni'},
+            con obiettivi, materiale, Scrittura, domande e pratiche.
+            {summaryPrivateParts(summary).length > 0 &&
+              (includePrivate
+                ? ` Hai scelto di includere anche: ${summaryPrivateParts(summary).join(', ')}.`
+                : ` Resta fuori dal file: ${summaryPrivateParts(summary).join(', ')}.`)}
           </p>
+          {summaryPrivateParts(summary).length > 0 && (
+            <div className="field" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+              <label
+                htmlFor="diario-include-private"
+                style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}
+              >
+                <input
+                  id="diario-include-private"
+                  type="checkbox"
+                  checked={includePrivate}
+                  onChange={(e) => setIncludePrivate(e.target.checked)}
+                  style={{ marginTop: 3, width: 20, height: 20, flexShrink: 0 }}
+                />
+                <span>
+                  <strong>Includi anche le parti private nel file</strong>
+                  <br />
+                  <span className="muted">
+                    Solo se lo vuoi tu: preghiera, riflessioni e risposte personali,
+                    gratitudine, motivazioni oneste, analisi e conclusioni personali
+                    entreranno nel file, che poi potresti condividere. Di partenza è
+                    spento e le parti private restano solo nell’app.
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
         </div>
+
+        <ExportAiConsent
+          id="diario-export-ai"
+          checked={exportAiConsent}
+          onChange={setExportAiConsent}
+          what={includePrivate ? 'il riepilogo, parti private incluse,' : 'il riepilogo senza le parti private'}
+        />
 
         <div className="row">
           <button

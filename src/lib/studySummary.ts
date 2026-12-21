@@ -39,6 +39,79 @@ export interface SummaryBlock {
   lists?: Array<{ title: string; items: string[] }>
 }
 
+/**
+ * Privacy del riepilogo condivisibile: di default le parti private
+ * (preghiera, riflessioni personali, risposte, gratitudine,
+ * motivazioni oneste, analisi personali, conclusioni personali)
+ * restano FUORI dal file. Entrano solo con scelta esplicita
+ * `includePrivate: true` (casella spuntata da Andrea nell'anteprima).
+ */
+export interface SummaryPrivacyOptions {
+  includePrivate?: boolean
+}
+
+/** Etichette semplici delle parti private presenti nei dati. */
+export function summaryPrivateParts(summary: StudySummary): string[] {
+  const parts = new Set<string>()
+  for (const s of summary.sessions) {
+    if (s.prayer?.trim()) parts.add('le preghiere delle sessioni')
+    if (s.highlight?.trim() || s.reflection?.trim()) parts.add('le tue riflessioni personali')
+    if (s.answer?.trim()) parts.add('le tue risposte alle domande')
+    if (s.gratitude?.trim()) parts.add('la gratitudine scritta nelle sessioni')
+  }
+  for (const t of summary.topics) {
+    if ((t.reflections || []).some((r) => r.response?.trim()))
+      parts.add('le tue riflessioni personali del Quaderno')
+    if ((t.questions || []).some((q) => q.answer?.trim()))
+      parts.add('le tue risposte alle domande del Quaderno')
+    if ((t.practices || []).some((pr) => pr.outcome?.trim()))
+      parts.add('come sono andate le prove pratiche')
+  }
+  for (const d of summary.decisions) {
+    if (d.honestMotivations?.trim()) parts.add('le tue motivazioni oneste')
+    if (d.prayerNotes?.trim()) parts.add('i tuoi appunti di preghiera')
+    if (d.aiElaboration?.trim() || d.lucidityAnalysis?.trim())
+      parts.add('le analisi personali delle decisioni')
+    if (d.conclusionsSummary?.trim() || d.conclusion?.trim())
+      parts.add('le conclusioni personali delle decisioni')
+  }
+  return [...parts]
+}
+
+/**
+ * Copia del riepilogo senza le parti private: è questa copia che va
+ * nel file (e, solo con consenso, alla revisione AI). I dati veri
+ * nell'app non vengono toccati.
+ */
+export function stripPrivateFromSummary(summary: StudySummary): StudySummary {
+  return {
+    ...summary,
+    sessions: summary.sessions.map((s) => ({
+      ...s,
+      prayer: '',
+      highlight: '',
+      reflection: '',
+      answer: '',
+      gratitude: '',
+    })),
+    topics: summary.topics.map((t) => ({
+      ...t,
+      reflections: (t.reflections || []).map((r) => ({ ...r, response: '' })),
+      questions: (t.questions || []).map((q) => ({ ...q, answer: '' })),
+      practices: (t.practices || []).map((pr) => ({ ...pr, outcome: '' })),
+    })),
+    decisions: summary.decisions.map((d) => ({
+      ...d,
+      honestMotivations: '',
+      prayerNotes: '',
+      aiElaboration: '',
+      lucidityAnalysis: '',
+      conclusionsSummary: '',
+      conclusion: '',
+    })),
+  }
+}
+
 function startOfDay(d: Date): Date {
   const x = new Date(d)
   x.setHours(0, 0, 0, 0)
@@ -253,7 +326,11 @@ function shortMaterial(title?: string, url?: string): string {
   return name || 'Materiale collegato'
 }
 
-export function buildSummaryBlocks(summary: StudySummary): SummaryBlock[] {
+export function buildSummaryBlocks(
+  summary: StudySummary,
+  options: SummaryPrivacyOptions = {},
+): SummaryBlock[] {
+  const includePrivate = options.includePrivate === true
   const blocks: SummaryBlock[] = []
 
   summary.sessions.forEach((s, i) => {
@@ -263,16 +340,18 @@ export function buildSummaryBlocks(summary: StudySummary): SummaryBlock[] {
       'Quando',
       `${new Date(s.completedAt).toLocaleString('it-IT')} · ${s.minutesSpent} min`,
     )
-    pushField(fields, 'Preghiera', s.prayer)
+    if (includePrivate) pushField(fields, 'Preghiera', s.prayer)
     pushField(fields, 'Obiettivo', s.goal)
     pushField(fields, 'Materiale', shortMaterial(s.resourceTitle, s.resourceUrl))
     pushField(fields, 'Scrittura', s.keyVerse)
-    pushField(fields, 'Cosa mi ha colpito', s.highlight)
-    pushField(fields, 'Riflessione', s.reflection)
+    if (includePrivate) {
+      pushField(fields, 'Cosa mi ha colpito', s.highlight)
+      pushField(fields, 'Riflessione', s.reflection)
+    }
     pushField(fields, 'Domanda', s.question)
-    pushField(fields, 'Risposta', s.answer)
+    if (includePrivate) pushField(fields, 'Risposta', s.answer)
     pushField(fields, 'Da praticare', s.practice)
-    pushField(fields, 'Gratitudine', s.gratitude)
+    if (includePrivate) pushField(fields, 'Gratitudine', s.gratitude)
 
     blocks.push({
       kind: 'session',
@@ -293,20 +372,28 @@ export function buildSummaryBlocks(summary: StudySummary): SummaryBlock[] {
       .filter((o) => o && !isSectionHeading(o))
     if (objectives.length) lists.push({ title: 'Obiettivi', items: objectives })
 
-    const reflections = (t.reflections || [])
-      .filter((r) => cleanExportText(r.response))
-      .map((r) => {
-        const prompt = cleanExportText(r.prompt)
-        const response = cleanExportText(r.response)
-        return prompt ? `${prompt}\n> ${response}` : response
-      })
+    // Le risposte di riflessione sono private: senza scelta esplicita
+    // la lista non entra nel file (come nella scheda condivisibile).
+    const reflections = includePrivate
+      ? (t.reflections || [])
+          .filter((r) => cleanExportText(r.response))
+          .map((r) => {
+            const prompt = cleanExportText(r.prompt)
+            const response = cleanExportText(r.response)
+            return prompt ? `${prompt}\n> ${response}` : response
+          })
+      : []
     if (reflections.length) lists.push({ title: 'Riflessioni', items: reflections })
 
     const questions = (t.questions || [])
-      .filter((q) => cleanExportText(q.question) || cleanExportText(q.answer))
+      .filter(
+        (q) =>
+          cleanExportText(q.question) ||
+          (includePrivate && cleanExportText(q.answer)),
+      )
       .map((q) => {
         const question = cleanExportText(q.question) || 'Domanda'
-        const answer = cleanExportText(q.answer)
+        const answer = includePrivate ? cleanExportText(q.answer) : ''
         return answer ? `${question}\n> ${answer}` : question
       })
     if (questions.length) lists.push({ title: 'Domande', items: questions })
@@ -315,7 +402,7 @@ export function buildSummaryBlocks(summary: StudySummary): SummaryBlock[] {
       .filter((p) => cleanExportText(p.action))
       .map((p) => {
         const action = cleanExportText(p.action)
-        const outcome = cleanExportText(p.outcome)
+        const outcome = includePrivate ? cleanExportText(p.outcome) : ''
         const tried = p.tried ? ' (fatta)' : ''
         return outcome ? `${action}${tried} > ${outcome}` : `${action}${tried}`
       })
@@ -336,13 +423,17 @@ export function buildSummaryBlocks(summary: StudySummary): SummaryBlock[] {
     const fields: SummaryField[] = []
     pushField(fields, 'Contesto', d.context)
     pushField(fields, 'Scelta', d.chosenDecision)
-    pushField(fields, 'Motivazioni', d.honestMotivations)
-    pushField(fields, 'Riassunto della decisione presa', d.conclusionsSummary)
+    if (includePrivate) {
+      pushField(fields, 'Motivazioni', d.honestMotivations)
+      pushField(fields, 'Riassunto della decisione presa', d.conclusionsSummary)
+    }
     pushField(fields, 'Passi e conseguenze', d.nextStepsPlan)
-    pushField(fields, 'Conclusione', d.conclusion)
-    pushField(fields, 'Elaborazione AI', d.aiElaboration)
-    pushField(fields, 'Preghiera', d.prayerNotes)
-    pushField(fields, 'Analisi di lucidità', d.lucidityAnalysis)
+    if (includePrivate) {
+      pushField(fields, 'Conclusione', d.conclusion)
+      pushField(fields, 'Elaborazione AI', d.aiElaboration)
+      pushField(fields, 'Preghiera', d.prayerNotes)
+      pushField(fields, 'Analisi di lucidità', d.lucidityAnalysis)
+    }
     const lists: SummaryBlock['lists'] = []
     const goals = (d.goals || [])
       .filter((g) => cleanExportText(g.title))
@@ -367,7 +458,10 @@ export function buildSummaryBlocks(summary: StudySummary): SummaryBlock[] {
   return blocks
 }
 
-export function summaryToPlainText(summary: StudySummary): string {
+export function summaryToPlainText(
+  summary: StudySummary,
+  options: SummaryPrivacyOptions = {},
+): string {
   const lines: string[] = [
     'JW Studio — Riepilogo studio personale',
     summary.range.label,
@@ -376,7 +470,7 @@ export function summaryToPlainText(summary: StudySummary): string {
     '',
   ]
 
-  const blocks = buildSummaryBlocks(summary)
+  const blocks = buildSummaryBlocks(summary, options)
   if (!blocks.length) {
     lines.push('Nessuno studio registrato in questo periodo.')
     return lines.join('\n')
@@ -417,8 +511,11 @@ function htmlParagraphs(value: string): string {
     .join('')
 }
 
-export function summaryToHtml(summary: StudySummary): string {
-  const blocks = buildSummaryBlocks(summary)
+export function summaryToHtml(
+  summary: StudySummary,
+  options: SummaryPrivacyOptions = {},
+): string {
+  const blocks = buildSummaryBlocks(summary, options)
   const parts: string[] = [
     `<header class="cover">`,
     `<p class="brand">JW Studio</p>`,

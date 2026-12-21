@@ -69,6 +69,40 @@ export interface StudioBackup {
   }
 }
 
+/**
+ * Impostazioni per la copia di sicurezza: SENZA segreti.
+ * Chiavi AI, chiave di sincronizzazione e token iCloud non entrano
+ * mai nel file: restano solo su questo dispositivo e, dopo un
+ * ripristino su un telefono nuovo, vanno reinseriti in Impostazioni.
+ * Il resto delle impostazioni (tema, lingua, motore AI scelto) resta.
+ */
+export function settingsForBackup(settings: AppSettings): AppSettings {
+  const stripAiKeys = <T extends object>(ai: T | undefined): T | undefined =>
+    ai
+      ? {
+          ...ai,
+          geminiApiKey: '',
+          geminiApiKeys: [],
+          groqApiKey: '',
+          groqApiKeys: [],
+          openRouterApiKey: '',
+          openRouterApiKeys: [],
+          apiKey: '',
+        }
+      : ai
+  return {
+    ...settings,
+    ai: stripAiKeys(settings.ai),
+    openAi: stripAiKeys(settings.openAi),
+    cloudSync: settings.cloudSync
+      ? { enabled: false, consent: false, syncKey: '' }
+      : settings.cloudSync,
+    iCloud: settings.iCloud
+      ? { ...settings.iCloud, enabled: false, apiToken: '' }
+      : settings.iCloud,
+  }
+}
+
 export function buildBackup(): StudioBackup {
   const s = useAppStore.getState()
   return {
@@ -76,7 +110,7 @@ export function buildBackup(): StudioBackup {
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     data: {
-      settings: s.settings,
+      settings: settingsForBackup(s.settings),
       topics: s.topics,
       decisions: s.decisions,
       activeTopicId: s.activeTopicId,

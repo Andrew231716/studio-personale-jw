@@ -41,6 +41,8 @@ import { extractGoalsFromPlan, goalsFromTitles, mergeGoals } from '../lib/decisi
 import { analyzeDecisionLucidity } from '../lib/decisionLucidity'
 import { exportSummaryEpub, exportSummaryPdf } from '../lib/exportStudy'
 import { reviseSummaryForExport } from '../lib/exportRevise'
+import { stripPrivateFromSummary } from '../lib/studySummary'
+import { AiSendNotice, ExportPrivacyOptions } from '../components/AiSendNotice'
 import { normalizeJwItalian } from '../lib/jwItalianTerms'
 import { buildDecisionOnlySummary } from '../lib/studySummary'
 import {
@@ -78,6 +80,8 @@ export function DecisioniView() {
   const [luciditySources, setLuciditySources] = useState<JwResult[]>([])
   const [statusHint, setStatusHint] = useState('')
   const [exportBusy, setExportBusy] = useState<'pdf' | 'epub' | null>(null)
+  const [exportIncludePrivate, setExportIncludePrivate] = useState(false)
+  const [exportAiConsent, setExportAiConsent] = useState(false)
   const [situationBusy, setSituationBusy] = useState(false)
   const [nextStepsBusy, setNextStepsBusy] = useState(false)
   const [failedAction, setFailedAction] = useState<{
@@ -169,19 +173,22 @@ export function DecisioniView() {
     if (!decision || exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setStatusHint('Preparo il file: se serve sistemo grammatica e parole solo nel file, la decisione resta come hai scritto…')
+    setStatusHint('Preparo il file sul telefono: la decisione resta come hai scritto…')
     try {
-      const draft = buildDecisionOnlySummary(decision)
-      // Revisione solo nella copia per il file: la decisione salvata
-      // non viene mai modificata dall'export.
+      const built = buildDecisionOnlySummary(decision)
+      // Parti private fuori dal file salvo scelta esplicita; revisione
+      // solo nella copia per il file, invio AI solo con consenso:
+      // la decisione salvata non viene mai modificata dall'export.
+      const draft = exportIncludePrivate ? built : stripPrivateFromSummary(built)
       const { summary, meta } = await reviseSummaryForExport(
         draft,
         'decisione',
         language,
+        { aiConsent: exportAiConsent },
       )
       const result = kind === 'pdf'
-        ? await exportSummaryPdf(summary)
-        : await exportSummaryEpub(summary)
+        ? await exportSummaryPdf(summary, { includePrivate: exportIncludePrivate })
+        : await exportSummaryEpub(summary, { includePrivate: exportIncludePrivate })
       setStatusHint(
         result.cancelled
           ? `${result.message} La decisione resta come hai scritto.`
@@ -647,6 +654,15 @@ export function DecisioniView() {
                         Puoi ancora modificare la scelta. I dettagli del percorso sono sotto, in un
                         solo pannello.
                       </p>
+                      <ExportPrivacyOptions
+                        idPrefix="decisione-decisa"
+                        what="questa decisione"
+                        privateWhat="le tue motivazioni oneste, i tuoi appunti di preghiera, le analisi personali e le conclusioni personali"
+                        includePrivate={exportIncludePrivate}
+                        onIncludePrivate={setExportIncludePrivate}
+                        aiConsent={exportAiConsent}
+                        onAiConsent={setExportAiConsent}
+                      />
                     </div>
                     <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                       <span className="badge">
@@ -737,6 +753,7 @@ export function DecisioniView() {
                       {situationBusy ? 'Sto preparando…' : 'Riassumi la decisione'}
                     </button>
                   </div>
+                  <AiSendNotice what="il contenuto di questa decisione (scelta, motivazioni oneste, pro e contro, conclusione e preghiera), quando tocchi il pulsante qui sopra," />
                   <ExpandableField
                     label="Riassunto della decisione presa"
                     value={decision.conclusionsSummary || ''}
@@ -772,6 +789,7 @@ export function DecisioniView() {
                       {nextStepsBusy ? 'Sto preparando…' : 'Passi e conseguenze'}
                     </button>
                   </div>
+                  <AiSendNotice what="il contenuto di questa decisione (scelta, motivazioni oneste, pro e contro, conclusione e preghiera), quando tocchi il pulsante qui sopra," />
                   <ExpandableField
                     label="Passi successivi e conseguenze"
                     value={decision.nextStepsPlan || ''}
@@ -840,6 +858,15 @@ export function DecisioniView() {
                   </button>
                                 </AltroMenu>
               </div>
+              <ExportPrivacyOptions
+                idPrefix="decisione"
+                what="questa decisione"
+                privateWhat="le tue motivazioni oneste, i tuoi appunti di preghiera, le analisi personali e le conclusioni personali"
+                includePrivate={exportIncludePrivate}
+                onIncludePrivate={setExportIncludePrivate}
+                aiConsent={exportAiConsent}
+                onAiConsent={setExportAiConsent}
+              />
               <ExpandableField
                 label="Titolo"
                 value={decision.title}
@@ -1332,6 +1359,7 @@ export function DecisioniView() {
                   </AltroMenu>
                 </div>
               </div>
+              <AiSendNotice what="il contenuto di questa decisione (situazione, pro e contro, motivazioni, preghiera e analisi), quando tocchi «AI: elabora decisione» nel menu «Altro»," />
               <ExpandableField
                 label="Conclusione"
                 value={decision.conclusion}
@@ -1419,6 +1447,7 @@ export function DecisioniView() {
               </>
               )}
 
+              <AiSendNotice what="la decisione presa e le tue motivazioni oneste, quando tocchi «Aiutami a vedere chiaro»," />
               <div className="row" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: 8 }}>
                 <button
                   className="btn secondary"
@@ -1565,6 +1594,7 @@ export function DecisioniView() {
                       {situationBusy ? 'Sto preparando…' : 'Riassumi la decisione'}
                     </button>
                   </div>
+                  <AiSendNotice what="il contenuto di questa decisione (scelta, motivazioni oneste, pro e contro, conclusione e preghiera), quando tocchi il pulsante qui sopra," />
                   <ExpandableField
                     label="Riassunto della decisione presa"
                     value={decision.conclusionsSummary || ''}
@@ -1600,6 +1630,7 @@ export function DecisioniView() {
                       {nextStepsBusy ? 'Sto preparando…' : 'Passi e conseguenze'}
                     </button>
                   </div>
+                  <AiSendNotice what="il contenuto di questa decisione (scelta, motivazioni oneste, pro e contro, conclusione e preghiera), quando tocchi il pulsante qui sopra," />
                   <ExpandableField
                     label="Passi successivi e conseguenze"
                     value={decision.nextStepsPlan || ''}

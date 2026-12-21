@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Archive, NotebookPen, PlayCircle, Trash2 } from 'lucide-react'
+import { AiSendNotice } from '../components/AiSendNotice'
 import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
 import { JwSearch } from '../components/JwSearch'
@@ -353,6 +354,7 @@ export function ArgomentiView() {
               </p>
             </div>
           </div>
+          <AiSendNotice what="il titolo e le note del materiale che scegli, quando crei un argomento da un suggerimento e l’app prepara obiettivi e domande," />
           <JwSearch
             language={language}
             onPickQuery={(q) => {

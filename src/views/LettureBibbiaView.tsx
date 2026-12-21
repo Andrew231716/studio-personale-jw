@@ -7,6 +7,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
+import { AiSendNotice } from '../components/AiSendNotice'
 import { BibleReadingGuide } from '../components/BibleReadingGuide'
 import { AltroMenu } from '../components/AltroMenu'
 import { ExpandableField } from '../components/ExpandableField'
@@ -844,6 +845,9 @@ export function LettureBibbiaView() {
                     <span className="badge">{BIBLE_KIND_LABELS[active.kind]}</span>
                     <h3 style={{ margin: '0.4rem 0 0' }}>{active.title}</h3>
                     {active.blurb && <p className="muted">{active.blurb}</p>}
+                    {!active.aiEnriched && (
+                      <AiSendNotice what="il titolo e la ricerca di questo percorso di lettura, quando tocchi «Aggiungi approfondimento AI» nel menu «Altro»," />
+                    )}
                   </div>
                   <AltroMenu ariaLabel="Altro: altre azioni per il percorso di lettura">
                     {!active.aiEnriched && (

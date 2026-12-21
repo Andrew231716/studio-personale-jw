@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { AiSendNotice } from '../components/AiSendNotice'
 import { AltroMenu } from '../components/AltroMenu'
 import { StepFlow } from '../components/SimpleFlow'
 import { VIDEO_STEPS, canOpenVideoStep } from '../lib/simpleFlows'
@@ -746,6 +747,7 @@ export function VideoStudioView() {
             />
           )}
 
+          <AiSendNotice what="la trascrizione di questo video, quando tocchi «Crea guida di studio»," />
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.75rem' }}>
             <button
               className="btn"
