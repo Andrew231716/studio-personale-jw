@@ -29,7 +29,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://cdn.apple-cloudkit.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://b.jw-cdn.org https://www.jw.org; media-src 'self' blob: data: https://b.jw-cdn.org; connect-src 'self' https://b.jw-cdn.org https://www.jw.org https://api.apple-cloudkit.com https://cdn.apple-cloudkit.com https://*.icloud-content.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://cdn.apple-cloudkit.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+          "value": "default-src 'self'; script-src 'self' https://cdn.apple-cloudkit.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://b.jw-cdn.org https://cms-imgp.jw-cdn.org https://www.jw.org; media-src 'self' blob: data: https://b.jw-cdn.org https://cfp2.jw-cdn.org; connect-src 'self' https://b.jw-cdn.org https://www.jw.org https://api.apple-cloudkit.com https://cdn.apple-cloudkit.com https://*.icloud-content.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https://cdn.apple-cloudkit.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
         },
         {
           "key": "X-Content-Type-Options",

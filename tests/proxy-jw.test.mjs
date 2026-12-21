@@ -7,6 +7,7 @@ import {
   handleJwProxy,
   handleJwResolve,
   handleJwSearch,
+  handleJwSubtitles,
   handleJwToken,
 } from '../shared/jw-proxy.js'
 import jwTokenRoute from '../api/jw-token.js'
@@ -14,6 +15,7 @@ import jwSearchRoute from '../api/jw-search.js'
 import jwMediaRoute from '../api/jw-media.js'
 import jwBibleRoute from '../api/jw-bible.js'
 import jwResolveRoute from '../api/jw-resolve.js'
+import jwSubtitlesRoute from '../api/jw-subtitles.js'
 
 /**
  * Proposta 14: una sola logica proxy jw.org per funzioni Vercel,
@@ -70,11 +72,13 @@ test('proxy: le funzioni Vercel sono lo stesso modulo condiviso', () => {
   assert.equal(jwMediaRoute, handleJwMedia)
   assert.equal(jwBibleRoute, handleJwBible)
   assert.equal(jwResolveRoute, handleJwResolve)
+  assert.equal(jwSubtitlesRoute, handleJwSubtitles)
   assert.deepEqual(Object.keys(JW_PROXY_ROUTES).sort(), [
     '/api/jw-bible',
     '/api/jw-media',
     '/api/jw-resolve',
     '/api/jw-search',
+    '/api/jw-subtitles',
     '/api/jw-token',
   ])
 })

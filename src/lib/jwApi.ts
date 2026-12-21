@@ -390,7 +390,7 @@ function mapLatestMediaItem(m: Record<string, unknown>, language: string): Lates
 }
 
 export async function fetchLatestVideos(language = 'I'): Promise<LatestMediaItem[]> {
-  const res = await fetch(
+  const res = await fetchAppApi(
     `/api/jw-media?language=${encodeURIComponent(language)}&category=LatestVideos`,
   )
   const data = await readApiJson<{ category?: { media?: Record<string, unknown>[] } }>(
@@ -416,7 +416,7 @@ export async function fetchMediaCategory(
   language = 'I',
   limit = 40,
 ): Promise<LatestMediaItem[]> {
-  const res = await fetch(
+  const res = await fetchAppApi(
     `/api/jw-media?language=${encodeURIComponent(language)}&category=${encodeURIComponent(category)}&detailed=1`,
   )
   const data = await readApiJson<{ category?: { media?: Record<string, unknown>[] } }>(
@@ -429,6 +429,37 @@ export async function fetchMediaCategory(
     .map((m: Record<string, unknown>) => mapLatestMediaItem(m, language))
 }
 
+const MSG_OFFLINE =
+  'Connessione assente o debole. Controlla la rete e riprova.'
+const MSG_SERVIZIO =
+  'jw.org non risponde in questo momento. Riprova tra poco.'
+
+/** Fetch verso le API dell'app: errori distinti, mai rete a vuoto. */
+async function fetchAppApi(url: string): Promise<Response> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(MSG_OFFLINE)
+  }
+  try {
+    return await fetch(url)
+  } catch {
+    // Rete presente ma richiesta fallita: è il servizio, non la connessione.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error(MSG_OFFLINE)
+    }
+    throw new Error(MSG_SERVIZIO)
+  }
+}
+
+async function apiErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.clone().json()) as { error?: unknown }
+    if (typeof data?.error === 'string' && data.error.trim()) return data.error
+  } catch {
+    /* risposta non JSON: vale il messaggio di riserva */
+  }
+  return fallback
+}
+
 /** Dettagli media JW (inclusi sottotitoli) tramite lank. */
 export async function fetchMediaByLank(
   lank: string,
@@ -436,10 +467,19 @@ export async function fetchMediaByLank(
 ): Promise<JwMediaDetails> {
   const key = lank.trim()
   if (!key) throw new Error('Non ho trovato questo video su jw.org.')
-  const res = await fetch(
+  const res = await fetchAppApi(
     `/api/jw-media?language=${encodeURIComponent(language)}&lank=${encodeURIComponent(key)}`,
   )
-  if (!res.ok) throw new Error('Non ho trovato questo video su jw.org. Controlla il link e riprova.')
+  if (!res.ok) {
+    throw new Error(
+      await apiErrorMessage(
+        res,
+        res.status >= 500
+          ? MSG_SERVIZIO
+          : 'Non ho trovato questo video su jw.org. Controlla il link e riprova.',
+      ),
+    )
+  }
   const data = await res.json()
   const media = (data?.media || [])[0] as Record<string, unknown> | undefined
   if (!media) throw new Error('Non ho trovato questo video su jw.org. Controlla il link e riprova.')
@@ -456,24 +496,47 @@ export async function fetchVideoTranscript(
   cues: VttCue[]
   timedText: string
 }> {
-  let lank = lankOrUrl.trim()
-  const refs = extractJwRefs(lank)
-  if (refs.lank) lank = refs.lank
-  if (!isMediaLank(lank)) {
-    throw new Error('Incolla un link jw.org di un video.')
+  const raw = lankOrUrl.trim()
+  const refs = extractJwRefs(raw)
+  const lank = refs.lank || (isMediaLank(raw) ? raw : '')
+  if (!lank) {
+    if (refs.docid || refs.bible || refs.pub) {
+      throw new Error(
+        'Questo link non è di un video. Incolla il link di un video di jw.org.',
+      )
+    }
+    throw new Error(
+      'Non riconosco questo link. Incolla il link di un video di jw.org.',
+    )
   }
+  // Link finder condivisi (srcid=jwlshare/share): la lingua è nel link.
+  const lang =
+    refs.wtlocale && /^[A-Za-z]{1,3}$/.test(refs.wtlocale)
+      ? refs.wtlocale.toUpperCase()
+      : language
 
-  const media = await fetchMediaByLank(lank, language)
+  const media = await fetchMediaByLank(lank, lang)
   if (!media.subtitleUrl) {
     throw new Error(
       'Questo video non ha sottotitoli disponibili su jw.org. Scegline un altro (molti cantici non li hanno).',
     )
   }
-  const vttRes = await fetch(media.subtitleUrl)
-  if (!vttRes.ok) throw new Error('Impossibile scaricare i sottotitoli del video')
+  // I sottotitoli li scarica il server dell'app: dal telefono il fetch
+  // diretto all'host JW dei sottotitoli veniva bloccato e sembrava
+  // un problema di connessione.
+  const vttRes = await fetchAppApi(
+    `/api/jw-subtitles?language=${encodeURIComponent(lang)}&lank=${encodeURIComponent(lank)}`,
+  )
+  if (!vttRes.ok) {
+    throw new Error(await apiErrorMessage(vttRes, MSG_SERVIZIO))
+  }
   const vtt = await vttRes.text()
   const { cues, text } = parseVtt(vtt)
-  if (!text) throw new Error('Sottotitoli vuoti o non leggibili')
+  if (!text) {
+    throw new Error(
+      'Questo video non ha sottotitoli disponibili su jw.org. Scegline un altro (molti cantici non li hanno).',
+    )
+  }
   return {
     media,
     vtt,

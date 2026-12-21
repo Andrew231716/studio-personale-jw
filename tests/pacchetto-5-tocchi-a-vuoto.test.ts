@@ -211,9 +211,11 @@ test('ricerca jw.org: prima/cercando/offline/errore/vuoto/risultati sono distint
 })
 
 test('errori tecnici diventano italiano semplice, quelli chiari restano', () => {
-  assert.equal(
+  // «Failed to fetch» con rete presente non è mancanza di connessione:
+  // può essere un blocco del browser o il servizio che non risponde.
+  assert.match(
     toSimpleError(new Error('TypeError: Failed to fetch'), 'Non riuscito.'),
-    'Connessione assente o debole. Controlla la rete e riprova.',
+    /non risponde/,
   )
   assert.match(toSimpleError(new Error('HTTP 503'), 'Non riuscito.'), /non risponde/)
   assert.match(toSimpleError(new Error('429 quota exceeded'), 'Non riuscito.'), /al limite/)
