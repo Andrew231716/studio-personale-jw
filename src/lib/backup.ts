@@ -216,6 +216,52 @@ export function parseBackup(raw: string): StudioBackup {
   return obj as unknown as StudioBackup
 }
 
+const BACKUP_COUNT_LABELS: Array<[keyof StudioBackup['data'], string, string]> = [
+  ['topics', 'argomento di studio', 'argomenti di studio'],
+  ['decisions', 'decisione', 'decisioni'],
+  ['sessionLogs', 'studio nel Diario', 'studi nel Diario'],
+  ['schedules', 'appuntamento di studio', 'appuntamenti di studio'],
+  ['savedResources', 'materiale da leggere', 'materiali da leggere'],
+  ['savedSearches', 'ricerca salvata', 'ricerche salvate'],
+  ['bibleReadingPlans', 'percorso di lettura Bibbia', 'percorsi di lettura Bibbia'],
+  ['ministryNotes', 'nota per il ministero', 'note per il ministero'],
+  ['ministryCards', 'scheda conversazione', 'schede conversazione'],
+  ['studyPaths', 'percorso di studio', 'percorsi di studio'],
+  ['discourseNotes', 'discorso', 'discorsi'],
+  ['discourseTrials', 'prova di discorso', 'prove di discorso'],
+  ['savedVideoTranscripts', 'trascrizione video', 'trascrizioni video'],
+  ['aiMessages', 'messaggio con l’Assistente', 'messaggi con l’Assistente'],
+  ['reviewProgress', 'ripasso', 'ripassi'],
+  ['trash', 'elemento nel Cestino', 'elementi nel Cestino'],
+]
+
+/** Quanti elementi veri contiene la copia (le impostazioni non contano). */
+export function backupItemCount(backup: StudioBackup): number {
+  const d = (backup?.data || {}) as Record<string, unknown>
+  let total = d.sessionDraft ? 1 : 0
+  for (const [key] of BACKUP_COUNT_LABELS) {
+    if (Array.isArray(d[key])) total += (d[key] as unknown[]).length
+  }
+  return total
+}
+
+/** Anteprima in italiano semplice: «Contiene 12 elementi: 3 argomenti…». */
+export function describeBackupContents(backup: StudioBackup): string {
+  const d = (backup?.data || {}) as Record<string, unknown>
+  const parts: string[] = []
+  for (const [key, one, many] of BACKUP_COUNT_LABELS) {
+    const count = Array.isArray(d[key]) ? (d[key] as unknown[]).length : 0
+    if (count > 0) parts.push(`${count} ${count === 1 ? one : many}`)
+  }
+  if (d.sessionDraft) parts.push('1 sessione in corso')
+  const total = backupItemCount(backup)
+  if (total === 0) return 'Questa copia non contiene nessun elemento (0 elementi).'
+  return `Contiene ${total} ${total === 1 ? 'elemento' : 'elementi'}: ${parts.join(', ')}.`
+}
+
+export const EMPTY_BACKUP_MESSAGE =
+  'Questa copia di sicurezza è vuota: contiene 0 elementi. Non l’ho importata, così i tuoi dati restano come sono. Scegli un’altra copia di sicurezza.'
+
 function backupCloudSettings(current: AppSettings, incoming?: AppSettings) {
   const local = current.cloudSync
   const key = incoming?.cloudSync?.syncKey || ''
@@ -374,6 +420,7 @@ export function mergeBackup(backup: StudioBackup): void {
         ...sessionLogs.map((item) => item.id),
         ...ministryCards.map((item) => item.id),
         ...studyPaths.map((item) => item.id),
+        ...bibleReadingPlans.map((item) => item.id),
       ]),
     ),
     aiMessages,

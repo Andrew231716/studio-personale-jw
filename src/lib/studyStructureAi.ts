@@ -212,7 +212,13 @@ Migliora e completa rispetto a ciò che c’è già; non ripetere bozze vuote o 
   }
 }
 
-/** Unisce la struttura AI nel topic senza cancellare risposte già scritte. */
+/**
+ * Unisce la struttura AI nel topic senza cancellare risposte già scritte.
+ * Niente tetti che perdono dati: tutto ciò che c'è già resta (anche oltre
+ * 10 obiettivi o 12 riflessioni, anche righe vuote aggiunte a mano) e le
+ * voci AI nuove si aggiungono in fondo. Si sostituiscono solo le voci di
+ * partenza generiche mai toccate (senza risposte/esiti).
+ */
 export function mergeStudyStructureIntoTopic(
   topic: StudyTopic,
   structure: Partial<StudyStructure>,
@@ -234,12 +240,16 @@ export function mergeStudyStructureIntoTopic(
 
   if (structure.objectives?.length) {
     const incoming = structure.objectives.map((o) => o.trim()).filter(Boolean)
-    const current = topic.objectives.map((o) => o.trim()).filter(Boolean)
+    const current = topic.objectives || []
+    const currentText = current.map((o) => o.trim()).filter(Boolean)
     const onlyDefault =
       replaceEmpty &&
-      current.length <= 1 &&
-      current.every((o) => isGenericStudyLine(o) || /capire meglio|studio personale|questo tema/i.test(o))
-    patch.objectives = dedupeLines(onlyDefault ? incoming : [...current, ...incoming]).slice(0, 10)
+      currentText.length <= 1 &&
+      currentText.every((o) => isGenericStudyLine(o) || /capire meglio|studio personale|questo tema/i.test(o)) &&
+      !(topic.objectivesDone || []).some(Boolean)
+    patch.objectives = onlyDefault
+      ? dedupeLines(incoming)
+      : [...current, ...dedupeLines(incoming, currentText)]
   }
 
   if (structure.reflections?.length) {
@@ -258,26 +268,30 @@ export function mergeStudyStructureIntoTopic(
   }
 
   if (structure.practices?.length) {
-    const usableCurrent = topic.practices.filter((p) => p.action.trim())
+    const current = topic.practices || []
+    const usableCurrent = current.filter((p) => p.action.trim())
     const onlyGeneric =
       replaceEmpty &&
       usableCurrent.length > 0 &&
-      usableCurrent.every((p) => !p.outcome.trim() && isGenericStudyLine(p.action)) &&
-      usableCurrent.length <= 3
+      usableCurrent.every((p) => !p.outcome.trim() && !p.tried && isGenericStudyLine(p.action)) &&
+      usableCurrent.length <= 3 &&
+      current.length === usableCurrent.length
     const objectivesBlock = patch.objectives || topic.objectives
-    const added = structure.practices.filter(
-      (p) =>
-        p.action.trim() &&
-        !listHasSimilar(
-          [
-            ...usableCurrent.map((x) => x.action),
-            ...objectivesBlock,
-          ],
-          p.action,
-        ),
+    const added = dedupeByField(
+      structure.practices.filter(
+        (p) =>
+          p.action.trim() &&
+          !listHasSimilar(
+            [
+              ...usableCurrent.map((x) => x.action),
+              ...objectivesBlock,
+            ],
+            p.action,
+          ),
+      ),
+      (p) => p.action,
     )
-    const merged = onlyGeneric ? added : [...usableCurrent, ...added]
-    patch.practices = dedupeByField(merged, (p) => p.action).slice(0, 12)
+    patch.practices = onlyGeneric ? added : [...current, ...added]
   }
 
   return patch
@@ -291,21 +305,23 @@ export function parseStudyStructure(raw: string, fallbackTitle: string): StudySt
       fallbackTitle,
   )
   const summary = normalizeJwItalian(paragraphText(sections.RIASSUNTO || ''))
+  // Niente tetti silenziosi nemmeno in lettura della risposta AI:
+  // se la guida ha 15 voci, restano 15.
   const objectives = dedupeLines(
     normalizeJwItalianList(bullets(sections.OBIETTIVI || '')),
-  ).slice(0, 6)
+  )
   const reflectionLines = dedupeLines(
     normalizeJwItalianList(bullets(sections.RIFLESSIONI || '')),
     objectives,
-  ).slice(0, 8)
+  )
   const questionLines = dedupeLines(
     normalizeJwItalianList(bullets(sections.DOMANDE || '')),
     [...objectives, ...reflectionLines],
-  ).slice(0, 8)
+  )
   const practiceLines = dedupeLines(
     normalizeJwItalianList(bullets(sections.PRATICHE || '')),
     [...objectives, ...reflectionLines, ...questionLines],
-  ).slice(0, 6)
+  )
 
   return {
     title,
@@ -535,24 +551,37 @@ function mergeReflections(
   incoming: ReflectionPoint[],
   replaceEmptyDefaults: boolean,
 ): ReflectionPoint[] {
-  const usableCurrent = current.filter((r) => r.prompt.trim() || r.response.trim())
+  const all = current || []
+  const usableCurrent = all.filter((r) => r.prompt.trim() || r.response.trim())
+  // Si sostituiscono solo le domande generiche di partenza, mai toccate:
+  // una riflessione scritta a mano (anche senza risposta) resta sempre.
   const looksDefault =
     replaceEmptyDefaults &&
     usableCurrent.length > 0 &&
-    usableCurrent.every((r) => !r.response.trim()) &&
-    usableCurrent.every((r) => isGenericStudyLine(r.prompt) || usableCurrent.length <= 4)
+    all.length === usableCurrent.length &&
+    usableCurrent.every((r) => !r.response.trim() && isGenericStudyLine(r.prompt))
 
-  if (looksDefault || usableCurrent.length === 0) {
-    return dedupeByField(incoming.length ? incoming : usableCurrent, (r) => r.prompt).slice(0, 12)
+  if (looksDefault) {
+    return dedupeByField(incoming, (r) => r.prompt)
+  }
+  if (usableCurrent.length === 0 && all.length === 0) {
+    return dedupeByField(incoming, (r) => r.prompt)
   }
 
-  const added = incoming.filter(
-    (r) => r.prompt.trim() && !listHasSimilar(
-      usableCurrent.map((x) => x.prompt),
-      r.prompt,
+  const added = dedupeByField(
+    incoming.filter(
+      (r) =>
+        r.prompt.trim() &&
+        !listHasSimilar(
+          usableCurrent.map((x) => x.prompt),
+          r.prompt,
+        ),
     ),
+    (r) => r.prompt,
   )
-  return dedupeByField([...usableCurrent, ...added], (r) => r.prompt).slice(0, 12)
+  // Le voci già presenti restano tutte, parola per parola e con le
+  // risposte: niente tetto, niente deduplica che le fa sparire.
+  return [...all, ...added]
 }
 
 function mergeQuestions(
@@ -561,24 +590,26 @@ function mergeQuestions(
   replaceEmptyDefaults: boolean,
   alsoAvoid: string[] = [],
 ): StudyQuestion[] {
-  const usableCurrent = current.filter((q) => q.question.trim() || q.answer.trim())
-  const looksSparse =
+  const all = current || []
+  const usableCurrent = all.filter((q) => q.question.trim() || q.answer.trim())
+  const looksDefault =
     replaceEmptyDefaults &&
-    usableCurrent.every((q) => !q.answer.trim()) &&
-    (usableCurrent.length <= 2 || usableCurrent.every((q) => isGenericStudyLine(q.question)))
+    usableCurrent.length > 0 &&
+    all.length === usableCurrent.length &&
+    usableCurrent.every((q) => !q.answer.trim() && isGenericStudyLine(q.question))
 
-  if (looksSparse || usableCurrent.length === 0) {
-    return dedupeByField(
-      incoming.length ? incoming : usableCurrent,
-      (q) => q.question,
-      alsoAvoid,
-    ).slice(0, 12)
+  if (looksDefault) {
+    return dedupeByField(incoming, (q) => q.question, alsoAvoid)
+  }
+  if (usableCurrent.length === 0 && all.length === 0) {
+    return dedupeByField(incoming, (q) => q.question, alsoAvoid)
   }
 
-  const next = usableCurrent.map((q) => ({ ...q }))
+  const next = all.map((q) => ({ ...q }))
   for (const inc of incoming) {
     const match = next.find(
       (q) =>
+        q.question.trim() &&
         !q.answer.trim() &&
         (areSimilarLines(q.question, inc.question) ||
           q.question.trim().toLowerCase() === inc.question.trim().toLowerCase()),
@@ -588,12 +619,12 @@ function mergeQuestions(
       continue
     }
     const exists = listHasSimilar(
-      [...next.map((q) => q.question), ...alsoAvoid],
+      [...next.map((q) => q.question).filter(Boolean), ...alsoAvoid],
       inc.question,
     )
     if (!exists && inc.question.trim()) next.push(inc)
   }
-  return dedupeByField(next, (q) => q.question, alsoAvoid).slice(0, 12)
+  return next
 }
 
 const STOP_WORDS = new Set([

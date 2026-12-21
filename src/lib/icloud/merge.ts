@@ -73,6 +73,7 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
   const studyPaths = merge('studyPaths')
   const savedResources = merge('savedResources')
   const sessionLogs = merge('sessionLogs')
+  const bibleReadingPlans = merge('bibleReadingPlans')
   const latest = remote.updatedAt > local.updatedAt ? remote : local
   const sessionDraft = newerDraft(local, remote)
   return {
@@ -91,7 +92,7 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
     schedules: merge('schedules'),
     savedResources,
     savedSearches: merge('savedSearches'),
-    bibleReadingPlans: merge('bibleReadingPlans'),
+    bibleReadingPlans,
     ministryNotes: merge('ministryNotes'),
     ministryCards,
     studyPaths,
@@ -111,6 +112,7 @@ export function mergeSnapshots(local: ICloudSnapshot, remote: ICloudSnapshot): I
         ...studyPaths.map((item) => item.id),
         ...savedResources.map((item) => item.id),
         ...sessionLogs.map((item) => item.id),
+        ...bibleReadingPlans.map((item) => item.id),
       ]),
     ),
     syncMetadata: { deleted, draftChangedAt },
