@@ -27,7 +27,14 @@ import {
 } from '../lib/bibleReading'
 import { buildBibleReadingGuide, findReadingNotebook, getBibleReadingStatus, mergeReadingIntoNotebook, sortBibleReadingPlans } from '../lib/bibleReadingGuide'
 import { uid } from '../lib/id'
-import { preloadChapter } from '../lib/bibleText'
+import { preloadChapter, readChapterHtml } from '../lib/bibleText'
+import {
+  chapterRefFromBibleCode,
+  gentleEnrichmentMessage,
+  resumeChapterIndex,
+  versesFromChapterHtml,
+  type ChapterVerse,
+} from '../lib/chapterReader'
 import { parseScriptureLabel } from '../lib/bibleRefs'
 import { idbHasChapter } from '../lib/bibleOfflineDb'
 import { useAppStore } from '../store/useAppStore'
@@ -88,6 +95,14 @@ export function LettureBibbiaView() {
   const [readingPick, setReadingPick] = useState<{ planId: string; index: number } | null>(null)
   const [planMsg, setPlanMsg] = useState('')
   const [searchFailed, setSearchFailed] = useState(false)
+  const [chapterReader, setChapterReader] = useState<{
+    label: string
+    verses: ChapterVerse[]
+    fromSaved: boolean
+  } | null>(null)
+  const [chapterReaderError, setChapterReaderError] = useState('')
+  const [chapterReaderBusy, setChapterReaderBusy] = useState(false)
+  const [preparedChapters, setPreparedChapters] = useState<Set<string>>(new Set())
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: apri proprio quel percorso in «Leggi».
@@ -126,18 +141,79 @@ export function LettureBibbiaView() {
   const readingTexts = guide?.readings.map((reading) => reading.text) || []
   const completedReadings = active?.studyProgress?.completedReadings || []
   const firstUnread = nextUnreadIndex(readingTexts, completedReadings)
+  const savedChapterIndex = active ? readingResume.chapterByPlan[active.id] : undefined
   const readingIndex =
     active && readingPick?.planId === active.id
       ? clampReadingIndex(readingPick.index, readingTexts.length)
-      : clampReadingIndex(firstUnread === -1 ? readingTexts.length - 1 : firstUnread, readingTexts.length)
+      : resumeChapterIndex(savedChapterIndex, firstUnread, readingTexts.length)
   const currentReading = guide?.readings[readingIndex] || null
   const finishedCount = readingTexts.filter((text) => completedReadings.includes(text)).length
   const allReadingsDone = readingTexts.length > 0 && firstUnread === -1
 
   function pickReading(index: number) {
     if (!active) return
-    setReadingPick({ planId: active.id, index: clampReadingIndex(index, readingTexts.length) })
+    const next = clampReadingIndex(index, readingTexts.length)
+    setReadingPick({ planId: active.id, index: next })
+    // Ricorda dove sei in questo percorso: riaprendo torni qui,
+    // anche se stai rileggendo un capitolo già finito.
+    setReadingResume({
+      chapterByPlan: { ...readingResume.chapterByPlan, [active.id]: next },
+    })
+    setChapterReader(null)
+    setChapterReaderError('')
   }
+
+  async function openChapterReader(label: string, bibleCode?: string) {
+    const ref = chapterRefFromBibleCode(bibleCode)
+    if (!ref || chapterReaderBusy) return
+    setChapterReaderBusy(true)
+    setChapterReaderError('')
+    try {
+      const { html, fromSaved } = await readChapterHtml({
+        bookNum: ref.book,
+        chapter: ref.chapter,
+        language,
+      })
+      const verses = versesFromChapterHtml(html, ref.book, ref.chapter)
+      if (!verses.length) {
+        setChapterReaderError(
+          'Non sono riuscito a mostrare il testo di questo capitolo qui. Puoi aprirlo con i pulsanti qui sopra.',
+        )
+        return
+      }
+      setPreparedChapters((prev) => new Set(prev).add(`${ref.book}:${ref.chapter}`))
+      setChapterReader({ label, verses, fromSaved })
+    } catch (e) {
+      setChapterReaderError(
+        toSimpleError(e, 'Capitolo non disponibile qui in questo momento. Riprova tra poco.'),
+      )
+    } finally {
+      setChapterReaderBusy(false)
+    }
+  }
+
+  // Quali capitoli del percorso sono già preparati senza rete.
+  useEffect(() => {
+    let cancelled = false
+    const refs = (active?.scriptures || [])
+      .map((scr) => chapterRefFromBibleCode(scr.bible))
+      .filter(Boolean) as Array<{ book: number; chapter: number }>
+    void (async () => {
+      const prepared = new Set<string>()
+      for (const ref of refs) {
+        if (await idbHasChapter(language, ref.book, ref.chapter)) {
+          prepared.add(`${ref.book}:${ref.chapter}`)
+        }
+      }
+      if (!cancelled && prepared.size) {
+        setPreparedChapters((prev) => new Set([...prev, ...prepared]))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id, language])
 
   function finishChapter() {
     if (!active || !currentReading) return
@@ -173,7 +249,7 @@ export function LettureBibbiaView() {
     if (busy) return
     setEnrichmentError(null)
     if (!navigator.onLine) {
-      setEnrichmentError({ id: base.id, message: 'Connessione assente. Riprova quando torna la rete.' })
+      setEnrichmentError({ id: base.id, message: gentleEnrichmentMessage(true) })
       return
     }
     setLoadingPlan({ id: base.id, phase: 'fonti' })
@@ -208,11 +284,10 @@ export function LettureBibbiaView() {
           aiEnriched: true,
         })
       }
-    } catch (error) {
-      setEnrichmentError({
-        id: base.id,
-        message: toSimpleError(error, 'Approfondimento AI non riuscito. Riprova tra poco.'),
-      })
+    } catch {
+      // Niente errore tecnico sopra un percorso già salvato: messaggio
+      // semplice e gentile, il percorso si può già leggere.
+      setEnrichmentError({ id: base.id, message: gentleEnrichmentMessage(false) })
     } finally {
       setLoadingPlan(null)
     }
@@ -545,7 +620,7 @@ export function LettureBibbiaView() {
               )}
               {enrichmentError?.id === active.id && !busy && (
                 <ErrorRetry
-                  message={`${enrichmentError.message} Il percorso resta salvato e puoi leggerlo.`}
+                  message={enrichmentError.message}
                   onRetry={() => void enrichPlan(active, active.query, true)}
                 />
               )}
@@ -577,6 +652,67 @@ export function LettureBibbiaView() {
                   )}
                   {completedReadings.includes(currentReading.text) && (
                     <p className="muted">Questo capitolo è già finito. Puoi rileggerlo con calma.</p>
+                  )}
+                  {currentReading.scripture &&
+                    chapterRefFromBibleCode(currentReading.scripture.bible) &&
+                    (() => {
+                      const ref = chapterRefFromBibleCode(currentReading.scripture.bible)!
+                      const prepared = preparedChapters.has(`${ref.book}:${ref.chapter}`)
+                      return (
+                        <div style={{ marginTop: '0.75rem' }}>
+                          <button
+                            type="button"
+                            className="btn secondary"
+                            disabled={chapterReaderBusy}
+                            onClick={() =>
+                              void openChapterReader(
+                                currentReading.scripture!.label,
+                                currentReading.scripture!.bible,
+                              )
+                            }
+                          >
+                            {chapterReaderBusy
+                              ? 'Apro il capitolo…'
+                              : prepared
+                                ? 'Leggi il capitolo qui, anche senza rete'
+                                : 'Leggi il capitolo qui'}
+                          </button>
+                          <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+                            {prepared
+                              ? 'Questo capitolo è già preparato sul telefono: si legge qui anche senza connessione.'
+                              : 'Il testo si apre qui nella sezione; con «Prepara per leggere senza rete» nel Piano completo resta sul telefono anche offline.'}
+                          </p>
+                        </div>
+                      )
+                    })()}
+                  {chapterReaderError && (
+                    <p className="error-text" role="alert">{chapterReaderError}</p>
+                  )}
+                  {chapterReader && (
+                    <div className="chapter-reader" style={{ marginTop: '1rem' }}>
+                      <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                        <h4 style={{ margin: 0 }}>{chapterReader.label}</h4>
+                        <button
+                          type="button"
+                          className="btn discreto small"
+                          onClick={() => setChapterReader(null)}
+                        >
+                          Chiudi il capitolo
+                        </button>
+                      </div>
+                      <p className="muted" style={{ margin: '0.35rem 0' }}>
+                        {chapterReader.fromSaved
+                          ? 'Testo salvato sul telefono (jw.org): lo leggi anche senza rete.'
+                          : 'Testo da jw.org, ora salvato sul telefono per leggerlo anche senza rete.'}
+                      </p>
+                      <div className="chapter-reader-text">
+                        {chapterReader.verses.map((verse) => (
+                          <p key={verse.verse} style={{ margin: '0.45rem 0' }}>
+                            <strong>{verse.verse}</strong> {verse.text}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </>
               ) : (
@@ -881,7 +1017,7 @@ export function LettureBibbiaView() {
                 </div>
                 {enrichmentError?.id === active.id && (
                   <ErrorRetry
-                    message={`${enrichmentError.message} Il percorso rimane salvato.`}
+                    message={enrichmentError.message}
                     busy={busy}
                     onRetry={() => void enrichPlan(active, active.query, true)}
                   />
@@ -956,27 +1092,92 @@ export function LettureBibbiaView() {
                               if (await idbHasChapter(language, bookNum, chapter)) available++
                             } catch { /* Prosegue con gli altri capitoli. */ }
                           }
+                          if (available > 0) {
+                            const prepared = new Set<string>()
+                            for (const chapterCode of chapters) {
+                              const bookNum = Number(chapterCode.slice(0, -3))
+                              const chapter = Number(chapterCode.slice(-3))
+                              if (await idbHasChapter(language, bookNum, chapter)) {
+                                prepared.add(`${bookNum}:${chapter}`)
+                              }
+                            }
+                            setPreparedChapters((prev) => new Set([...prev, ...prepared]))
+                          }
                           setOfflineDownload({ id, busy: false, message: chapters.size
-                            ? `${available} di ${chapters.size} capitoli disponibili offline.`
+                            ? `${available} di ${chapters.size} capitoli preparati: ora li leggi qui nella sezione, anche senza rete, con «Leggi qui, anche senza rete».`
                             : 'Nessun capitolo riconoscibile nel percorso.' })
                         }}>{offlineDownload?.busy ? 'Sto preparando…' : 'Prepara per leggere senza rete'}</button>
                     )}
                     {offlineDownload?.id === active.id && <p role="status">{offlineDownload.message}</p>}
                     <div className="list">
-                      {(active.scriptures || []).map((scr) => (
-                        <div className="list-item" key={scr.id}>
-                          <JwOpenButtons
-                            url={scr.url}
-                            bible={scr.bible}
-                            language={language}
-                            webLabel={scr.label}
-                          />
-                        </div>
-                      ))}
+                      {(active.scriptures || []).map((scr) => {
+                        const ref = chapterRefFromBibleCode(scr.bible)
+                        const prepared = ref
+                          ? preparedChapters.has(`${ref.book}:${ref.chapter}`)
+                          : false
+                        return (
+                          <div className="list-item" key={scr.id}>
+                            <JwOpenButtons
+                              url={scr.url}
+                              bible={scr.bible}
+                              language={language}
+                              webLabel={scr.label}
+                            />
+                            {ref && (
+                              <div style={{ marginTop: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn secondary small"
+                                  disabled={chapterReaderBusy}
+                                  onClick={() => void openChapterReader(scr.label, scr.bible)}
+                                >
+                                  {prepared
+                                    ? 'Leggi qui, anche senza rete'
+                                    : 'Leggi il capitolo qui'}
+                                </button>
+                                {prepared && (
+                                  <span className="badge" style={{ marginLeft: 8 }}>
+                                    Preparato senza rete
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
                       {!active.scriptures?.length && (
-                        <div className="empty">Nessuna scrittura collegata ancora.</div>
+                        <div className="empty">Nessuna Scrittura collegata ancora.</div>
                       )}
                     </div>
+                    {chapterReaderError && (
+                      <p className="error-text" role="alert">{chapterReaderError}</p>
+                    )}
+                    {chapterReader && (
+                      <div className="chapter-reader" style={{ marginTop: '1rem' }}>
+                        <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                          <h4 style={{ margin: 0 }}>{chapterReader.label}</h4>
+                          <button
+                            type="button"
+                            className="btn discreto small"
+                            onClick={() => setChapterReader(null)}
+                          >
+                            Chiudi il capitolo
+                          </button>
+                        </div>
+                        <p className="muted" style={{ margin: '0.35rem 0' }}>
+                          {chapterReader.fromSaved
+                            ? 'Testo salvato sul telefono (jw.org): lo leggi anche senza rete.'
+                            : 'Testo da jw.org, ora salvato sul telefono per leggerlo anche senza rete.'}
+                        </p>
+                        <div className="chapter-reader-text">
+                          {chapterReader.verses.map((verse) => (
+                            <p key={verse.verse} style={{ margin: '0.45rem 0' }}>
+                              <strong>{verse.verse}</strong> {verse.text}
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </details>
 

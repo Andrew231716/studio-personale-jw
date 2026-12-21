@@ -1,5 +1,6 @@
 import { BookOpen, ExternalLink, Smartphone } from 'lucide-react'
-import { resolveOpenLinks } from '../lib/jwLibrary'
+import { isJwHost, resolveOpenLinks } from '../lib/jwLibrary'
+import { openLinkLabel } from '../lib/savedLink'
 
 interface Props {
   url?: string
@@ -16,8 +17,10 @@ interface Props {
 }
 
 /**
- * Link jw.org + JW Library affiancati.
- * Per le scritture: nome del versetto + pillola blu «JW Library» accanto.
+ * Pulsanti di apertura onesti (Pacchetto 7): «jw.org» e «JW Library»
+ * solo per contenuti JW veri. Un link esterno si dichiara tale
+ * («Apri il sito (dominio)») e non finge di essere JW.
+ * Per le Scritture: nome della Scrittura + pillola blu «JW Library».
  */
 export function JwOpenButtons({
   url,
@@ -42,13 +45,19 @@ export function JwOpenButtons({
   })
 
   const webUrl = links.webUrl
-  const libraryOpenUrl = links.libraryOpenUrl || webUrl
+  // JW Library solo con riferimenti JW veri, mai come ripiego sul link web.
+  const libraryOpenUrl = links.libraryOpenUrl
   if (!webUrl && !libraryOpenUrl) return null
 
-  const isBible = Boolean(bible || (url && /[?&]bible=/i.test(url)))
+  const webIsJw = Boolean(webUrl && (isJwHost(webUrl) || !/^https?:\/\//i.test(webUrl)))
+  const isBible = Boolean(bible || (webIsJw && url && /[?&]bible=/i.test(url)))
   const label =
     webLabel ||
-    (isBible ? (compact ? 'Bibbia' : 'Apri versetto') : compact ? 'jw.org' : 'Apri su jw.org')
+    (isBible && webIsJw
+      ? compact
+        ? 'Bibbia'
+        : 'Apri la Scrittura'
+      : openLinkLabel(webUrl, compact))
 
   // Scritture: etichetta + JW Library colorato accanto
   if (isBible || webLabel) {
@@ -81,7 +90,7 @@ export function JwOpenButtons({
       {webUrl && (
         <a className="jw-btn-web" href={webUrl} target="_blank" rel="noreferrer">
           <ExternalLink size={13} aria-hidden />
-          {compact ? 'jw.org' : 'Apri su jw.org'}
+          {label}
         </a>
       )}
       {libraryOpenUrl && (

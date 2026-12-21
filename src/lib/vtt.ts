@@ -195,3 +195,39 @@ export function buildTranscriptFromCues(cues: VttCue[]): {
 function timeToSeconds(t: string): number {
   return cueTimeToSeconds(t)
 }
+
+export interface ResolvedTimeRange {
+  startSec: number
+  endSec: number
+  /** True se «Da» era dopo «A» e i due valori sono stati messi in ordine. */
+  swapped: boolean
+  /** Avviso visibile quando l'intervallo era invertito, altrimenti ''. */
+  notice: string
+}
+
+/**
+ * Intervallo trascrizione dai campi «Da»/«A» (Pacchetto 7).
+ * Se è invertito viene messo in ordine, ma mai in silenzio:
+ * `notice` lo dichiara e la vista lo mostra.
+ */
+export function resolveTimeRange(
+  startRaw: string,
+  endRaw: string,
+  totalSec: number,
+): ResolvedTimeRange {
+  const startSec = parseTimeInput(startRaw || '0')
+  const endText = endRaw.trim()
+  const endSec = endText ? parseTimeInput(endText) : totalSec || startSec
+  const swapped = endText !== '' && startSec > endSec
+  const from = Math.min(startSec, endSec)
+  const to = Math.max(startSec, endSec) || totalSec
+  return {
+    startSec: from,
+    endSec: to,
+    swapped,
+    notice: swapped
+      ? `Avevi scritto da ${formatClock(startSec)} a ${formatClock(endSec)}: ` +
+        `li ho messi in ordine, da ${formatClock(from)} a ${formatClock(to)}.`
+      : '',
+  }
+}

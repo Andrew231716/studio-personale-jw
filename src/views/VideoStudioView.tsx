@@ -35,8 +35,8 @@ import {
   cuesDurationSeconds,
   filterCuesByTimeRange,
   formatClock,
-  parseTimeInput,
   redistributeTranscriptToCues,
+  resolveTimeRange,
   type VttCue,
 } from '../lib/vtt'
 import { useAppStore } from '../store/useAppStore'
@@ -117,14 +117,11 @@ export function VideoStudioView() {
 
   const totalSec = useMemo(() => cuesDurationSeconds(allCues), [allCues])
 
-  const range = useMemo(() => {
-    const startSec = parseTimeInput(startMin || '0')
-    const endRaw = endMin.trim()
-    const endSec = endRaw ? parseTimeInput(endRaw) : totalSec || startSec
-    const from = Math.min(startSec, endSec)
-    const to = Math.max(startSec, endSec)
-    return { startSec: from, endSec: to || totalSec }
-  }, [startMin, endMin, totalSec])
+  // Intervallo invertito messo in ordine, ma dichiarato (Pacchetto 7).
+  const range = useMemo(
+    () => resolveTimeRange(startMin, endMin, totalSec),
+    [startMin, endMin, totalSec],
+  )
 
   const filtered = useMemo(() => {
     if (!allCues.length) return { cues: [] as VttCue[], transcript: '', timedText: '' }
@@ -159,8 +156,15 @@ export function VideoStudioView() {
       // I risultati si vedono subito: elenco aperto, non nascosto in «Altro».
       setResultsOpen(true)
       setHint(hits.length
-        ? `Trovati ${hits.length} video: sono qui sotto, in «Risultati video».`
+        ? `Trovati ${hits.length} video: sono qui sotto, in «Risultati video», prima delle trascrizioni salvate.`
         : `Nessun video trovato per «${q}». Prova con altre parole.`)
+      if (hits.length) {
+        window.setTimeout(() => {
+          document
+            .getElementById('video-search-results')
+            ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        }, 80)
+      }
     } catch (e) {
       setFailedAction({
         message: toSimpleError(e, 'Ricerca video non riuscita. Controlla la connessione e riprova.'),
@@ -558,6 +562,163 @@ export function VideoStudioView() {
               : 'Altro: trascrizioni salvate e video da scegliere'}
           </summary>
           <div className="step-altro-body">
+      {searchHits.length > 0 ? (
+        <>
+      {(searchHits.length > 0 || latest.length > 0) && (
+        <section className="panel" id="video-search-results">
+          <h3>
+            {searchHits.length
+              ? `Risultati della ricerca (${searchHits.length})`
+              : 'Video recenti'}
+          </h3>
+          {searchHits.length > 0 && savedTranscripts.length > 0 && (
+            <p className="muted" style={{ marginTop: 0 }}>
+              I risultati della ricerca stanno qui sopra; le trascrizioni
+              salvate sono subito sotto.
+            </p>
+          )}
+          <div className="list">
+            {pageOf<Array<{ title: string; url: string; lank?: string; snippet?: string; description?: string; duration?: string; hasSubtitles?: boolean }>[number]>(searchHits.length ? searchHits : latest, visibleVideos).visible.map((v) => {
+              const itemLank = 'lank' in v ? v.lank : undefined
+              const title = v.title
+              const url = v.url
+              const snippet =
+                'snippet' in v ? v.snippet : 'description' in v ? v.description : ''
+              const hasSub = 'hasSubtitles' in v ? Boolean(v.hasSubtitles) : true
+              return (
+                <div className="list-item" key={`${itemLank || url}-${title}`}>
+                  <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                    <strong>{title}</strong>
+                    {'duration' in v && v.duration ? (
+                      <span className="badge">{String(v.duration)}</span>
+                    ) : null}
+                  </div>
+                  {snippet ? (
+                    <p className="muted" style={{ margin: 0 }}>
+                      {snippet.slice(0, 180)}
+                    </p>
+                  ) : null}
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <JwOpenButtons url={url} lank={itemLank} language={language} compact />
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={Boolean(busy) || !itemLank || hasSub === false}
+                      onClick={() => void loadTranscript(itemLank || url, title)}
+                    >
+                      <span className="row" style={{ gap: 6 }}>
+                        <Captions size={14} /> Trascrivi
+                      </span>
+                    </button>
+                  </div>
+                  {hasSub === false && (
+                    <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+                      Sottotitoli non disponibili per questo video.
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+            <ShowMoreButton
+              remaining={pageOf<Array<{ title: string; url: string; lank?: string; snippet?: string; description?: string; duration?: string; hasSubtitles?: boolean }>[number]>(searchHits.length ? searchHits : latest, visibleVideos).remaining}
+              label="Mostra altri video"
+              onShowMore={() => setVisibleVideos((count) => count + LIST_PAGE_SIZE)}
+            />
+          </div>
+        </section>
+      )}
+      {savedTranscripts.length > 0 && (
+        <section className="panel">
+          <div className="section-head">
+            <div>
+              <h3>Trascrizioni salvate</h3>
+              <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+                Restano qui anche dopo aver cambiato sezione. Riaprile quando vuoi.
+              </p>
+            </div>
+            <span className="badge">{savedTranscripts.length}</span>
+          </div>
+          <div className="list">
+            {pageOf(savedTranscripts, visibleSaved).visible.map((t) => {
+              const rangeTxt = `${formatClock(t.rangeStartSec)}–${formatClock(t.rangeEndSec)}`
+              const when = t.updatedAt
+                ? new Date(t.updatedAt).toLocaleString('it-IT')
+                : ''
+              return (
+                <div
+                  className={`list-item${activeSavedId === t.id ? ' is-active-saved' : ''}`}
+                  key={t.id}
+                  id={`studio-search-video-${t.id}`}
+                  tabIndex={-1}
+                >
+                  <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                    <strong style={{ overflowWrap: 'anywhere' }}>{t.title}</strong>
+                    <span className="badge">{rangeTxt}</span>
+                  </div>
+                  <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>
+                    {(t.transcript || '').slice(0, 160)}
+                    {(t.transcript || '').length > 160 ? '…' : ''}
+                  </p>
+                  {when && (
+                    <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.8rem' }}>
+                      Salvata: {when}
+                    </p>
+                  )}
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      onClick={() => openSavedTranscript(t)}
+                    >
+                      <span className="row" style={{ gap: 6 }}>
+                        <FolderOpen size={14} /> Riapri
+                      </span>
+                    </button>
+                    <JwOpenButtons
+                      url={t.sourceUrl}
+                      lank={t.lank}
+                      language={language}
+                      compact
+                    />
+                    <AltroMenu ariaLabel={`Altro: altre azioni per ${t.title}`}>
+                    <button
+                      className="danger"
+                      type="button"
+                      aria-label={`Elimina trascrizione ${t.title}`}
+                      onClick={async () => {
+                        const ok = await confirmInApp({
+                          title: 'Eliminare questa trascrizione?',
+                          message: `«${t.title}» (${rangeTxt}) verrà eliminata. Subito dopo potrai annullare per qualche secondo.`,
+                          confirmLabel: 'Elimina',
+                          danger: true,
+                        })
+                        if (!ok) return
+                        const snapshot = { savedVideoTranscripts: useAppStore.getState().savedVideoTranscripts }
+                        removeVideoTranscript(t.id)
+                        if (activeSavedId === t.id) setActiveSavedId(null)
+                        setHint('Trascrizione eliminata.')
+                        showUndoToast('Trascrizione eliminata.', () => useAppStore.setState(snapshot))
+                      }}
+                    >
+                      <Trash2 size={14} /> Elimina trascrizione
+                    </button>
+                    </AltroMenu>
+                  </div>
+                </div>
+              )
+            })}
+            <ShowMoreButton
+              remaining={pageOf(savedTranscripts, visibleSaved).remaining}
+              label="Mostra altre trascrizioni salvate"
+              onShowMore={() => setVisibleSaved((count) => count + LIST_PAGE_SIZE)}
+            />
+          </div>
+        </section>
+      )}
+
+        </>
+      ) : (
+        <>
       {savedTranscripts.length > 0 && (
         <section className="panel">
           <div className="section-head">
@@ -648,8 +809,18 @@ export function VideoStudioView() {
       )}
 
       {(searchHits.length > 0 || latest.length > 0) && (
-        <section className="panel">
-          <h3>{searchHits.length ? 'Risultati video' : 'Video recenti'}</h3>
+        <section className="panel" id="video-search-results">
+          <h3>
+            {searchHits.length
+              ? `Risultati della ricerca (${searchHits.length})`
+              : 'Video recenti'}
+          </h3>
+          {searchHits.length > 0 && savedTranscripts.length > 0 && (
+            <p className="muted" style={{ marginTop: 0 }}>
+              I risultati della ricerca stanno qui sopra; le trascrizioni
+              salvate sono subito sotto.
+            </p>
+          )}
           <div className="list">
             {pageOf<Array<{ title: string; url: string; lank?: string; snippet?: string; description?: string; duration?: string; hasSubtitles?: boolean }>[number]>(searchHits.length ? searchHits : latest, visibleVideos).visible.map((v) => {
               const itemLank = 'lank' in v ? v.lank : undefined
@@ -699,6 +870,8 @@ export function VideoStudioView() {
             />
           </div>
         </section>
+      )}
+        </>
       )}
           </div>
         </details>
@@ -818,6 +991,11 @@ export function VideoStudioView() {
               </button>
             </div>
           </div>
+          {range.notice && (
+            <p className="muted" role="status" style={{ marginTop: '0.5rem' }}>
+              {range.notice}
+            </p>
+          )}
           <p className="muted search-meta">
             Intervallo attivo: {rangeLabel}
             {filtered.cues.length

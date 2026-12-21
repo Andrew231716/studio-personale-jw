@@ -9,8 +9,15 @@ import type { ContentKind, SavedResource } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { ShowMoreButton } from '../components/ShowMoreButton'
 import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
+import {
+  findSavedDuplicate,
+  isJwUrl,
+  linkHost,
+  parsePastedLink,
+  savedResourceMatches,
+} from '../lib/savedLink'
 
-function kindLabel(kind: ContentKind) {
+function kindLabel(kind: ContentKind, url?: string) {
   switch (kind) {
     case 'video':
       return 'Video'
@@ -27,7 +34,7 @@ function kindLabel(kind: ContentKind) {
     case 'index':
       return 'Indice'
     default:
-      return 'jw.org'
+      return isJwUrl(url) ? 'jw.org' : 'Link esterno'
   }
 }
 
@@ -42,6 +49,7 @@ export function SalvatiView() {
   const removeSavedResources = useAppStore((s) => s.removeSavedResources)
   const removeSavedSearch = useAppStore((s) => s.removeSavedSearch)
   const addTopic = useAppStore((s) => s.addTopic)
+  const saveResource = useAppStore((s) => s.saveResource)
   const updateTopic = useAppStore((s) => s.updateTopic)
   const setView = useAppStore((s) => s.setView)
   const setActiveTopic = useAppStore((s) => s.setActiveTopic)
@@ -56,6 +64,10 @@ export function SalvatiView() {
   const [showSearch, setShowSearch] = useState(false)
   const [visibleSaved, setVisibleSaved] = useState(LIST_PAGE_SIZE)
   const [visibleSearches, setVisibleSearches] = useState(LIST_PAGE_SIZE)
+  const [pasteLink, setPasteLink] = useState('')
+  const [pasteTitle, setPasteTitle] = useState('')
+  const [pasteNote, setPasteNote] = useState('')
+  const [pasteError, setPasteError] = useState('')
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: togli i filtri, così il risultato si vede.
@@ -69,6 +81,35 @@ export function SalvatiView() {
     setStudyFilter('all')
     setVisibleSaved(Number.MAX_SAFE_INTEGER)
     setVisibleSearches(Number.MAX_SAFE_INTEGER)
+  }
+
+  function savePastedLink() {
+    const parsed = parsePastedLink(pasteLink, pasteTitle, pasteNote)
+    if (!parsed.ok) {
+      setPasteError(parsed.message)
+      return
+    }
+    const duplicate = findSavedDuplicate(savedResources, parsed.resource)
+    if (duplicate) {
+      setPasteError(`Questo link è già in «Da leggere»: «${duplicate.title}». Non l’ho aggiunto due volte.`)
+      return
+    }
+    const saved = saveResource(parsed.resource)
+    if (!saved) {
+      setPasteError('Questo link è già in «Da leggere». Non l’ho aggiunto due volte.')
+      return
+    }
+    setPasteLink('')
+    setPasteTitle('')
+    setPasteNote('')
+    setPasteError('')
+    setQuery('')
+    setStudyFilter('all')
+    setHint(
+      isJwUrl(saved.url)
+        ? `Salvato in «Da leggere»: «${saved.title}» (jw.org).`
+        : `Salvato in «Da leggere»: «${saved.title}» (${linkHost(saved.url)}).`,
+    )
   }
 
   function removeOneResource(id: string, title: string) {
@@ -88,11 +129,9 @@ export function SalvatiView() {
     setHint(`Ricerca «${text}» rimossa.`)
     showUndoToast(`Ricerca «${text}» rimossa.`, () => useAppStore.setState(snapshot))
   }
-  const matches = (title: string) => title.toLocaleLowerCase('it').includes(query.trim().toLocaleLowerCase('it'))
-
   const filteredSaved = savedResources.filter(
     (resource) =>
-      matches(resource.title) &&
+      savedResourceMatches(resource, query) &&
       (studyFilter === 'all' || Boolean(resource.studied) === (studyFilter === 'done')),
   )
   const pagedSaved = pageOf(filteredSaved, visibleSaved)
@@ -160,6 +199,48 @@ export function SalvatiView() {
             {hint}
           </p>
         )}
+        <div className="field" style={{ marginTop: '1rem' }}>
+          <label htmlFor="paste-link">Incolla un link</label>
+          <p className="muted" style={{ margin: '0.25rem 0 0.5rem' }}>
+            Puoi salvare un link di jw.org oppure di un altro sito: il pulsante
+            dirà sempre dove porta davvero.
+          </p>
+          <input
+            id="paste-link"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="https://…"
+            value={pasteLink}
+            onChange={(e) => { setPasteLink(e.target.value); setPasteError('') }}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="paste-title">Titolo (se lo lasci vuoto lo ricavo dal link)</label>
+          <input
+            id="paste-title"
+            value={pasteTitle}
+            onChange={(e) => setPasteTitle(e.target.value)}
+            placeholder="Titolo del materiale"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="paste-note">Nota o descrizione (facoltativa, si può cercare)</label>
+          <input
+            id="paste-note"
+            value={pasteNote}
+            onChange={(e) => setPasteNote(e.target.value)}
+            placeholder="Perché lo hai salvato?"
+          />
+        </div>
+        {pasteError && (
+          <p className="error-text" role="alert">{pasteError}</p>
+        )}
+        <button className="btn" type="button" disabled={!pasteLink.trim()} onClick={savePastedLink}>
+          Salva il link in «Da leggere»
+        </button>
         <h3>Materiale salvato ({savedResources.length})</h3>
         <div className="list">
           {savedResources.length === 0 && (
@@ -167,7 +248,7 @@ export function SalvatiView() {
               Nessun articolo o video salvato. Usa “Salva per dopo” nei risultati di ricerca.
             </div>
           )}
-          <input type="search" aria-label="Cerca materiali salvati" placeholder="Cerca materiali salvati"
+          <input type="search" aria-label="Cerca materiali salvati per titolo, nota o descrizione" placeholder="Cerca per titolo, nota o descrizione"
             value={query} onChange={(event) => { setQuery(event.target.value); setVisibleSaved(LIST_PAGE_SIZE) }} />
           <select aria-label="Stato del materiale" value={studyFilter} onChange={(e) => { setStudyFilter(e.target.value); setVisibleSaved(LIST_PAGE_SIZE) }}>
             <option value="all">Tutti i materiali</option>
@@ -192,7 +273,7 @@ export function SalvatiView() {
                   <span>
                     <strong>{r.title}</strong>
                     <span className="badge" style={{ marginLeft: 8 }}>
-                      {kindLabel(r.kind)}
+                      {kindLabel(r.kind, r.url)}
                     </span>
                     <span className="badge" style={{ marginLeft: 8 }}>
                       {r.studied ? 'Letto ✓' : 'Da leggere'}
@@ -211,6 +292,11 @@ export function SalvatiView() {
               {r.notes && (
                 <p className="muted" style={{ margin: 0 }}>
                   {r.notes}
+                </p>
+              )}
+              {!isJwUrl(r.url) && (
+                <p className="muted" style={{ margin: 0 }}>
+                  Link esterno: {linkHost(r.url)}
                 </p>
               )}
               {r.sourceQuery && (

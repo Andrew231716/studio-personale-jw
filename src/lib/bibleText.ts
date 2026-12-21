@@ -364,6 +364,49 @@ export async function preloadChapter(params: {
   await fetchChapterHtml(params.bookNum, params.chapter, params.language || 'I')
 }
 
+/**
+ * HTML del capitolo già salvato sul telefono (IndexedDB o cache locale),
+ * senza toccare la rete. Null se non è stato preparato.
+ */
+export async function getSavedChapterHtml(params: {
+  bookNum: number
+  chapter: number
+  language?: string
+}): Promise<string | null> {
+  const language = params.language || 'I'
+  const fromIdb = await idbGetChapter(language, params.bookNum, params.chapter)
+  if (fromIdb) return fromIdb
+  const cached = loadChapterCache()[chapterKey(language, params.bookNum, params.chapter)]
+  return cached?.html || null
+}
+
+/**
+ * Testo del capitolo da leggere nella sezione Letture (Pacchetto 7):
+ * se è preparato si legge dal telefono anche senza rete; altrimenti,
+ * con la rete, si scarica da jw.org e resta salvato per dopo.
+ */
+export async function readChapterHtml(params: {
+  bookNum: number
+  chapter: number
+  language?: string
+}): Promise<{ html: string; fromSaved: boolean }> {
+  const saved = await getSavedChapterHtml(params)
+  if (saved) return { html: saved, fromSaved: true }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error(
+      'Questo capitolo non è ancora preparato per la lettura senza rete. ' +
+        'Quando hai la connessione, tocca «Prepara per leggere senza rete» ' +
+        'e poi potrai leggerlo qui anche offline.',
+    )
+  }
+  const html = await fetchChapterHtml(
+    params.bookNum,
+    params.chapter,
+    params.language || 'I',
+  )
+  return { html, fromSaved: false }
+}
+
 export async function fetchScriptureVerse(params: {
   bookNum: number
   bookName: string

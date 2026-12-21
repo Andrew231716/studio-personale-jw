@@ -215,7 +215,12 @@ interface AppState {
   bibleReadingTarget: { id: string; request: string } | null
   openBibleReadingPlan: (id: string) => void
   /** Percorso e scheda Letture ricordati riaprendo l'app o la sezione. */
-  readingResume: { planId: string | null; tab: 'lettura' | 'catalogo' | 'ricerca' | 'piano' }
+  readingResume: {
+    planId: string | null
+    tab: 'lettura' | 'catalogo' | 'ricerca' | 'piano'
+    /** Capitolo dove eri rimasto in ogni percorso (anche in rilettura). */
+    chapterByPlan: Record<string, number>
+  }
   setReadingResume: (patch: Partial<AppState['readingResume']>) => void
   notebookArchiveTarget: string | null
   /** Scheda del Quaderno ricordata per ogni argomento. */
@@ -617,7 +622,7 @@ export const useAppStore = create<AppState>()(
         })
       },
       bibleReadingTarget: null,
-      readingResume: { planId: null, tab: 'lettura' },
+      readingResume: { planId: null, tab: 'lettura', chapterByPlan: {} },
       setReadingResume: (patch) =>
         set((s) => ({ readingResume: { ...s.readingResume, ...patch } })),
       notebookArchiveTarget: null,
@@ -635,7 +640,12 @@ export const useAppStore = create<AppState>()(
         if (topic.status === 'completato') set({ view: 'studio', notebookArchiveTarget: id })
         else get().setActiveTopic(id)
       },
-      openBibleReadingPlan: (id) => set({ view: 'lettureBibbia', bibleReadingTarget: { id, request: uid('reading') }, readingResume: { planId: id, tab: 'lettura' } }),
+      openBibleReadingPlan: (id) =>
+        set((s) => ({
+          view: 'lettureBibbia',
+          bibleReadingTarget: { id, request: uid('reading') },
+          readingResume: { ...s.readingResume, planId: id, tab: 'lettura' },
+        })),
       sessionLogs: [],
       schedules: [],
       savedResources: [],
@@ -1482,13 +1492,32 @@ export const useAppStore = create<AppState>()(
           // finisce: riaprendo l'app non deve riapparire.
           lastCompletedSessionId: null,
           readingResume: (() => {
-            const saved = (p as { readingResume?: { planId?: unknown; tab?: unknown } }).readingResume
+            const saved = (
+              p as {
+                readingResume?: {
+                  planId?: unknown
+                  tab?: unknown
+                  chapterByPlan?: unknown
+                }
+              }
+            ).readingResume
             const tabs = ['lettura', 'catalogo', 'ricerca', 'piano'] as const
+            const chapterByPlan: Record<string, number> = {}
+            if (saved?.chapterByPlan && typeof saved.chapterByPlan === 'object') {
+              for (const [planId, index] of Object.entries(
+                saved.chapterByPlan as Record<string, unknown>,
+              )) {
+                if (typeof index === 'number' && Number.isFinite(index) && index >= 0) {
+                  chapterByPlan[planId] = Math.floor(index)
+                }
+              }
+            }
             return {
               planId: typeof saved?.planId === 'string' ? saved.planId : null,
               tab: tabs.includes(saved?.tab as (typeof tabs)[number])
                 ? (saved?.tab as (typeof tabs)[number])
                 : 'lettura',
+              chapterByPlan,
             }
           })(),
           notebookTabsByTopic: (() => {

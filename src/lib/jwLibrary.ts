@@ -1,3 +1,14 @@
+/** True solo per jw.org e sottodomini (wol.jw.org compreso). */
+export function isJwHost(url?: string | null): boolean {
+  if (!url) return false
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase()
+    return host === 'jw.org' || host.endsWith('.jw.org')
+  } catch {
+    return false
+  }
+}
+
 export interface JwRefs {
   docid?: string
   lank?: string
@@ -234,9 +245,15 @@ export function resolveOpenLinks(input: {
   canOpenLibrary: boolean
 } {
   const language = input.language || 'I'
+  // I riferimenti JW si leggono solo da link JW veri (o relativi):
+  // un sito esterno con ?docid= non diventa un contenuto JW Library.
+  const refsFromUrl = (value?: string) =>
+    value && (/^https?:\/\//i.test(value) ? isJwHost(value) : true)
+      ? extractJwRefs(value)
+      : {}
   const refs = mergeRefs(
-    extractJwRefs(input.url),
-    extractJwRefs(input.wolUrl),
+    refsFromUrl(input.url),
+    refsFromUrl(input.wolUrl),
     {
       lank: input.lank,
       docid: input.docid,
@@ -254,17 +271,24 @@ export function resolveOpenLinks(input: {
   // genera con “Condividi” e porta al documento/video giusto.
   const libraryOpenUrl = libraryShareLink || libraryDeepLink
 
-  // Per il web: preferisci URL jw.org (non solo WOL), oppure open link ricostruito
+  // Per il web: preferisci URL jw.org (non solo WOL), oppure open link ricostruito.
+  // Un link esterno resta quello: il pulsante lo dichiara e porta lì.
   const rawWeb = input.url || input.wolUrl || null
+  const rawIsExternal = Boolean(rawWeb && /^https?:\/\//i.test(rawWeb) && !isJwHost(rawWeb))
   const preferOpen =
     openLink &&
+    !rawIsExternal &&
     (!rawWeb ||
       /wol\.jw\.org/i.test(rawWeb) ||
       (!extractJwRefs(rawWeb).docid &&
         !extractJwRefs(rawWeb).bible &&
         !extractJwRefs(rawWeb).lank &&
         !extractJwRefs(rawWeb).pub))
-  const webUrl = preferOpen ? openLink : rawWeb || openLink || libraryShareLink
+  const webUrl = rawIsExternal
+    ? rawWeb
+    : preferOpen
+      ? openLink
+      : rawWeb || openLink || libraryShareLink
 
   return {
     webUrl,
