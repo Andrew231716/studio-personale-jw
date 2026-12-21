@@ -15,6 +15,12 @@ function swManifestPlugin(): Plugin {
         const chunk = bundle[name]
         if (chunk?.type !== 'chunk') return
         chunk.imports.filter((path) => path in bundle).forEach(addStaticImports)
+        // Anche i pezzi caricati su richiesta (strumento PDF e suo worker,
+        // sezioni pigre): precaricati, così funzionano senza rete dopo la
+        // prima apertura con connessione (Pacchetto 7).
+        chunk.dynamicImports
+          .filter((path) => path in bundle)
+          .forEach(addStaticImports)
         chunk.viteMetadata?.importedCss.forEach(addStaticImports)
         chunk.viteMetadata?.importedAssets.forEach(addStaticImports)
       }

@@ -5,6 +5,7 @@ import JSZip from 'jszip'
 import { EPUB_PAGE_CSS } from './epubPageCss'
 import { extractTextFromPdf, type PdfExtractResult } from './pdfExtract'
 import { shareOrDownloadFile, type SaveFileResult } from './saveFile'
+import { assertExtractHasText } from './pdfEpubGuard'
 
 function escapeXml(s: string): string {
   return s
@@ -46,11 +47,16 @@ export async function convertPdfToEpub(options: {
   file: File | Blob
   fileName?: string
   title?: string
+  /** Testo già letto in anteprima: si riusa, senza rileggere il PDF. */
+  extract?: PdfExtractResult
 }): Promise<{ fileName: string; pageCount: number; extract: PdfExtractResult; saved: SaveFileResult }> {
   const fileName =
     options.fileName || (options.file instanceof File ? options.file.name : 'documento.pdf')
-  const buffer = await options.file.arrayBuffer()
-  const extract = await extractTextFromPdf(buffer, fileName)
+  const extract =
+    options.extract ||
+    (await extractTextFromPdf(await options.file.arrayBuffer(), fileName))
+  // Mai un EPUB vuoto con messaggio di successo (scansione solo immagini).
+  assertExtractHasText(extract.fullText)
   const title = (options.title || extract.title).trim() || 'Documento PDF'
 
   const zip = new JSZip()

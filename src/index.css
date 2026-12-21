@@ -3914,6 +3914,18 @@ body {
 }
 .reading-clean-intro { font-size: 1.08rem; line-height: 1.65; }
 body.evening-mode .reading-clean-text { font-size: clamp(1.45rem, 6vw, 1.85rem); line-height: 1.65; }
+/* Lettore capitoli preparati senza rete (Pacchetto 7): testo leggibile
+   in Chiaro e Scuro, nessun riquadro a scorrimento interno. */
+.chapter-reader {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  background: var(--surface, transparent);
+  color: var(--text, inherit);
+  overflow-wrap: anywhere;
+}
+.chapter-reader-text { font-size: 1.08rem; line-height: 1.65; }
+.chapter-reader-text strong { color: var(--muted, inherit); }
 .reading-bottom-bar .reading-done { flex: 1; min-height: 56px; font-size: 1.08rem; font-weight: 750; }
 .reading-bottom-bar .reading-prev { min-height: 52px; color: var(--muted); }
 

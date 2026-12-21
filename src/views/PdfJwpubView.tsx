@@ -8,6 +8,7 @@ import type { PdfExtractResult } from '../lib/pdfExtract'
 import { useAppStore } from '../store/useAppStore'
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
+import { EMPTY_PDF_MESSAGE, isExtractEmpty, pdfToolErrorMessage } from '../lib/pdfEpubGuard'
 
 const MAX_MB = 40
 
@@ -65,7 +66,13 @@ export function PdfJwpubView() {
     if (extract) return extract
     if (!file) throw new Error('Scegli prima un PDF.')
     setProgress('Leggo il PDF…')
-    const { extractTextFromPdf } = await import('../lib/pdfExtract')
+    let extractTextFromPdf: typeof import('../lib/pdfExtract').extractTextFromPdf
+    try {
+      ;({ extractTextFromPdf } = await import('../lib/pdfExtract'))
+    } catch (e) {
+      const message = pdfToolErrorMessage(e, navigator.onLine)
+      throw new Error(message || 'Lo strumento PDF non si è preparato. Riprova tra poco.')
+    }
     const result = await extractTextFromPdf(await file.arrayBuffer(), file.name)
     setExtract(result)
     if (!title.trim()) setTitle(result.title)
@@ -88,9 +95,9 @@ export function PdfJwpubView() {
       setStep(3)
       setProgress('')
       setMessage(
-        result.fullText.trim()
-          ? `Pronto: ${result.pageCount} pagine. Scorri sotto per leggere.`
-          : 'PDF letto, ma dentro non c’è testo da prendere: probabilmente è una scansione solo immagini.',
+        isExtractEmpty(result.fullText)
+          ? EMPTY_PDF_MESSAGE
+          : `Pronto: ${result.pageCount} pagine. Scorri sotto per leggere.`,
       )
     } catch (e) {
       setProgress('')
@@ -113,13 +120,25 @@ export function PdfJwpubView() {
     setError('')
     setFailedAction(null)
     setMessage('')
+    if (extract && isExtractEmpty(extract.fullText)) {
+      // Nessun file vuoto: si spiega e non si crea nulla.
+      setFailedAction({ message: EMPTY_PDF_MESSAGE, retry: () => setStep(1) })
+      return
+    }
     setProgress('Creo il libro EPUB…')
     try {
-      const { convertPdfToEpub } = await import('../lib/pdfToEpub')
+      let convertPdfToEpub: typeof import('../lib/pdfToEpub').convertPdfToEpub
+      try {
+        ;({ convertPdfToEpub } = await import('../lib/pdfToEpub'))
+      } catch (e) {
+        const message = pdfToolErrorMessage(e, navigator.onLine)
+        throw new Error(message || 'Lo strumento PDF non si è preparato. Riprova tra poco.')
+      }
       const result = await convertPdfToEpub({
         file,
         fileName: file.name,
         title: title.trim() || undefined,
+        extract: extract || undefined,
       })
       setExtract(result.extract)
       setStep(3)
@@ -241,6 +260,10 @@ export function PdfJwpubView() {
                   ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
                   : `Massimo ${MAX_MB} MB · testo selezionabile (non solo immagini)`}
               </span>
+              <span className="muted">
+                Dopo la prima apertura con connessione, lo strumento resta
+                preparato sul telefono e la conversione funziona anche senza rete.
+              </span>
               <input
                 ref={inputRef}
                 type="file"
@@ -322,11 +345,14 @@ export function PdfJwpubView() {
 
         {step === 3 && extract && (
           <>
+            {isExtractEmpty(extract.fullText) && (
+              <p className="error-text" role="alert">{EMPTY_PDF_MESSAGE}</p>
+            )}
             <div className="row" style={{ marginTop: '0.85rem', flexWrap: 'wrap', gap: 8 }}>
               <button
                 className="btn accent"
                 type="button"
-                disabled={!file || !!busy}
+                disabled={!file || !!busy || isExtractEmpty(extract.fullText)}
                 onClick={() => void runEpub()}
               >
                 <Library size={16} />
