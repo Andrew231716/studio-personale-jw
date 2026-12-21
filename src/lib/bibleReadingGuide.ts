@@ -1,32 +1,36 @@
+import { isGuideHeadingFragment, stripGuideMarkdown } from './guideText'
 import type { BibleReadingPlan, BibleScriptureRef, StudyTopic } from '../types'
 
 type GuideSection = 'intro' | 'reading' | 'reflection' | 'practice' | 'other'
 
 const sectionLabels: Array<[RegExp, GuideSection]> = [
-  [/^(perché (leggerlo|leggere|studiare)|introduzione|obiettivo)(?:\s|$)/i, 'intro'],
+  [/^(perché (leggerlo|leggere|studiare)|introduzione( breve)?|obiettiv[oi]( di studio)?|riassunto( breve)?|sintesi)(?:\s|$)/i, 'intro'],
   [/^(passi di lettura|letture consigliate|scritture da leggere|lettura guidata|brani da leggere)(?:\s|$)/i, 'reading'],
-  [/^(domande|spunti di riflessione|riflessioni)(?:\s|$)/i, 'reflection'],
-  [/^(azione pratica|applicazione pratica|una cosa da fare)(?:\s|$)/i, 'practice'],
+  [/^(domande( di studio| di riflessione)?|spunti di riflessione|riflessioni)(?:\s|$)/i, 'reflection'],
+  [/^(azione pratica|applicazioni?( pratiche)?|pratiche|una cosa da fare|metti in pratica)(?:\s|$)/i, 'practice'],
   [/^(risorse|fonti|materiali|nota)(?:\s|$)/i, 'other'],
 ]
 
 function cleanText(text: string): string {
-  return text
+  return stripGuideMarkdown(text)
     .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, '$1')
     .replace(/https?:\/\/[^\s)]+/gi, '')
     .replace(/\(vedi i collegamenti[^)]*\)/gi, '')
-    .replace(/\*\*|__/g, '')
+    .replace(/^#{1,6}\s+/, '')
     .trim()
 }
 
 function readItems(lines: string[]): string[] {
   const items: string[] = []
   for (const line of lines) {
-    const bullet = line.match(/^(?:[-•*]|\d+[.)])\s+(.*)$/)
+    const bullet = line.match(/^(?:[-•*–—+]|\d+[.)])\s+(.*)$/)
     const value = cleanText(bullet?.[1] ?? line)
-    if (!value) continue
-    if (bullet || !items.length || value.endsWith('?')) items.push(value)
-    else items[items.length - 1] += ` ${value}`
+    if (!value || isGuideHeadingFragment(value)) continue
+    const prev = items[items.length - 1]
+    const continuation =
+      prev && !bullet && (!/[.!?…»"')]\s*$/.test(prev) || /^[a-zà-ÿ]/.test(value))
+    if (continuation) items[items.length - 1] = `${prev} ${value}`
+    else items.push(value)
   }
   return [...new Set(items)]
 }

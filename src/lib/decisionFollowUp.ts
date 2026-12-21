@@ -254,7 +254,10 @@ function looksTruncated(text: string): boolean {
 export function polishAiDecisionText(raw: string): string {
   let s = normalizeJwItalian(raw || '')
   s = markdownTablesToLists(s)
+  s = s.replace(/^#{1,6}\s+/gm, '')
   s = s.replace(/\*{1,3}/g, '')
+  s = s.replace(/__([^_]+)__/g, '$1')
+  s = s.replace(/`([^`\n]+)`/g, '$1')
   s = s.replace(/\n{3,}/g, '\n\n').trim()
   if (looksTruncated(s)) {
     // Togli l’ultima riga/parola incompleta se finisce a metà

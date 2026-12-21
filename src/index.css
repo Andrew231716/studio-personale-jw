@@ -892,9 +892,13 @@ img {
   overflow-wrap: anywhere;
   word-break: break-word;
   min-height: 2.8rem;
+  cursor: pointer;
+}
+
+/* Solo trascrizioni/piani lunghi: anteprima con tetto, tocco per il testo intero. */
+.expandable-preview.is-capped {
   max-height: 7.2rem;
   overflow: hidden;
-  cursor: pointer;
 }
 
 .expandable-preview.is-placeholder {

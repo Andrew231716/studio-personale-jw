@@ -16,7 +16,7 @@ import { AltroMenu } from '../components/AltroMenu'
 import { StepFlow } from '../components/SimpleFlow'
 import { VIDEO_STEPS, canOpenVideoStep } from '../lib/simpleFlows'
 import { JwOpenButtons } from '../components/JwOpenButtons'
-import { NarrateButton } from '../components/NarrateButton'
+import { ExpandableField } from '../components/ExpandableField'
 import { SectionProgress } from '../components/SectionProgress'
 import { TranscriptKaraoke } from '../components/TranscriptKaraoke'
 import {
@@ -955,93 +955,81 @@ export function VideoStudioView() {
             Guida di studio · intervallo {rangeLabel}. Puoi modificare i campi prima di salvare.
           </p>
 
-          <div className="field">
-            <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <label htmlFor="guide-summary">Riassunto</label>
-              <NarrateButton text={guide.summary} compact />
-            </div>
-            <textarea
-              id="guide-summary"
-              rows={3}
-              value={guide.summary}
-              onChange={(e) => setGuide({ ...guide, summary: e.target.value })}
-            />
-          </div>
+          {/* Campi conformi al Quaderno: testo intero visibile, tocco per modificare. */}
+          <ExpandableField
+            label="Riassunto"
+            value={guide.summary}
+            placeholder="Riassunto della guida…"
+            onChange={(value) => setGuide({ ...guide, summary: value })}
+            narrate
+          />
 
           <div className="stack" style={{ gap: '0.85rem' }}>
-            <div className="field">
-              <label>Obiettivi</label>
-              {guide.objectives.map((o, idx) => (
-                <textarea
-                  key={`obj-${idx}`}
-                  rows={2}
-                  value={o}
-                  style={{ marginBottom: 6 }}
-                  onChange={(e) => {
-                    const objectives = [...guide.objectives]
-                    objectives[idx] = e.target.value
-                    setGuide({ ...guide, objectives })
-                  }}
-                />
-              ))}
-            </div>
-            <div className="field">
-              <label>Riflessioni</label>
-              {guide.reflections.map((r) => (
-                <textarea
-                  key={r.id}
-                  rows={2}
-                  value={r.prompt}
-                  style={{ marginBottom: 6 }}
-                  onChange={(e) =>
-                    setGuide({
-                      ...guide,
-                      reflections: guide.reflections.map((x) =>
-                        x.id === r.id ? { ...x, prompt: e.target.value } : x,
-                      ),
-                    })
-                  }
-                />
-              ))}
-            </div>
-            <div className="field">
-              <label>Domande</label>
-              {guide.questions.map((q) => (
-                <textarea
-                  key={q.id}
-                  rows={2}
-                  value={q.question}
-                  style={{ marginBottom: 6 }}
-                  onChange={(e) =>
-                    setGuide({
-                      ...guide,
-                      questions: guide.questions.map((x) =>
-                        x.id === q.id ? { ...x, question: e.target.value } : x,
-                      ),
-                    })
-                  }
-                />
-              ))}
-            </div>
-            <div className="field">
-              <label>Pratiche</label>
-              {guide.practices.map((p) => (
-                <textarea
-                  key={p.id}
-                  rows={2}
-                  value={p.action}
-                  style={{ marginBottom: 6 }}
-                  onChange={(e) =>
-                    setGuide({
-                      ...guide,
-                      practices: guide.practices.map((x) =>
-                        x.id === p.id ? { ...x, action: e.target.value } : x,
-                      ),
-                    })
-                  }
-                />
-              ))}
-            </div>
+            <h4 style={{ margin: '0.4rem 0 0' }}>Obiettivi</h4>
+            {guide.objectives.map((o, idx) => (
+              <ExpandableField
+                key={`obj-${idx}`}
+                label={`Obiettivo ${idx + 1}`}
+                value={o}
+                placeholder="Scrivi l’obiettivo…"
+                onChange={(value) => {
+                  const objectives = [...guide.objectives]
+                  objectives[idx] = value
+                  setGuide({ ...guide, objectives })
+                }}
+              />
+            ))}
+            <h4 style={{ margin: '0.4rem 0 0' }}>Riflessioni</h4>
+            {guide.reflections.map((r, idx) => (
+              <ExpandableField
+                key={r.id}
+                label={`Riflessione ${idx + 1} — domanda`}
+                value={r.prompt}
+                placeholder="Domanda di riflessione…"
+                onChange={(value) =>
+                  setGuide({
+                    ...guide,
+                    reflections: guide.reflections.map((x) =>
+                      x.id === r.id ? { ...x, prompt: value } : x,
+                    ),
+                  })
+                }
+              />
+            ))}
+            <h4 style={{ margin: '0.4rem 0 0' }}>Domande</h4>
+            {guide.questions.map((q, idx) => (
+              <ExpandableField
+                key={q.id}
+                label={`Domanda ${idx + 1}`}
+                value={q.question}
+                placeholder="Scrivi la domanda…"
+                onChange={(value) =>
+                  setGuide({
+                    ...guide,
+                    questions: guide.questions.map((x) =>
+                      x.id === q.id ? { ...x, question: value } : x,
+                    ),
+                  })
+                }
+              />
+            ))}
+            <h4 style={{ margin: '0.4rem 0 0' }}>Pratiche</h4>
+            {guide.practices.map((p, idx) => (
+              <ExpandableField
+                key={p.id}
+                label={`Pratica ${idx + 1}`}
+                value={p.action}
+                placeholder="Cosa vuoi provare…"
+                onChange={(value) =>
+                  setGuide({
+                    ...guide,
+                    practices: guide.practices.map((x) =>
+                      x.id === p.id ? { ...x, action: value } : x,
+                    ),
+                  })
+                }
+              />
+            ))}
           </div>
 
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '1rem' }}>

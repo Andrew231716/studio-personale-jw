@@ -1,4 +1,5 @@
 import { uid } from './id'
+import { cleanGuideItem, cleanSavedGuideLines, isGuideHeadingFragment } from './guideText'
 import type { MinistryConversationCard } from '../types'
 
 /**
@@ -219,9 +220,9 @@ export function normalizeMinistryCards(raw: unknown): MinistryConversationCard[]
     const card: MinistryConversationCard = {
       id,
       title: cleanText(e.title, 200).trim() || 'Scheda senza titolo',
-      points: cleanPoints(e.points),
-      questions: cleanText(e.questions, 4000),
-      verses: cleanText(e.verses, 2000),
+      points: cleanSavedGuideLines(cleanPoints(e.points).split('\n')).lines.join('\n'),
+      questions: cleanSavedGuideLines(cleanText(e.questions, 4000).split('\n')).lines.join('\n'),
+      verses: cleanSavedGuideLines(cleanText(e.verses, 2000).split('\n')).lines.join('\n'),
       visitNotes: cleanText(e.visitNotes, 6000),
       ...(sourceTitle ? { sourceTitle } : {}),
       ...(cleanSourceUrl(e.sourceUrl) ? { sourceUrl: cleanSourceUrl(e.sourceUrl) } : {}),
@@ -370,31 +371,42 @@ export function parseMinistryCardAi(text: string): MinistryCardAiFields {
     questions: [],
     verses: [],
   }
+  const headings: Array<[keyof MinistryCardAiFields, RegExp]> = [
+    ['points', /^punti( principali| da ricordare)?$/],
+    ['questions', /^domande( frequenti| da fare| per conversare)?$/],
+    ['verses', /^(scritture( utili| collegate)?|versetti( collegati| utili)?)$/],
+  ]
   let current: keyof MinistryCardAiFields | null = null
+  const push = (value: string, isBullet: boolean) => {
+    if (!current) return
+    const clean = cleanGuideItem(value)
+    if (!clean || isGuideHeadingFragment(clean)) return
+    if (/^(nessun[oa]?|n\/a|-)$/i.test(clean)) return
+    const list = fields[current]
+    const prev = list[list.length - 1]
+    // Riga a capo senza marcatore: continuazione della voce precedente,
+    // mai una voce separata che inizia a metà frase.
+    if (prev && !isBullet && (!/[.!?…»"')]\s*$/.test(prev) || /^[a-zà-ÿ]/.test(clean))) {
+      list[list.length - 1] = `${prev} ${clean}`
+      return
+    }
+    list.push(clean)
+  }
   for (const rawLine of String(text || '').split('\n')) {
     const line = rawLine.trim()
-    const heading = line
-      .replace(/^#+\s*/, '')
-      .replace(/[:：]\s*$/, '')
-      .toLowerCase()
-    if (/^(punti( principali)?|punti da ricordare)$/.test(heading)) {
-      current = 'points'
+    if (!line) continue
+    const plain = cleanGuideItem(line.replace(/^#{1,6}\s+/, ''))
+    const colonAt = plain.indexOf(':')
+    const head = (colonAt >= 0 ? plain.slice(0, colonAt) : plain).toLowerCase().trim()
+    const heading = headings.find(([, re]) => re.test(head))
+    if (heading && (colonAt >= 0 || head === plain.toLowerCase())) {
+      current = heading[0]
+      if (colonAt >= 0) push(plain.slice(colonAt + 1), true)
       continue
     }
-    if (/^(domande( frequenti)?|domande da fare)$/.test(heading)) {
-      current = 'questions'
-      continue
-    }
-    if (/^(scritture( utili| collegate)?|versetti( collegati)?)$/.test(heading)) {
-      current = 'verses'
-      continue
-    }
-    if (!current || !line) continue
-    const clean = line
-      .replace(/^[-•*]\s*/, '')
-      .replace(/^\d+[.)]\s*/, '')
-      .trim()
-    if (clean && !/^(nessun[oa]?|n\/a|-)$/i.test(clean)) fields[current].push(clean)
+    if (!current) continue
+    const bullet = line.match(/^(?:[-•*–—+]|\d+[.)])\s+(.*)$/)
+    push(bullet ? bullet[1] : line, Boolean(bullet))
   }
   return {
     points: fields.points.slice(0, 8).join('\n').slice(0, 4000),

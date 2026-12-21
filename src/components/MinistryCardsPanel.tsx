@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { Copy, Link2, Pencil, Plus, Printer, Search, Sparkles, Trash2 } from 'lucide-react'
 import { confirmInApp } from './confirmInApp'
 import { JwOpenButtons } from './JwOpenButtons'
+import { ExpandableField } from './ExpandableField'
 import { JwSearch } from './JwSearch'
 import { hasAiKeyConfigured } from '../lib/ai'
 import { uid } from '../lib/id'
@@ -678,51 +679,33 @@ export function MinistryCardsPanel() {
                   placeholder="Es. Perché c’è tanta sofferenza?"
                 />
               </div>
-              <div className="field">
-                <label htmlFor="mincard-points">Punti principali</label>
-                <textarea
-                  id="mincard-points"
-                  value={draft.points}
-                  onChange={(e) => setDraft({ ...draft, points: e.target.value })}
-                  rows={4}
-                  placeholder={'Un punto per riga, con parole tue.\nEs. Geova capisce il nostro dolore.'}
-                />
-                <p className="muted">Un punto per riga.</p>
-              </div>
-              <div className="field">
-                <label htmlFor="mincard-questions">Domande frequenti</label>
-                <textarea
-                  id="mincard-questions"
-                  value={draft.questions}
-                  onChange={(e) => setDraft({ ...draft, questions: e.target.value })}
-                  rows={4}
-                  placeholder={'Una domanda per riga.\nEs. Dio si interessa di me?'}
-                />
-                <p className="muted">Una domanda per riga.</p>
-              </div>
-              <div className="field">
-                <label htmlFor="mincard-verses">Scritture collegate</label>
-                <textarea
-                  id="mincard-verses"
-                  value={draft.verses}
-                  onChange={(e) => setDraft({ ...draft, verses: e.target.value })}
-                  rows={4}
-                  placeholder={'Un riferimento per riga.\nEs. Salmo 34:18'}
-                />
-                <p className="muted">
-                  Solo il riferimento, uno per riga. La scrittura la leggi su jw.org.
-                </p>
-              </div>
-              <div className="field">
-                <label htmlFor="mincard-notes">Appunti per la visita</label>
-                <textarea
-                  id="mincard-notes"
-                  value={draft.visitNotes}
-                  onChange={(e) => setDraft({ ...draft, visitNotes: e.target.value })}
-                  rows={5}
-                  placeholder="Cosa dire, cosa portare, cosa ricordare…"
-                />
-              </div>
+              <ExpandableField
+                label="Punti principali"
+                value={draft.points}
+                onChange={(value) => setDraft({ ...draft, points: value })}
+                placeholder={'Un punto per riga, con parole tue.\nEs. Geova capisce il nostro dolore.'}
+              />
+              <p className="muted" style={{ margin: 0 }}>Un punto per riga.</p>
+              <ExpandableField
+                label="Domande frequenti"
+                value={draft.questions}
+                onChange={(value) => setDraft({ ...draft, questions: value })}
+                placeholder={'Una domanda per riga.\nEs. Dio si interessa di me?'}
+              />
+              <p className="muted" style={{ margin: 0 }}>Una domanda per riga.</p>
+              <ExpandableField
+                label="Scritture collegate"
+                value={draft.verses}
+                onChange={(value) => setDraft({ ...draft, verses: value })}
+                placeholder={'Un riferimento per riga.\nEs. Salmo 34:18'}
+              />
+              <p className="muted" style={{ margin: 0 }}>Solo il riferimento, uno per riga. La scrittura la leggi su jw.org.</p>
+              <ExpandableField
+                label="Appunti per la visita"
+                value={draft.visitNotes}
+                onChange={(value) => setDraft({ ...draft, visitNotes: value })}
+                placeholder={'Cosa dire, cosa portare, cosa ricordare…'}
+              />
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <button className="btn accent" type="button" onClick={saveEdit}>
                   Salva scheda

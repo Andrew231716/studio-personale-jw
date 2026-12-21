@@ -15,6 +15,12 @@ interface Props {
   className?: string
   /** Mostra «Ascolta» con voce narrativa gratuita del browser. */
   narrate?: boolean
+  /**
+   * Anteprima con tetto di altezza, solo per testi molto lunghi
+   * (trascrizioni, piano completo). Di default il testo si vede intero:
+   * mai righe tagliate a metà nella casella.
+   */
+  previewCapped?: boolean
 }
 
 /**
@@ -31,6 +37,7 @@ export function ExpandableField({
   readOnly = false,
   className = '',
   narrate = false,
+  previewCapped = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -72,7 +79,7 @@ export function ExpandableField({
 
       <button
         type="button"
-        className={`expandable-preview ${!value.trim() ? 'is-placeholder' : ''}`}
+        className={`expandable-preview ${!value.trim() ? 'is-placeholder' : ''} ${previewCapped ? 'is-capped' : ''}`}
         onClick={() => setOpen(true)}
         aria-label={`Apri ${label}`}
       >

@@ -926,6 +926,7 @@ export function LettureBibbiaView() {
                       onChange={(value) => updateBiblePlan(active.id, { plan: value })}
                       rows={12}
                       narrate
+                      previewCapped
                     />
 
                     <h4>Scritture da aprire</h4>

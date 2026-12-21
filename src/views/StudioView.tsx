@@ -747,6 +747,7 @@ export function StudioView() {
               value={topic.transcript}
               readOnly
               narrate
+              previewCapped
             />
           </div>
         )}
