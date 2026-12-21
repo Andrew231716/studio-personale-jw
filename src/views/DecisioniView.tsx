@@ -392,7 +392,7 @@ export function DecisioniView() {
     setBusy(true)
     setFailedAction(null)
     const prompt =
-      'Elabora i miei pensieri su questa decisione. Usa gli argomenti di studio collegati e i materiali jw.org (articoli, video, scritture) già elencati. Proponi una lettura dei pro/contro e delle priorità, e una conclusione prudente. Non inventare articoli o versetti non presenti nel contesto.'
+      'Elabora i miei pensieri su questa decisione. Usa gli argomenti di studio collegati e i materiali jw.org (articoli, video, scritture) già elencati. Proponi una lettura dei pro/contro e delle priorità, e una conclusione prudente. Non inventare articoli o Scritture non presenti nel contesto.'
     const context = buildDecisionContext(
       decision,
       [],
@@ -494,8 +494,8 @@ export function DecisioniView() {
             />
           </div>
           <div className="field">
-            <label>Importanza</label>
-            <select value={scale} onChange={(e) => setScale(e.target.value as typeof scale)}>
+            <label htmlFor="decision-new-scale">Importanza</label>
+            <select id="decision-new-scale" value={scale} onChange={(e) => setScale(e.target.value as typeof scale)}>
               <option value="piccola">Piccola — scelta di tutti i giorni</option>
               <option value="grande">Grande — conseguenze importanti</option>
             </select>
@@ -910,8 +910,9 @@ export function DecisioniView() {
               />
               <div className="grid-2">
                 <div className="field">
-                  <label>Importanza della decisione</label>
+                  <label htmlFor="decision-scale">Importanza della decisione</label>
                   <select
+                    id="decision-scale"
                     value={decision.scale}
                     onChange={(e) =>
                       updateDecision(decision.id, {
@@ -928,8 +929,9 @@ export function DecisioniView() {
                   </p>
                 </div>
                 <div className="field">
-                  <label>Stato</label>
+                  <label htmlFor="decision-status">Stato</label>
                   <select
+                    id="decision-status"
                     value={decision.status}
                     onChange={(e) =>
                       updateDecision(decision.id, {
@@ -960,8 +962,9 @@ export function DecisioniView() {
                 />
                 <div className="grid-2">
                   <div className="field">
-                    <label>Importanza</label>
+                    <label htmlFor="decision-scale-decided">Importanza</label>
                     <select
+                      id="decision-scale-decided"
                       value={decision.scale}
                       onChange={(e) =>
                         updateDecision(decision.id, {
@@ -974,8 +977,9 @@ export function DecisioniView() {
                     </select>
                   </div>
                   <div className="field">
-                    <label>Stato</label>
+                    <label htmlFor="decision-status-decided">Stato</label>
                     <select
+                      id="decision-status-decided"
                       value={decision.status}
                       onChange={(e) =>
                         updateDecision(decision.id, {
@@ -1087,8 +1091,8 @@ export function DecisioniView() {
 
               {availableTopics.length > 0 && (
                 <div className="field" style={{ marginTop: '0.85rem' }}>
-                  <label>Collega un argomento esistente</label>
-                  <div className="chip-row">
+                  <span className="field-label" id="decision-link-topic-label">Collega un argomento esistente</span>
+                  <div className="chip-row" role="group" aria-labelledby="decision-link-topic-label">
                     {pageOf(availableTopics, visibleAvailableTopics).visible.map((t) => (
                       <button
                         key={t.id}
@@ -1109,9 +1113,10 @@ export function DecisioniView() {
               )}
 
               <div className="field" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
-                <label>Nuovo argomento per questa decisione</label>
+                <label htmlFor="decision-new-topic">Nuovo argomento per questa decisione</label>
                 <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <input
+                    id="decision-new-topic"
                     value={newTopicTitle}
                     onChange={(e) => setNewTopicTitle(e.target.value)}
                     placeholder="Es. Equilibrio ministero e famiglia"
@@ -1235,7 +1240,7 @@ export function DecisioniView() {
                 <div>
                   <h3>Materiali che ti aiutano a scegliere</h3>
                   <p className="muted" style={{ margin: '0.25rem 0 0' }}>
-                    Aggiungi versetti, articoli e video da jw.org che illuminano aspetti della
+                    Aggiungi Scritture, articoli e video da jw.org che illuminano aspetti della
                     decisione.
                   </p>
                 </div>
@@ -1262,7 +1267,7 @@ export function DecisioniView() {
                     disabled={!verseDraft.trim()}
                     onClick={addVerse}
                   >
-                    Aggiungi versetto
+                    Aggiungi Scrittura
                   </button>
                 </div>
               </div>
@@ -1550,7 +1555,10 @@ export function DecisioniView() {
 
               {luciditySources.length > 0 && (
                 <div style={{ marginTop: '1rem', minWidth: 0 }}>
-                  <strong>Fonti jw.org usate per l’analisi</strong>
+                  <strong>Risultati di ricerca consultati per l’analisi</strong>
+                  <p className="muted" style={{ margin: '0.2rem 0 0' }}>
+                    Materiale jw.org trovato per preparare l’analisi: non tutto è citato nel testo qui sopra.
+                  </p>
                   <div className="list" style={{ marginTop: '0.5rem' }}>
                     {pageOf(luciditySources, visibleLuciditySources).visible.map((r) => (
                       <div className="list-item" key={`${r.id}-${r.url}`}>

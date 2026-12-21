@@ -162,7 +162,8 @@ function backupBlob(): { blob: Blob; filename: string } {
   const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: 'application/json;charset=utf-8',
   })
-  const stamp = new Date().toISOString().slice(0, 10)
+  const now = new Date()
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   return { blob, filename: `studio-personale-jw-copia-sicurezza-${stamp}.json` }
 }
 

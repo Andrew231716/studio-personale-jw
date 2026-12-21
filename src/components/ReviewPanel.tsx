@@ -51,7 +51,7 @@ export function ReviewPanel() {
       <p className="section-kicker">Ripasso gentile</p>
       <h2>Un piccolo ripasso</h2>
       <p className="lede">
-        Punti chiave e versetti dei tuoi studi tornano dopo 1 giorno, una settimana e un mese.
+        Punti chiave e Scritture dei tuoi studi tornano dopo 1 giorno, una settimana e un mese.
         Nessun punteggio: leggi, poi scegli con calma.
       </p>
       {message && (
@@ -72,7 +72,7 @@ export function ReviewPanel() {
               <article key={card.id} className="review-card">
                 <p className="muted" style={{ margin: 0 }}>
                   <span className="badge">
-                    {card.kind === 'versetto' ? 'Versetto' : 'Punto chiave'}
+                    {card.kind === 'versetto' ? 'Scrittura' : 'Punto chiave'}
                   </span>{' '}
                   {card.topicTitle} · {studiedAgoLabel(card.studiedAt, now)}
                 </p>

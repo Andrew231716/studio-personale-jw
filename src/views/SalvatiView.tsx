@@ -352,9 +352,10 @@ export function SalvatiView() {
               </button>
             </div>
             <div className="field">
-              <label>Nuovo studio da selezione</label>
+              <label htmlFor="saved-new-topic">Nuovo studio da selezione</label>
               <div className="row">
                 <input
+                  id="saved-new-topic"
                   value={newTopicTitle}
                   onChange={(e) => setNewTopicTitle(e.target.value)}
                   placeholder="Titolo dello studio"
@@ -369,9 +370,10 @@ export function SalvatiView() {
             </div>
             {topics.length > 0 && (
               <div className="field">
-                <label>Oppure aggiungi a uno studio esistente</label>
+                <label htmlFor="saved-target-topic">Oppure aggiungi a uno studio esistente</label>
                 <div className="row">
                   <select
+                    id="saved-target-topic"
                     value={targetTopicId}
                     onChange={(e) => setTargetTopicId(e.target.value)}
                     style={{ flex: 1 }}

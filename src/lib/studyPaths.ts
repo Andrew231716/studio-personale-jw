@@ -58,7 +58,7 @@ export function normalizeStudyPaths(raw: unknown): StudyPath[] {
 
 const STEP_IDEAS = [
   ['Capire il tema', 'Leggi un articolo introduttivo e scrivi cosa hai capito.'],
-  ['Versetti chiave', 'Cerca i versetti principali e medita su uno alla volta.'],
+  ['Scritture chiave', 'Cerca le Scritture principali e medita su uno alla volta.'],
   ['Esempi nella Bibbia', 'Guarda come altri hanno vissuto questo tema.'],
   ['Nella vita di ogni giorno', 'Scegli una cosa concreta da provare questa settimana.'],
   ['Parlarne con altri', 'Prepara due frasi semplici per condividere ciò che hai imparato.'],
@@ -114,6 +114,6 @@ export function pathProgress(path: StudyPath): { done: number; total: number; pe
 
 export const FINAL_CHECK_QUESTIONS = [
   'Cosa hai imparato di nuovo su Geova?',
-  'Quale versetto vuoi ricordare?',
+  'Quale Scrittura vuoi ricordare?',
   'Cosa farai in modo diverso da ora in poi?',
 ]

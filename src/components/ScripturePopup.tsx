@@ -119,7 +119,7 @@ export function ScripturePopup({
       </header>
 
       <div className="wol-popup-body">
-        {loading && <p className="wol-popup-muted" role="status">Sto cercando il versetto…</p>}
+        {loading && <p className="wol-popup-muted" role="status">Sto cercando la Scrittura…</p>}
         {error && !loading && (
           <>
             <p className="wol-popup-muted" role="alert">{error}</p>

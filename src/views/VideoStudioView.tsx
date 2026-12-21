@@ -983,9 +983,9 @@ export function VideoStudioView() {
               />
             </div>
             <div className="field" style={{ justifyContent: 'flex-end' }}>
-              <label className="muted" style={{ visibility: 'hidden' }}>
+              <span className="muted" style={{ visibility: 'hidden' }} aria-hidden="true">
                 reset
-              </label>
+              </span>
               <button className="btn discreto" type="button" onClick={resetFullRange}>
                 Intero video
               </button>

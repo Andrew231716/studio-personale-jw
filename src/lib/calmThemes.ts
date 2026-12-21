@@ -1,7 +1,8 @@
 /**
  * Sistema visivo unico e calmo (semplificazione priorità 5).
  *
- * Tre temi curati invece dei colori liberi: Chiaro, Caldo e Scuro.
+ * Temi curati invece dei colori liberi: Chiaro, Caldo, Scuro e
+ * Automatico (segue Chiaro/Scuro del telefono, Pacchetto 8).
  * Ogni tema ha un solo colore accento, schede piene e testo sempre
  * leggibile (contrasto verificato dai test, almeno 4.5:1).
  * La lettura serale resta separata e si sovrappone al tema scelto.
@@ -139,10 +140,30 @@ function parseHex(value: unknown): [number, number, number] | null {
  * scuro passa a Scuro, chi aveva toni caldi passa a Caldo, gli altri
  * a Chiaro. I vecchi colori restano salvati, non vengono cancellati.
  */
-export function resolveCalmThemeId(theme: {
-  preset?: unknown
-  background?: unknown
-} | null | undefined): CalmThemeId {
+export type ThemePreset = CalmThemeId | 'automatico'
+
+/** Il telefono è in Scuro? (per il tema Automatico) */
+export function systemPrefersDark(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    )
+  } catch {
+    return false
+  }
+}
+
+export function resolveCalmThemeId(
+  theme: {
+    preset?: unknown
+    background?: unknown
+  } | null | undefined,
+  systemDark: boolean = systemPrefersDark(),
+): CalmThemeId {
+  // Automatico: segue Chiaro/Scuro del telefono, a schermo subito.
+  if (theme?.preset === 'automatico') return systemDark ? 'scuro' : 'chiaro'
   if (theme?.preset === 'chiaro' || theme?.preset === 'caldo' || theme?.preset === 'scuro') {
     return theme.preset
   }

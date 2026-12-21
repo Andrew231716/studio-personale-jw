@@ -140,7 +140,14 @@ export function SyncSimplePanel({ part = 'all' }: { part?: 'all' | 'sync' | 'ver
                     className="btn discreto danger small"
                     type="button"
                     aria-label={`Elimina la copia ${version.label}`}
-                    onClick={() => {
+                    onClick={async () => {
+                      const ok = await confirmInApp({
+                        title: 'Eliminare questa copia?',
+                        message: `La copia «${version.label}» verrà eliminata da questo dispositivo. I tuoi dati attuali non si toccano, ma non potrai più tornare a questa copia.`,
+                        confirmLabel: 'Sì, elimina la copia',
+                        danger: true,
+                      })
+                      if (!ok) return
                       const next = deleteVersion(version.id)
                       setVersions(next)
                       setMessage(

@@ -29,7 +29,7 @@ import { parseKeysText } from '../lib/aiKeys'
 import { clearAppState } from '../lib/appStorage'
 import { clearAllLocalData } from '../lib/clearAllLocalData'
 import { estimateTranscribeCapacity } from '../lib/transcribeCapacity'
-import { NARRATION_VOICES } from '../lib/speechNarration'
+import { NARRATION_VOICES, speechNarrationSupported, subscribeNarration } from '../lib/speechNarration'
 import type {
   AiProviderPref,
   AiSettings,
@@ -46,7 +46,7 @@ import type { AppView, FeatureFlags } from '../types'
 import { useAppStore, VIEW_LABELS } from '../store/useAppStore'
 import { HowItWorks } from '../components/HowItWorks'
 import { eveningLabel, resolveEvening } from '../lib/eveningMode'
-import { CALM_THEMES, resolveCalmThemeId } from '../lib/calmThemes'
+import { CALM_THEMES, systemPrefersDark } from '../lib/calmThemes'
 import { toSimpleError } from '../lib/simpleError'
 
 const FEATURE_KEYS: Array<keyof FeatureFlags> = [
@@ -91,6 +91,38 @@ export function ImpostazioniView() {
   const [fullProgress, setFullProgress] = useState(0)
   const [aiProbeBusy, setAiProbeBusy] = useState(false)
   const [aiProbeMsg, setAiProbeMsg] = useState('')
+  const [voiceMsg, setVoiceMsg] = useState('')
+  const voiceTestingRef = useRef(false)
+  const [systemDark, setSystemDark] = useState(() => systemPrefersDark())
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)
+    setSystemDark(query.matches)
+    query.addEventListener?.('change', onChange)
+    return () => query.removeEventListener?.('change', onChange)
+  }, [])
+
+  // Esito visibile di «Prova la voce»: prima il tocco non diceva nulla.
+  useEffect(
+    () =>
+      subscribeNarration((state) => {
+        if (!voiceTestingRef.current) return
+        if (state === 'loading') setVoiceMsg('Preparo la voce…')
+        else if (state === 'speaking') setVoiceMsg('La voce sta parlando: se la senti, funziona.')
+        else if (state === 'paused') setVoiceMsg('Voce in pausa. Tocca «Riprendi» per continuare la prova.')
+        else if (state === 'idle') {
+          voiceTestingRef.current = false
+          setVoiceMsg((prev) =>
+            prev.includes('sta parlando') || prev.includes('pausa')
+              ? 'Prova finita. Se hai sentito la voce, è tutto a posto; se non hai sentito niente, controlla volume e connessione e riprova.'
+              : 'La voce non è partita. Controlla volume e connessione, poi riprova.',
+          )
+        }
+      }),
+    [],
+  )
   const [bibleStats, setBibleStats] = useState({
     chaptersIndexed: 0,
     chaptersLocal: 0,
@@ -308,7 +340,7 @@ export function ImpostazioniView() {
             <div className="section-head">
               <div>
                 <h2 id="settings-look">Tema</h2>
-                <p className="muted">Tre temi curati, sempre leggibili. Tocca per provare.</p>
+                <p className="muted">Temi curati, sempre leggibili. «Automatico» segue Chiaro/Scuro del telefono. Tocca per provare.</p>
                 {resolveEvening(settings.theme.eveningMode, now) && (
                   <p className="muted" role="status">
                     Ora è attiva la <strong>lettura serale</strong>, che copre i
@@ -320,8 +352,44 @@ export function ImpostazioniView() {
               </div>
             </div>
             <div className="theme-cards" role="radiogroup" aria-label="Tema">
+              {(() => {
+                const active = settings.theme.preset === 'automatico'
+                const resolved = systemDark ? CALM_THEMES[2] : CALM_THEMES[0]
+                return (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`theme-card${active ? ' active' : ''}`}
+                    onClick={() =>
+                      updateTheme({
+                        preset: 'automatico',
+                        ...(resolveEvening(settings.theme.eveningMode, now)
+                          ? { eveningMode: 'mai' as const }
+                          : {}),
+                        primary: resolved.palette.primary,
+                        secondary: resolved.palette.secondary,
+                        accent: resolved.palette.accent,
+                        background: resolved.palette.background,
+                        surface: resolved.palette.surface,
+                        text: resolved.palette.text,
+                        muted: resolved.palette.muted,
+                      })
+                    }
+                  >
+                    <span className="theme-preview theme-preview-auto" aria-hidden="true">
+                      <span className="theme-preview-half" style={{ background: CALM_THEMES[0].palette.background }} />
+                      <span className="theme-preview-half" style={{ background: CALM_THEMES[2].palette.background }} />
+                    </span>
+                    <span className="theme-card-name">Automatico{active ? ' · attivo' : ''}</span>
+                    <span className="theme-card-desc">
+                      Segue Chiaro/Scuro del telefono. Ora il telefono è in {systemDark ? 'Scuro' : 'Chiaro'}, quindi l’app è in {systemDark ? 'Scuro' : 'Chiaro'}.
+                    </span>
+                  </button>
+                )
+              })()}
               {CALM_THEMES.map((theme) => {
-                const active = resolveCalmThemeId(settings.theme) === theme.id
+                const active = settings.theme.preset === theme.id
                 return (
                   <button
                     key={theme.id}
@@ -388,8 +456,9 @@ export function ImpostazioniView() {
             </div>
             <div className="grid-3" style={{ marginTop: '0.5rem' }}>
               <div className="field">
-                <label>Spazio tra le schede</label>
+                <label htmlFor="settings-density">Spazio tra le schede</label>
                 <select
+                  id="settings-density"
                   value={settings.theme.density}
                   onChange={(e) =>
                     updateTheme({ density: e.target.value as typeof settings.theme.density })
@@ -401,8 +470,9 @@ export function ImpostazioniView() {
                 </select>
               </div>
               <div className="field">
-                <label>Grandezza del testo</label>
+                <label htmlFor="settings-text-scale">Grandezza del testo</label>
                 <select
+                  id="settings-text-scale"
                   value={settings.theme.textScale || 'normale'}
                   onChange={(e) =>
                     updateTheme({ textScale: e.target.value as NonNullable<typeof settings.theme.textScale> })
@@ -414,8 +484,9 @@ export function ImpostazioniView() {
                 </select>
               </div>
               <div className="field">
-                <label>Lettura serale</label>
+                <label htmlFor="settings-evening">Lettura serale</label>
                 <select
+                  id="settings-evening"
                   value={settings.theme.eveningMode || 'automatico'}
                   onChange={(e) =>
                     updateTheme({
@@ -462,8 +533,9 @@ export function ImpostazioniView() {
           Le copie vecchie che contenevano le chiavi si possono ancora importare.
         </p>
         <div className="field">
-          <label>Modalità importazione</label>
+          <label htmlFor="settings-import-mode">Modalità importazione</label>
           <select
+            id="settings-import-mode"
             value={importMode}
             onChange={(e) => setImportMode(e.target.value as 'merge' | 'replace')}
           >
@@ -524,13 +596,13 @@ export function ImpostazioniView() {
             <h2 id="settings-offline">Bibbia senza rete</h2>
             <p className="lede">
               Scarica la Bibbia su questo dispositivo.
-              Così i versetti si aprono anche senza rete.
+              Così le Scritture si aprono anche senza rete.
               Puoi scaricarla tutta, oppure solo i libri più usati.
             </p>
             <p className="muted">
               Salvati: {bibleStats.chaptersIndexed} / {bibleStats.totalChapters} capitoli
-              {bibleStats.complete ? ' · completa' : ''} · capitoli aperti di recente {getCachedChapterCount()} · ·{' '}
-              {getCachedVerseCount()} versetti aperti di recente.
+              {bibleStats.complete ? ' (Bibbia completa)' : ''}. Capitoli aperti di recente:{' '}
+              {getCachedChapterCount()}. Scritture aperte di recente: {getCachedVerseCount()}.
             </p>
             {fullBusy && (
               <div className="bible-download-progress" aria-live="polite">
@@ -636,7 +708,7 @@ export function ImpostazioniView() {
                 onClick={async () => {
                   const ok = await confirmInApp({
                     title: 'Eliminare la Bibbia senza rete?',
-                    message: 'La copia salvata su questo dispositivo verrà eliminata. Per leggere i versetti servirà di nuovo la rete, finché non la scarichi ancora.',
+                    message: 'La copia salvata su questo dispositivo verrà eliminata. Per leggere le Scritture servirà di nuovo la rete, finché non la scarichi ancora.',
                     confirmLabel: 'Elimina',
                     danger: true,
                   })
@@ -961,7 +1033,18 @@ export function ImpostazioniView() {
                 </select>
               </div>
             </div>
-            <div className="row" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: 8 }}>
+            <div
+              className="row"
+              style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: 8 }}
+              onClick={() => {
+                if (!speechNarrationSupported()) {
+                  setVoiceMsg('Voce non disponibile su questo dispositivo/browser.')
+                  return
+                }
+                voiceTestingRef.current = true
+                setVoiceMsg('Preparo la voce…')
+              }}
+            >
               <NarrateButton
                 text={
                   settings.language === 'E'
@@ -971,6 +1054,9 @@ export function ImpostazioniView() {
                 label="Prova la voce"
               />
             </div>
+            <p className="muted" role="status" aria-live="polite" style={{ margin: '0.5rem 0 0' }}>
+              {voiceMsg || (speechNarrationSupported() ? 'Tocca «Prova la voce»: qui sotto ti dico se parte.' : 'Voce non disponibile su questo dispositivo/browser.')}
+            </p>
           </section>
 
         </div>
@@ -1017,14 +1103,26 @@ export function ImpostazioniView() {
             <p className="muted">Il menu ha 5 voci uguali ovunque: Oggi, Studia, Quaderno, Prepara e Altro. L’ordine vale all’interno dei gruppi.</p>
             <p className="muted">Riordina le sezioni dell’app</p>
             <div className="list">
-              {settings.navOrder.map((view) => (
+              {settings.navOrder.map((view, index) => (
                 <div className="list-item row" key={view} style={{ justifyContent: 'space-between' }}>
                   <strong>{VIEW_LABELS[view]}</strong>
                   <div className="row">
-                    <button className="btn secondary" type="button" onClick={() => moveNav(view, -1)}>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={index === 0}
+                      aria-label={`Sposta ${VIEW_LABELS[view]} su${index === 0 ? ' (già prima)' : ''}`}
+                      onClick={() => moveNav(view, -1)}
+                    >
                       Su
                     </button>
-                    <button className="btn secondary" type="button" onClick={() => moveNav(view, 1)}>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={index === settings.navOrder.length - 1}
+                      aria-label={`Sposta ${VIEW_LABELS[view]} giù${index === settings.navOrder.length - 1 ? ' (già ultima)' : ''}`}
+                      onClick={() => moveNav(view, 1)}
+                    >
                       Giù
                     </button>
                   </div>
@@ -1041,15 +1139,17 @@ export function ImpostazioniView() {
             <h2>Identità dell’app</h2>
             <div className="grid-2">
               <div className="field">
-                <label>Nome dell’app</label>
+                <label htmlFor="settings-brand">Nome dell’app</label>
                 <input
+                  id="settings-brand"
                   value={settings.brandName}
                   onChange={(e) => updateSettings({ brandName: e.target.value })}
                 />
               </div>
               <div className="field">
-                <label>Lingua jw.org</label>
+                <label htmlFor="settings-language">Lingua jw.org</label>
                 <select
+                  id="settings-language"
                   value={settings.language}
                   onChange={(e) => updateSettings({ language: e.target.value as 'I' | 'E' })}
                 >
@@ -1059,15 +1159,17 @@ export function ImpostazioniView() {
               </div>
             </div>
             <div className="field">
-              <label>Frase sotto il nome</label>
+              <label htmlFor="settings-tagline">Frase sotto il nome</label>
               <input
+                id="settings-tagline"
                 value={settings.tagline}
                 onChange={(e) => updateSettings({ tagline: e.target.value })}
               />
             </div>
             <div className="field">
-              <label>Note sul metodo di studio</label>
+              <label htmlFor="settings-method-notes">Note sul metodo di studio</label>
               <textarea
+                id="settings-method-notes"
                 value={settings.studyMethodNotes}
                 onChange={(e) => updateSettings({ studyMethodNotes: e.target.value })}
               />

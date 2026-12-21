@@ -38,7 +38,7 @@ test('4. Impostazioni elenco corto: 4 voci, tutto raggiungibile', () => {
   // Ogni cosa di prima sta in una delle 4 schermate.
   for (const label of [
     'Tema',
-    'Tre temi curati, sempre leggibili',
+    'Temi curati, sempre leggibili',
     '<summary>Copia di sicurezza (backup)</summary>',
     '<summary>Cestino</summary>',
     '<summary>Versioni salvate</summary>',

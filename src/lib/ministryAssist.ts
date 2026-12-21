@@ -48,7 +48,7 @@ export const MINISTRY_KIND_HELP: Record<MinistryAssistKind, string> = {
     'Testo da dire in 2–4 minuti a una persona interessata (ritorno / studio). Non è un PowerPoint.',
   riassunto: 'In sintesi: cosa dice l’articolo/tema + una domanda e un invito a leggere insieme.',
   spunto: 'Aperture, domande e illustrazioni per iniziare una conversazione di predicazione.',
-  scritture: 'Versetti pronti con perché usarli nella predicazione e come collegarli.',
+  scritture: 'Scritture pronte con perché usarli nella predicazione e come collegarli.',
 }
 
 /** Ordine mostrato in Ministero (dal più usato). */

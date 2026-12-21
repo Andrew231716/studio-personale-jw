@@ -7,27 +7,10 @@ import {
   enableCloudSync,
   subscribeCloudSync,
   syncCloudNow,
+  cloudSyncHonestLabel,
 } from '../lib/cloudSync'
 import { useAppStore } from '../store/useAppStore'
 import { toSimpleError } from '../lib/simpleError'
-
-function statusLabel(status: string, error?: string | null): string {
-  switch (status) {
-    case 'ready':
-      return 'Sincronizzato'
-    case 'syncing':
-      return 'Sincronizzazione…'
-    case 'offline':
-      return 'Senza rete'
-    case 'error':
-      if (error && /non configurata|non disponibile in questa anteprima|anteprima|501/i.test(error)) {
-        return 'Non disponibile qui'
-      }
-      return 'Errore'
-    default:
-      return 'In attesa'
-  }
-}
 
 function maskKey(key: string): string {
   if (key.length < 16) return key
@@ -50,6 +33,14 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
   const key = cloudSync?.syncKey || ''
   const hasSavedKey = isValidSyncKey(key)
   const enabled = cloudSync?.enabled === true && cloudSync.consent === true
+  const pending = cloudSync?.pending === true && !enabled
+  const honest = cloudSyncHonestLabel({
+    enabled,
+    pending,
+    verifiedAt: cloudSync?.verifiedAt,
+    status: sync.status,
+    online: typeof navigator === 'undefined' ? true : navigator.onLine,
+  })
 
   async function copyKey() {
     if (!key) return
@@ -70,7 +61,11 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
       else await syncCloudNow()
       setMessage('Dati aggiornati tra i dispositivi.')
     } catch (e) {
-      setMessage(toSimpleError(e, 'Sincronizzazione non riuscita. Controlla la connessione e riprova.'))
+      setMessage(
+        activate
+          ? 'Non è ancora attiva: la prima sincronizzazione non è riuscita. Controlla la connessione: riproverà da sola quando la rete torna, oppure tocca «Riprova ad attivare». I tuoi dati restano su questo dispositivo.'
+          : toSimpleError(e, 'Sincronizzazione non riuscita. Controlla la connessione e riprova.'),
+      )
     } finally {
       setBusy(false)
       setSync(getCloudSyncState())
@@ -100,7 +95,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
           <div>
             <strong>Sincronizzazione</strong>
             <p className="muted" style={{ margin: '0.15rem 0 0' }}>
-              {enabled ? statusLabel(sync.status, sync.lastError) : 'Disattivata · dati su questo dispositivo'}
+              {enabled || pending ? honest : 'Disattivata · dati su questo dispositivo'}
             </p>
           </div>
           <button
@@ -129,7 +124,7 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
           <p className="section-kicker">I tuoi dispositivi</p>
           <h2>Sincronizzazione tra dispositivi</h2>
         </div>
-        <span className="badge">{enabled ? statusLabel(sync.status, sync.lastError) : 'Disattivata'}</span>
+        <span className="badge">{enabled || pending ? honest : 'Disattivata'}</span>
       </div>
       <p className="lede">
         Se attivi la sincronizzazione, l’app salva in rete appunti, diario, chat AI,
@@ -172,14 +167,14 @@ export function CloudSyncPanel({ compact = false }: { compact?: boolean }) {
               onClick={() => void runSync(!enabled)}
             >
               <RefreshCw size={16} />
-              {busy ? 'Sincronizzazione…' : enabled ? 'Sincronizza' : 'Attiva la sincronizzazione'}
+              {busy ? 'Sincronizzazione…' : enabled ? 'Sincronizza' : pending ? 'Riprova ad attivare' : 'Attiva la sincronizzazione'}
             </button>
             {enabled && (
               <button
                 className="btn secondary"
                 type="button"
                 onClick={() => {
-                  updateSettings({ cloudSync: { enabled: false, consent: true, syncKey: key } })
+                  updateSettings({ cloudSync: { enabled: false, consent: true, syncKey: key, pending: false, verifiedAt: cloudSync?.verifiedAt } })
                   setMessage('Sincronizzazione disattivata su questo dispositivo.')
                 }}
               >

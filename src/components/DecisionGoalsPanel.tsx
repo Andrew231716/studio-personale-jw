@@ -29,6 +29,7 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
   const [draft, setDraft] = useState('')
   const [draftDue, setDraftDue] = useState('')
   const [visibleGoals, setVisibleGoals] = useState(LIST_PAGE_SIZE)
+  const [importMsg, setImportMsg] = useState('')
   const pagedGoals = pageOf(goals, visibleGoals)
   const doneCount = goals.filter((g) => g.done).length
 
@@ -52,8 +53,20 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
 
   function importFromPlan() {
     const titles = extractGoalsFromPlan(decision.nextStepsPlan || '')
-    if (!titles.length) return
-    onChange(mergeGoals(goals, goalsFromTitles(titles)))
+    if (!titles.length) {
+      setImportMsg(
+        'Nel piano non ho trovato una sezione «Passi» o «Obiettivi» chiara: non creo obiettivi da pro, contro o conseguenze. Aggiungili a mano qui sotto.',
+      )
+      return
+    }
+    const before = goals.length
+    const merged = mergeGoals(goals, goalsFromTitles(titles))
+    onChange(merged)
+    setImportMsg(
+      merged.length > before
+        ? `Aggiunti ${merged.length - before} obiettivi dai passi del piano. Pro, contro e conseguenze restano analisi, non cose da fare.`
+        : 'Gli obiettivi dei passi ci sono già tutti: niente doppioni.',
+    )
   }
 
   return (
@@ -76,6 +89,11 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
           </button>
         )}
       </div>
+      {importMsg && (
+        <p className="muted" role="status" aria-live="polite" style={{ margin: '0 0 0.75rem' }}>
+          {importMsg}
+        </p>
+      )}
 
       {goals.length === 0 ? (
         <div className="empty">Nessun obiettivo ancora. Aggiungine uno o importali dal piano.</div>
@@ -178,6 +196,7 @@ export function DecisionGoalsPanel({ decision, onChange, highlighted }: Props) {
       <div className="stack" style={{ marginTop: '0.85rem' }}>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <input
+            aria-label="Nuovo obiettivo"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Nuovo obiettivo…"

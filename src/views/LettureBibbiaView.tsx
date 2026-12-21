@@ -876,7 +876,7 @@ export function LettureBibbiaView() {
       {tab === 'ricerca' && (
         <div className="split">
           <section className="panel">
-            <h3>Versetti e libri (jw.org)</h3>
+            <h3>Scritture e libri (jw.org)</h3>
             <p className="muted">Apri direttamente in JW Library o sul sito.</p>
             <div className="list">
               {pageOf(searchVerses, visibleVerses).visible.map((v) => (
@@ -900,7 +900,7 @@ export function LettureBibbiaView() {
               )}
               <ShowMoreButton
                 remaining={pageOf(searchVerses, visibleVerses).remaining}
-                label="Mostra altri versetti"
+                label="Mostra altre Scritture"
                 onShowMore={() => setVisibleVerses((count) => count + LIST_PAGE_SIZE)}
               />
             </div>

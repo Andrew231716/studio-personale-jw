@@ -20,10 +20,20 @@ const LIST_INDENT = 6
 /** Larghezza utile elenchi: un po' più stretta del corpo per aria a destra. */
 const LIST_W = CONTENT_W - LIST_INDENT - 2
 
-function slugPeriod(summary: StudySummary): string {
+/**
+ * Nome file con data LOCALE (Pacchetto 8): prima `toISOString()`
+ * (UTC) spostava il mese indietro per chi è a est di Greenwich
+ * (mese che inizia a mezzanotte locale = giorno prima in UTC).
+ */
+export function summaryFileSlug(summary: StudySummary): string {
   if (summary.slug?.trim()) return summary.slug.trim()
-  const d = summary.range.start.toISOString().slice(0, 10)
+  const start = summary.range.start
+  const d = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`
   return `jw-studio-riepilogo-${summary.period}-${d}`
+}
+
+function slugPeriod(summary: StudySummary): string {
+  return summaryFileSlug(summary)
 }
 
 type PdfDoc = jsPDF & { __pageNo?: number }
