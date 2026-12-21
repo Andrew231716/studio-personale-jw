@@ -203,7 +203,7 @@ export function JwSearch({
           <input
             id={inputId}
             value={query}
-            placeholder="Tema o versetto… es. Proverbi 3:5-6 oppure tornare alla congregazione"
+            placeholder="Tema o Scrittura… es. Proverbi 3:5-6 oppure tornare alla congregazione"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && runSearch()}
             style={{ flex: 1, minWidth: 180 }}

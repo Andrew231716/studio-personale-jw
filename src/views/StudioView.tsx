@@ -427,7 +427,7 @@ export function StudioView() {
                   </div>
                   {t.interest.trim() && (
                     <div className="field">
-                      <label>Note</label>
+                      <span className="field-label">Note</span>
                       <p className="muted" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
                         {t.interest}
                       </p>
@@ -435,7 +435,7 @@ export function StudioView() {
                   )}
                   {objectives.length > 0 && (
                     <div className="field">
-                      <label>Obiettivi</label>
+                      <span className="field-label">Obiettivi</span>
                       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
                         {t.objectives.map((o, i) =>
                           o.trim() ? (
@@ -450,7 +450,7 @@ export function StudioView() {
                   )}
                   {reflections.length > 0 && (
                     <div className="field">
-                      <label>Riflessioni</label>
+                      <span className="field-label">Riflessioni</span>
                       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
                         {reflections.map((r) => (
                           <li key={r.id}>
@@ -467,7 +467,7 @@ export function StudioView() {
                   )}
                   {questions.length > 0 && (
                     <div className="field">
-                      <label>Domande</label>
+                      <span className="field-label">Domande</span>
                       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
                         {questions.map((q) => (
                           <li key={q.id}>
@@ -484,7 +484,7 @@ export function StudioView() {
                   )}
                   {practices.length > 0 && (
                     <div className="field">
-                      <label>Pratiche</label>
+                      <span className="field-label">Pratiche</span>
                       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
                         {practices.map((p) => (
                           <li key={p.id}>
@@ -498,7 +498,7 @@ export function StudioView() {
                   )}
                   {t.resources.length > 0 && (
                     <div className="field">
-                      <label>Materiale</label>
+                      <span className="field-label">Materiale</span>
                       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
                         {t.resources.map((r) => (
                           <li key={r.id}>{r.title}</li>
@@ -778,8 +778,9 @@ export function StudioView() {
         {settings.features.schedule && topic.schedule && (
           <div className="grid-2">
             <div className="field">
-              <label>Giorni previsti</label>
+              <label htmlFor="topic-schedule-days">Giorni previsti</label>
               <input
+                id="topic-schedule-days"
                 value={topic.schedule.days.join(', ')}
                 onChange={(e) => {
                   const ALLOWED = new Set([

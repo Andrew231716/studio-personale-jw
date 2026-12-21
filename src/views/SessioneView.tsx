@@ -383,8 +383,9 @@ export function SessioneView() {
               </div>
             )}
             <div className="field">
-              <label>Titolo del materiale</label>
+              <label htmlFor="session-resource-title">Titolo del materiale</label>
               <input
+                id="session-resource-title"
                 value={draft.resourceTitle}
                 onChange={(e) => updateDraft({ resourceTitle: e.target.value })}
                 placeholder="Titolo articolo o video"
@@ -447,7 +448,7 @@ export function SessioneView() {
               )
             })()}
             <details className="session-more">
-              <summary>Aiuto versetti</summary>
+              <summary>Aiuto Scritture</summary>
               <ScriptureAssist
               text={`${draft.keyVerse}\n${draft.highlight}\n${draft.reflection}`}
               language={language}
@@ -500,7 +501,7 @@ export function SessioneView() {
               rows={6}
             />
             <details className="session-more">
-              <summary>Aiuto versetti</summary>
+              <summary>Aiuto Scritture</summary>
               <ScriptureAssist
               text={draft.reflection}
               language={language}

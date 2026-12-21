@@ -4569,3 +4569,81 @@ a {
   color: var(--primary-text);
   border-bottom-color: var(--primary-text);
 }
+
+/* ——— Pacchetto 8 «Assistente, Decisioni e rifiniture» ———
+   Tocchi comodi ovunque e niente scroll interno nascosto nelle card:
+   il testo si vede intero (o si espande con un tocco chiaro), la
+   pagina scorre una volta sola. Restano scorrevoli solo i pannelli
+   veri (menu, popup, editor a schermo intero, lettore PDF). */
+
+/* Etichetta di gruppo non legata a un campo (titoli di sezione). */
+.field-label {
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
+}
+
+/* Anteprima tema Automatico: metà Chiaro, metà Scuro. */
+.theme-preview-auto {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+  min-height: 4.6rem;
+}
+.theme-preview-half {
+  flex: 1;
+  min-height: 4.6rem;
+}
+
+/* Tocchi: select/campi già ≥44px (Pacchetto 4); qui link di elenco,
+   summary, caselle con etichetta e link nelle fonti. */
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.assistant-sources a,
+.list-item a:not(.btn),
+.footnote a,
+.panel li > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-block: 0.35rem;
+  overflow-wrap: anywhere;
+}
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+  min-height: 44px;
+  align-items: center;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+select,
+input:not([type='checkbox']):not([type='radio']),
+textarea {
+  min-height: 44px;
+}
+
+/* Card senza scroll interno nascosto: chat, pro/contro, anteprime e
+   testi lunghi si vedono interi nella pagina (le liste lunghe sono
+   già paginate con «Mostra altri»). */
+.chat,
+.proscons-scroll,
+.pdf-preview:not(.pdf-reader),
+.karaoke-text,
+.discourse-capture-bar p,
+.analysis-box {
+  max-height: none;
+  overflow: visible;
+}
+.badge {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}

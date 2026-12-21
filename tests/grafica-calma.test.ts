@@ -60,7 +60,7 @@ test('grafica calma: migrazione gentile dai vecchi colori liberi', () => {
 test('grafica calma: Impostazioni con schede tema, niente colori liberi', () => {
   const settings = readFileSync('src/views/ImpostazioniView.tsx', 'utf8')
   assert.match(settings, /CALM_THEMES/)
-  assert.match(settings, /Tre temi curati, sempre leggibili/)
+  assert.match(settings, /Temi curati, sempre leggibili/)
   assert.doesNotMatch(settings, /type="color"/)
   const css = readFileSync('src/index.css', 'utf8')
   assert.match(css, /Sistema visivo unico e calmo/)

@@ -24,7 +24,7 @@ test('sessione: vocale piccolo, materiale e aiuto chiusi in Altro', () => {
   assert.match(view, /compact\n        \/>/)
   assert.match(voice, /voice-compact/)
   assert.match(view, /Vedi materiale · cerca su jw\.org/)
-  assert.match(view, /Aiuto versetti/)
+  assert.match(view, /Aiuto Scritture/)
   assert.match(view, /Pausa: salva e torna a Oggi/)
   assert.match(view, /Ricomincia da capo/)
   assert.match(view, /gli appunti si salvano da soli/)

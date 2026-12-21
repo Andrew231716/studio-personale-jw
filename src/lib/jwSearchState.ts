@@ -38,7 +38,7 @@ export const JW_SEARCH_MODES = [
   {
     id: 'bible',
     label: 'Bibbia',
-    help: 'Solo scritture e versetti della Bibbia.',
+    help: 'Solo Scritture della Bibbia.',
   },
 ] as const
 

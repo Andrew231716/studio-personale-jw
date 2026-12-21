@@ -1035,18 +1035,27 @@ test('aspetto in Impostazioni: tema cambia subito a schermo, anche con lettura s
     assert.notEqual(window.getComputedStyle(altre).display, 'none', 'Altre impostazioni visibile')
     // Aspetto → Tema, con lettura serale attiva: avviso chiaro prima del tocco.
     await clickButton(window, 'Aspetto')
-    await waitFor(window, () => text(window).includes('Tre temi curati'), 'schede tema')
+    await waitFor(window, () => text(window).includes('Temi curati'), 'schede tema')
     assert.ok(text(window).includes('lettura serale'), 'avviso lettura serale attiva')
     const bg = () => window.document.documentElement.style.getPropertyValue('--bg')
     const bodyBg = () => window.getComputedStyle(window.document.body).backgroundColor
     assert.equal(bg(), '#171512', 'colori serali prima del tocco')
-    // Tocco Scuro: i colori cambiano davvero a schermo.
-    await clickButton(window, 'Scuro')
+    // Tocco Scuro: i colori cambiano davvero a schermo. (La carta
+    // Automatico cita Chiaro/Scuro nella descrizione: si tocca la
+    // carta il cui nome è esattamente il tema.)
+    const clickTheme = (name: string) => {
+      const card = [...window.document.querySelectorAll('.theme-card')].find((b) =>
+        (b.querySelector('.theme-card-name')?.textContent || '').trim().startsWith(name),
+      ) as HTMLButtonElement
+      assert.ok(card, `carta tema ${name}`)
+      card.click()
+    }
+    clickTheme('Scuro')
     await waitFor(window, () => bg() === '#101613', 'sfondo Scuro applicato')
     assert.equal(bodyBg(), 'rgb(16, 22, 19)', 'sfondo pagina Scuro a schermo')
     assert.ok(!window.document.body.classList.contains('evening-mode'), 'lettura serale spenta dal tocco sul tema')
     // Tocco Chiaro: torna chiaro, sempre a schermo.
-    await clickButton(window, 'Chiaro')
+    clickTheme('Chiaro')
     await waitFor(window, () => bg() === '#F7F4ED', 'sfondo Chiaro applicato')
     assert.equal(bodyBg(), 'rgb(247, 244, 237)', 'sfondo pagina Chiaro a schermo')
     // Scelta salvata (persiste alla riapertura).

@@ -217,6 +217,11 @@ export interface PriorityItem {
 export interface AiSource {
   title: string
   url: string
+  /**
+   * Vero solo se la risposta cita davvero questa fonte (link o titolo
+   * nel testo). Assente/false = risultato di ricerca consultato.
+   */
+  cited?: boolean
 }
 
 export interface AiMessage {
@@ -541,8 +546,8 @@ export interface ScheduledStudy {
 }
 
 export interface ThemeConfig {
-  /** Tema curato scelto: Chiaro, Caldo o Scuro. Assente nei vecchi dati. */
-  preset?: 'chiaro' | 'caldo' | 'scuro'
+  /** Tema scelto: Chiaro, Caldo, Scuro o Automatico (segue il telefono). Assente nei vecchi dati. */
+  preset?: 'chiaro' | 'caldo' | 'scuro' | 'automatico'
   primary: string
   secondary: string
   accent: string
@@ -573,6 +578,13 @@ export interface CloudSyncSettings {
   enabled: boolean
   consent?: boolean
   syncKey: string
+  /**
+   * Attivazione chiesta ma non ancora riuscita (es. senza rete):
+   * la sincronizzazione NON è attiva finché il server non risponde.
+   */
+  pending?: boolean
+  /** Prima sincronizzazione riuscita e verificata col server. */
+  verifiedAt?: string
 }
 
 /**

@@ -622,7 +622,7 @@ export function DiarioView() {
         <p className="muted">{stats.encouragement}</p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
           {stats.months.map((m) => (
-            <span key={m.label}><strong>{m.count}</strong> studi · {m.label}</span>
+            <span key={m.label}><strong>{m.count}</strong> {m.count === 1 ? 'studio' : 'studi'} · {m.label}</span>
           ))}
         </div>
         {stats.topTopics.length > 0 && (

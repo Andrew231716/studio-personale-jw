@@ -149,6 +149,51 @@ function currentKey(): string | undefined {
   return cfg?.enabled && cfg.consent && isValidSyncKey(cfg.syncKey) ? cfg.syncKey : undefined
 }
 
+/** Chiave in attivazione: chiesta, ma non ancora verificata col server. */
+function pendingKey(): string | undefined {
+  const cfg = useAppStore.getState().settings.cloudSync
+  return cfg?.pending && !cfg.enabled && cfg.consent && isValidSyncKey(cfg.syncKey)
+    ? cfg.syncKey
+    : undefined
+}
+
+function keyStillWanted(key: string): boolean {
+  return key === currentKey() || key === pendingKey()
+}
+
+/**
+ * Stato onesto da mostrare (Pacchetto 8): «attiva» solo dopo una
+ * sincronizzazione riuscita e verificata. Attivata senza rete resta
+ * «in attesa», non attiva.
+ */
+export function cloudSyncHonestLabel(input: {
+  enabled?: boolean
+  pending?: boolean
+  verifiedAt?: string
+  status: string
+  online?: boolean
+}): string {
+  if (input.pending && !input.enabled) {
+    return input.online === false
+      ? 'In attesa di connessione — non ancora attiva'
+      : 'Prima sincronizzazione non ancora riuscita — non ancora attiva'
+  }
+  if (!input.enabled) return 'Disattivata'
+  if (input.status === 'ready') return 'Attiva e sincronizzata'
+  if (input.status === 'syncing') return 'Attiva — sincronizzazione in corso…'
+  if (input.status === 'offline' || input.online === false) {
+    return input.verifiedAt
+      ? 'Attiva, ma senza rete ora'
+      : 'In attesa di connessione — non ancora attiva'
+  }
+  if (input.status === 'error') {
+    return input.verifiedAt
+      ? 'Attiva, ma ultima sincronizzazione non riuscita'
+      : 'Prima sincronizzazione non riuscita — non ancora attiva'
+  }
+  return input.verifiedAt ? 'Attiva' : 'In attesa di prima sincronizzazione'
+}
+
 function syncRequest(key: string, options?: { snapshot: ICloudSnapshot; revision: string | null }) {
   return fetch('/api/sync', {
     method: options ? 'PUT' : 'GET',
@@ -172,27 +217,34 @@ let pending: Promise<void> = Promise.resolve()
 
 function sync(key: string): Promise<void> {
   const task = pending.then(async () => {
-    if (key !== currentKey()) return
+    if (!keyStillWanted(key)) return
     setStatus('syncing')
     for (let attempt = 0; attempt < 3; attempt++) {
       const remote = await pull(key)
-      if (key !== currentKey()) return
+      if (!keyStillWanted(key)) return
       const local = snapshotFromStore()
       const merged = remote ? mergeSnapshots(local, remote.snapshot) : local
       if (remote) applySnapshot(merged)
       // Usa le impostazioni sanificate del dispositivo dopo l’eventuale unione.
       const snapshot = remote ? snapshotFromStore() : merged
       const res = await syncRequest(key, { snapshot, revision: remote?.updatedAt ?? null })
-      if (key !== currentKey()) return
+      if (!keyStillWanted(key)) return
       if (res.status === 409) continue
       const result = await readApiJson<{ updatedAt: string }>(res, 'Invio dei dati in rete non riuscito')
       lastSyncedAt = result.updatedAt
+      // Attiva solo ora: il server ha risposto e verificato.
+      const cfg = useAppStore.getState().settings.cloudSync
+      if (cfg && cfg.syncKey === key && (cfg.pending || !cfg.verifiedAt)) {
+        useAppStore.getState().updateSettings({
+          cloudSync: { ...cfg, enabled: true, consent: true, pending: false, verifiedAt: result.updatedAt },
+        })
+      }
       setStatus('ready')
       return
     }
     throw new Error('I dati sono cambiati su un altro dispositivo. Tocca Sincronizza per riprovare.')
   }).catch((error: unknown) => {
-    if (key !== currentKey()) return
+    if (!keyStillWanted(key)) return
     setStatus(
       typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error',
       error instanceof Error ? error.message : 'Sincronizzazione non riuscita',
@@ -204,7 +256,7 @@ function sync(key: string): Promise<void> {
 }
 
 function syncInBackground() {
-  const key = currentKey()
+  const key = currentKey() || pendingKey()
   if (key) void sync(key).catch(() => {})
 }
 
@@ -217,7 +269,9 @@ export function startCloudSync(): void {
     const key = currentKey()
     if (!key) {
       if (pushTimer) clearTimeout(pushTimer)
-      if (status !== 'idle') setStatus('idle')
+      // In attesa di attivazione: lo stato resta quello onesto
+      // (offline/errore), non torna «in attesa» generico.
+      if (!pendingKey() && status !== 'idle') setStatus('idle')
       return
     }
     if (
@@ -243,10 +297,16 @@ export async function syncCloudNow(): Promise<void> {
 }
 
 export async function enableCloudSync(): Promise<void> {
-  const saved = useAppStore.getState().settings.cloudSync?.syncKey || ''
+  const cfg = useAppStore.getState().settings.cloudSync
+  const saved = cfg?.syncKey || ''
   const key = isValidSyncKey(saved) ? saved : generateSyncKey()
-  useAppStore.getState().updateSettings({ cloudSync: { enabled: true, consent: true, syncKey: key } })
-  await syncCloudNow()
+  // Non «attiva» subito: prima il server deve rispondere. Senza rete
+  // resta in attesa e riprova da sola al ritorno della connessione.
+  useAppStore.getState().updateSettings({
+    cloudSync: { enabled: false, consent: true, syncKey: key, pending: true, verifiedAt: cfg?.verifiedAt },
+  })
+  if (pushTimer) clearTimeout(pushTimer)
+  await sync(key)
 }
 
 /** Verifica la chiave di un altro dispositivo prima di collegare i dati locali. */
@@ -254,6 +314,9 @@ export async function adoptSyncKey(rawKey: string): Promise<void> {
   const key = String(rawKey || '').trim()
   if (!isValidSyncKey(key)) throw new Error('Chiave non valida. Formato: JWS-xxxxxxxxxxxx-…')
   if (!(await pull(key))) throw new Error('Nessun dato in rete per questa chiave. Sincronizza prima l’altro dispositivo.')
-  useAppStore.getState().updateSettings({ cloudSync: { enabled: true, consent: true, syncKey: key } })
-  await syncCloudNow()
+  useAppStore.getState().updateSettings({
+    cloudSync: { enabled: false, consent: true, syncKey: key, pending: true },
+  })
+  if (pushTimer) clearTimeout(pushTimer)
+  await sync(key)
 }

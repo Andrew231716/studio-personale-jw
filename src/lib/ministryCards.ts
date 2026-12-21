@@ -34,7 +34,7 @@ export const MINISTRY_CARD_TEMPLATES: MinistryCardTemplate[] = [
       'Se Dio è buono, perché permette la sofferenza?\nDio si interessa di me?\nLe cose andranno mai meglio?',
     verses: 'Salmo 34:18\nApocalisse 21:4\nIsaia 41:10',
     visitNotes:
-      'Prima ascoltare con calma.\nNon minimizzare il dolore della persona.\nSe è il momento giusto, leggere insieme un versetto.',
+      'Prima ascoltare con calma.\nNon minimizzare il dolore della persona.\nSe è il momento giusto, leggere insieme una Scrittura.',
   },
   {
     id: 'morte',

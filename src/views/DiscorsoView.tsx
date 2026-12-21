@@ -1874,7 +1874,7 @@ export function DiscorsoView() {
       const stats = await getOfflineBibleStats(language)
       setOfflineChapters(stats.chaptersIndexed)
       setPackMsg(
-        `Pacchetto pronto: ${chapters} capitoli. Senza rete: ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} capitoli · ${getCachedChapterCount()} capitoli aperti di recente · ${getCachedVerseCount()} versetti.`,
+        `Pacchetto pronto: ${chapters} capitoli. Senza rete: ${stats.chaptersIndexed}/${TOTAL_BIBLE_CHAPTERS} capitoli · ${getCachedChapterCount()} capitoli aperti di recente · ${getCachedVerseCount()} Scritture.`,
       )
     } catch (e) {
       setPackMsg(toSimpleError(e, 'Download non riuscito. Controlla la connessione e riprova.'))
@@ -2200,7 +2200,7 @@ export function DiscorsoView() {
           {!online && (
             <p className="muted" style={{ margin: '0 0 0.75rem' }}>
               <WifiOff size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              Sei senza rete. Puoi scrivere il discorso. L’aiuto intelligente e i versetti nuovi aspettano la rete.
+              Sei senza rete. Puoi scrivere il discorso. L’aiuto intelligente e le nuove Scritture aspettano la rete.
             </p>
           )}
           {saveHint && <p className="muted" role="status" style={{ margin: '0 0 0.75rem' }}>{saveHint}</p>}
@@ -2930,7 +2930,7 @@ export function DiscorsoView() {
                   className="btn secondary"
                   type="button"
                   disabled={!!exportBusy}
-                  title="I popup dei versetti funzionano meglio in lettori come Apple Books o Thorium; altri possono ignorare lo script."
+                  title="I popup delle Scritture funzionano meglio in lettori come Apple Books o Thorium; altri possono ignorare lo script."
                   onClick={() => void runExport('epub')}
                 >
                   <BookMarked size={16} /> {exportBusy === 'epub' ? 'Sto preparando l’EPUB…' : 'Salva / condividi EPUB'}
@@ -2980,7 +2980,7 @@ export function DiscorsoView() {
                 </button>
               </div>
               <p className="muted" style={{ margin: '0.6rem 0 0', fontSize: '0.85rem' }}>
-                EPUB: i popup dei versetti funzionano meglio in Apple Books o Thorium; altri
+                EPUB: i popup delle Scritture funzionano meglio in Apple Books o Thorium; altri
                 lettori possono mostrare solo il testo senza interazione.
               </p>
               </details>
@@ -3155,7 +3155,7 @@ export function DiscorsoView() {
               <summary><strong>Bibbia senza rete</strong></summary>
             <p className="muted" style={{ marginTop: 0 }}>
               {offlineChapters}/{TOTAL_BIBLE_CHAPTERS} capitoli salvati sul telefono ·{' '}
-              {getCachedChapterCount()} capitoli aperti di recente · {getCachedVerseCount()} versetti.
+              {getCachedChapterCount()} capitoli aperti di recente · {getCachedVerseCount()} Scritture.
             </p>
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <button

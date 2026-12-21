@@ -10,7 +10,7 @@ import { searchJwDeep } from '../lib/jwApi'
 import { uid } from '../lib/id'
 import { normalizeJwItalian } from '../lib/jwItalianTerms'
 import { SECTION_LABELS } from '../lib/jwSections'
-import { cleanSources, withSourceWarning } from '../lib/assistantSources'
+import { cleanSources, markCitedSources, splitSources, withSourceWarning } from '../lib/assistantSources'
 import { useAppStore } from '../store/useAppStore'
 import type { JwResultSection } from '../types'
 import { BusyStatus, ErrorRetry } from '../components/WorkStatus'
@@ -136,7 +136,9 @@ export function AssistenteView() {
         context,
         allowedUrls: flat.map((r) => r.url),
       })
-      const sources = cleanSources(flat)
+      // Citata solo se la risposta la nomina davvero (link/titolo);
+      // le altre restano «consultate» e si dichiarano così.
+      const sources = markCitedSources(answer, cleanSources(flat))
       pushAiMessage(
         createMessage('assistant', withSourceWarning(answer, sources), {
           sources,
@@ -162,8 +164,8 @@ export function AssistenteView() {
         <div className="section-head">
           <div>
             <p className="muted" style={{ margin: 0 }}>
-              Chiedi pure. Ogni risposta mostra in piccolo le fonti jw.org usate, così puoi
-              verificare. Se non trova materiale, te lo dice chiaro.
+              Chiedi pure. Ogni risposta distingue le fonti jw.org citate nella risposta dai
+              risultati di ricerca solo consultati, così puoi verificare. Se non trova materiale, te lo dice chiaro.
             </p>
           </div>
           <AltroMenu ariaLabel="Altro: altre azioni nell’Assistente">
@@ -265,21 +267,45 @@ export function AssistenteView() {
                     <NarrateButton text={normalizeJwItalian(m.content)} compact />
                   </div>
                   {normalizeJwItalian(m.content)}
-                  {m.sources && m.sources.length > 0 && (
-                    <div className="assistant-sources">
-                      <strong>Fonti jw.org</strong>
-                      <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>
-                        {m.sources.map((src) => (
-                          <li key={src.url}>
-                            <a href={src.url} target="_blank" rel="noreferrer">{src.title}</a>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="muted" style={{ margin: '0.35rem 0 0' }}>
-                        Apri le fonti per verificare: la risposta è un aiuto, le fonti sono la base.
-                      </p>
-                    </div>
-                  )}
+                  {m.sources && m.sources.length > 0 && (() => {
+                    const { cited, consulted } = splitSources(m.sources)
+                    return (
+                      <div className="assistant-sources">
+                        {cited.length > 0 && (
+                          <>
+                            <strong>Fonti jw.org citate nella risposta</strong>
+                            <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>
+                              {cited.map((src) => (
+                                <li key={src.url}>
+                                  <a href={src.url} target="_blank" rel="noreferrer">{src.title}</a>
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                        {consulted.length > 0 && (
+                          <>
+                            <strong style={{ display: 'block', marginTop: cited.length ? '0.6rem' : 0 }}>
+                              Risultati di ricerca consultati
+                            </strong>
+                            <p className="muted" style={{ margin: '0.2rem 0 0' }}>
+                              Trovati su jw.org per preparare la risposta, ma non citati nella risposta.
+                            </p>
+                            <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>
+                              {consulted.map((src) => (
+                                <li key={src.url}>
+                                  <a href={src.url} target="_blank" rel="noreferrer">{src.title}</a>
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                        <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+                          Apri le fonti per verificare: la risposta è un aiuto, le fonti sono la base.
+                        </p>
+                      </div>
+                    )
+                  })()}
                   {m.noSources && (
                     <p className="muted" style={{ margin: '0.7rem 0 0' }}>
                       Nessuna fonte jw.org trovata per questa risposta: cerca su jw.org prima di usarla.

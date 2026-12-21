@@ -41,7 +41,7 @@ import {
 } from './lib/searchLanding'
 import type { StudySearchResult } from './lib/studySearch'
 import { resolveEvening } from './lib/eveningMode'
-import { calmTheme, resolveCalmThemeId, EVENING_PALETTE } from './lib/calmThemes'
+import { calmTheme, resolveCalmThemeId, systemPrefersDark, EVENING_PALETTE } from './lib/calmThemes'
 import { navGroupForView, visibleNavGroups, type NavGroup, type NavGroupId } from './lib/navGroups'
 import { WelcomeGuide } from './components/WelcomeGuide'
 import { DesignPrototype } from './components/DesignPrototype'
@@ -57,18 +57,60 @@ function lazyView(
   load: () => Promise<Record<string, ComponentType>>,
   exportName: string,
 ) {
-  return lazy(() =>
-    load()
-      .then((module) => ({ default: module[exportName] }))
-      .catch(() => ({
-        default: () => (
-          <p className="panel" role="status">
-            La sezione «{label}» non è ancora stata scaricata. Quando sei online,
-            ricarica la pagina per aprirla: dopo funzionerà anche senza rete.
-          </p>
+  // Pacchetto 8: se la sezione non si scarica senza rete, al ritorno
+  // della connessione si riprova da sola (niente ricarica pagina).
+  // Prima restava in errore finché non si ricaricava a mano.
+  return function LazySection() {
+    const [attempt, setAttempt] = useState(0)
+    const failedRef = useRef(false)
+    useEffect(() => {
+      const onOnline = () => {
+        if (!failedRef.current) return
+        failedRef.current = false
+        setAttempt((value) => value + 1)
+      }
+      window.addEventListener('online', onOnline)
+      return () => window.removeEventListener('online', onOnline)
+    }, [])
+    const retry = () => {
+      failedRef.current = false
+      setAttempt((value) => value + 1)
+    }
+    const View = useMemo(
+      () =>
+        lazy(() =>
+          load()
+            .then((module) => ({ default: module[exportName] }))
+            .catch(() => {
+              failedRef.current = true
+              const online = typeof navigator === 'undefined' || navigator.onLine
+              return {
+                default: () => (
+                  <section className="panel" role="status">
+                    <h2 style={{ marginTop: 0 }}>Sezione «{label}» non ancora scaricata</h2>
+                    <p className="muted">
+                      {online
+                        ? 'La connessione c’è, ma la sezione non si è scaricata. Tocca «Riprova»: dopo la prima apertura funzionerà anche senza rete.'
+                        : 'Senza rete non posso scaricarla la prima volta. Appena la connessione torna, si apre da sola: dopo funzionerà anche senza rete.'}
+                    </p>
+                    <button type="button" className="btn" onClick={retry}>
+                      Riprova ad aprire «{label}»
+                    </button>
+                  </section>
+                ),
+              }
+            }),
         ),
-      })),
-  )
+      // attempt: ogni nuovo tentativo ricrea il caricamento.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [attempt],
+    )
+    return (
+      <Suspense fallback={<p className="panel" role="status">Apro «{label}»…</p>}>
+        <View />
+      </Suspense>
+    )
+  }
 }
 
 const ArgomentiView = lazyView('Argomenti', () => import('./views/ArgomentiView'), 'ArgomentiView')
@@ -116,13 +158,14 @@ const GROUP_ICONS: Record<NavGroupId, typeof Home> = {
 function applyTheme(
   theme: ReturnType<typeof useAppStore.getState>['settings']['theme'],
   evening: boolean,
+  systemDark: boolean = systemPrefersDark(),
 ) {
   const root = document.documentElement
   // Tre temi curati (Chiaro, Caldo, Scuro): i vecchi colori liberi
   // vengono migrati con garbo, la lettura serale sta sopra tutto.
   const colors = evening
     ? EVENING_PALETTE
-    : calmTheme(resolveCalmThemeId(theme)).palette
+    : calmTheme(resolveCalmThemeId(theme, systemDark)).palette
   root.style.setProperty('--primary', colors.primary)
   root.style.setProperty('--secondary', colors.secondary)
   root.style.setProperty('--accent', colors.accent)
@@ -138,7 +181,7 @@ function applyTheme(
   // Controlli nativi (menu select, calendari, barre) coerenti col tema:
   // in Scuro/serale il telefono non deve mostrare superfici chiare.
   root.style.colorScheme =
-    evening || resolveCalmThemeId(theme) === 'scuro' ? 'dark' : 'light'
+    evening || resolveCalmThemeId(theme, systemDark) === 'scuro' ? 'dark' : 'light'
   document.body.classList.toggle('evening-mode', evening)
   root.style.setProperty('--radius', '18px')
   root.style.setProperty('--font-display', theme.fontDisplay)
@@ -185,7 +228,19 @@ export default function App() {
     setLandingFound(null)
   }
   const [now, setNow] = useState(() => new Date())
+  const [systemDark, setSystemDark] = useState(() => systemPrefersDark())
   const evening = resolveEvening(settings.theme.eveningMode, now)
+
+  // Tema Automatico: se il telefono passa a Scuro/Chiaro, l'app segue
+  // subito a schermo, senza riaprirla.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)
+    setSystemDark(query.matches)
+    query.addEventListener?.('change', onChange)
+    return () => query.removeEventListener?.('change', onChange)
+  }, [])
   const quietSession = evening && view === 'sessione'
 
   useEffect(() => {
@@ -271,9 +326,9 @@ export default function App() {
   }
 
   useEffect(() => {
-    applyTheme(settings.theme, evening)
+    applyTheme(settings.theme, evening, systemDark)
     document.title = settings.brandName
-  }, [settings.theme, settings.brandName, evening])
+  }, [settings.theme, settings.brandName, evening, systemDark])
 
 
   useEffect(() => {

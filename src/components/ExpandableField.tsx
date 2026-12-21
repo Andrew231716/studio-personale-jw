@@ -49,6 +49,8 @@ export function ExpandableField({
   const [askDiscard, setAskDiscard] = useState(false)
   const [draft, setDraft] = useState(value)
   const titleId = useId()
+  const labelId = useId()
+  const inputId = useId()
 
   useEffect(() => {
     if (open) {
@@ -99,7 +101,7 @@ export function ExpandableField({
   return (
     <div className={`field expandable-field ${className}`.trim()}>
       <div className="expandable-field-head">
-        <label>{label}</label>
+        <label id={labelId} htmlFor={inputId}>{label}</label>
         <div className="expandable-field-actions">
           {narrate && value.trim() ? <NarrateButton text={value} compact /> : null}
         </div>
@@ -109,6 +111,7 @@ export function ExpandableField({
         type="button"
         className={`expandable-preview ${!value.trim() ? 'is-placeholder' : ''} ${previewCapped ? 'is-capped' : ''}`}
         onClick={() => setOpen(true)}
+        aria-labelledby={labelId}
         aria-label={`Apri ${label}`}
       >
         {preview}
@@ -144,6 +147,8 @@ export function ExpandableField({
                 <div className="expandable-modal-body readonly">{value || '—'}</div>
               ) : multiline ? (
                 <textarea
+                  id={inputId}
+                  aria-label={label}
                   className="expandable-modal-input"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -153,6 +158,8 @@ export function ExpandableField({
                 />
               ) : (
                 <input
+                  id={inputId}
+                  aria-label={label}
                   className="expandable-modal-input"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}

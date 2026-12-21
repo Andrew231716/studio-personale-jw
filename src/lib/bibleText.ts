@@ -456,7 +456,7 @@ export async function fetchScriptureVerse(params: {
     params.verse,
     params.verseEnd,
   )
-  if (!text) throw new Error('Versetto non trovato nel capitolo')
+  if (!text) throw new Error('Scrittura non trovata nel capitolo')
 
   let before: string | undefined
   let after: string | undefined

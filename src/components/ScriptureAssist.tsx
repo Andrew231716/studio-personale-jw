@@ -91,8 +91,8 @@ export const ScriptureAssist = forwardRef<ScriptureAssistHandle, Props>(
         if (id !== requestId.current) return
         setError(
           !navigator.onLine && e instanceof Error && e.message.startsWith('Offline:')
-            ? 'Senza rete: questo versetto non è salvato sul telefono. Scarica la Bibbia senza rete in Discorso o Impostazioni, oppure riconnettiti.'
-            : toSimpleError(e, 'Versetto non trovato. Controlla il riferimento e riprova.'),
+            ? 'Senza rete: questa Scrittura non è salvata sul telefono. Scarica la Bibbia senza rete in Discorso o Impostazioni, oppure riconnettiti.'
+            : toSimpleError(e, 'Scrittura non trovata. Controlla il riferimento e riprova.'),
         )
       } finally {
         if (id === requestId.current) setLoading(false)
