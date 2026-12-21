@@ -36,6 +36,7 @@ export function ObiettiviDecisioniView() {
   if (searchLanding?.kind === 'obiettivo' && searchLanding.request !== handledLanding) {
     setHandledLanding(searchLanding.request)
     setFilter('tutti')
+    setVisibleDecisions(Number.MAX_SAFE_INTEGER)
   }
 
   const today = localDateKey()
@@ -130,7 +131,7 @@ export function ObiettiviDecisioniView() {
           Qui gestisci progresso, modifiche ed eliminazioni degli obiettivi nati dalle decisioni. «In scadenza» vuol dire: già scaduti, di oggi, o entro 7 giorni.
           {totalGoals > 0 ? ` ${doneGoals}/${totalGoals} completati.` : ''}
         </p>
-        <SavedNote />
+        <SavedNote text="I campi di testo si salvano con «Salva» quando li chiudi (se chiudi senza salvare, ti chiedo prima cosa farne). Gli altri campi si salvano mentre li cambi." />
         {goalMsg && <p className="muted" role="status" aria-live="polite">{goalMsg}</p>}
         {totalGoals > 0 && (
           <div className="chip-row" style={{ marginTop: '0.65rem' }}>

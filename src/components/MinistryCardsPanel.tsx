@@ -78,6 +78,8 @@ export function MinistryCardsPanel() {
     setHandledLanding(searchLanding.request)
     setSelectedId(searchLanding.id)
     setEditing(false)
+    setCardQuery('')
+    setVisibleCards(Number.MAX_SAFE_INTEGER)
   }
 
   const selected = cards.find((c) => c.id === selectedId) || cards[0] || null

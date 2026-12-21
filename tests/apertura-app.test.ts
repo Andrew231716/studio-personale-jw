@@ -1190,7 +1190,7 @@ test('Pacchetto 5 a 390px: ricerca globale atterra evidenziata con avviso', asyn
     // Atterra in Decisioni, con avviso e elemento evidenziato.
     await waitFor(
       window,
-      () => text(window).includes('Aperto in Decisioni: «Accettare un nuovo impegno»'),
+      () => text(window).includes('Aperto in Decisioni · La scelta: «Accettare un nuovo impegno»'),
       'avviso Aperto in Decisioni',
     )
     await waitFor(

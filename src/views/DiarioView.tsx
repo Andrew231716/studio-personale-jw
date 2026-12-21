@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AltroMenu } from '../components/AltroMenu'
+import { ExpandableField } from '../components/ExpandableField'
 import { SectionProgress } from '../components/SectionProgress'
 import { StudyFlowGuide } from '../components/StudyFlowGuide'
 import { exportSummaryEpub, exportSummaryPdf } from '../lib/exportStudy'
@@ -47,6 +48,7 @@ export function DiarioView() {
   const archiveTopic = useAppStore((s) => s.archiveTopic)
   const reopenTopic = useAppStore((s) => s.reopenTopic)
   const removeSessionLog = useAppStore((s) => s.removeSessionLog)
+  const updateSessionLog = useAppStore((s) => s.updateSessionLog)
   const linkSessionToTopic = useAppStore((s) => s.linkSessionToTopic)
 
   const [period, setPeriod] = useState<SummaryPeriod>('settimana')
@@ -73,6 +75,9 @@ export function DiarioView() {
   // così il Diario non disegna tutte le sessioni insieme.
   const [openMonths, setOpenMonths] = useState<string[] | null>(null)
   const [visibleByMonth, setVisibleByMonth] = useState<Record<string, number>>({})
+  // Appunti di sessione modificabili dal Diario (prima erano sola lettura).
+  const [editingNotesId, setEditingNotesId] = useState<string | null>(null)
+  const [notesHint, setNotesHint] = useState('')
   const searchLanding = useAppStore((state) => state.searchLanding)
 
   // Dalla ricerca globale: togli i filtri, così la sessione cercata si vede.
@@ -384,8 +389,15 @@ export function DiarioView() {
                       )}
                     </p>
                   )}
-                  {(s.highlight || s.reflection) && (
-                    <p style={{ margin: 0 }}>{s.highlight || s.reflection}</p>
+                  {s.highlight?.trim() && (
+                    <p style={{ margin: 0 }}>
+                      <strong>Punto principale:</strong> {s.highlight}
+                    </p>
+                  )}
+                  {s.reflection?.trim() && (
+                    <p style={{ margin: 0 }}>
+                      <strong>Riflessione:</strong> {s.reflection}
+                    </p>
                   )}
                   {s.question?.trim() && (
                     <p style={{ margin: 0 }}>
@@ -407,6 +419,55 @@ export function DiarioView() {
                     <p style={{ margin: 0 }}>
                       <strong>Gratitudine:</strong> {s.gratitude}
                     </p>
+                  )}
+
+
+                  {editingNotesId === s.id && (
+                    <div className="stack" style={{ marginTop: 6 }} aria-label={`Modifica appunti della sessione ${s.topicTitle}`}>
+                      <p className="muted" style={{ margin: 0 }}>
+                        Modifica gli appunti di questa sessione: ogni campo si
+                        salva con «Salva» e resta sul dispositivo. Le parti
+                        private (preghiera, riflessioni, risposte, gratitudine)
+                        restano private come prima: fuori dai file, salvo tua
+                        scelta esplicita qui sotto nel riepilogo.
+                      </p>
+                      {([
+                        ['goal', 'Obiettivo della sessione', s.goal],
+                        ['prayer', 'Preghiera', s.prayer || ''],
+                        ['keyVerse', 'Scrittura', s.keyVerse],
+                        ['highlight', 'Punto principale', s.highlight],
+                        ['reflection', 'Riflessione', s.reflection || ''],
+                        ['question', 'Domanda', s.question || ''],
+                        ['answer', 'Risposta', s.answer || ''],
+                        ['practice', 'Da praticare', s.practice],
+                        ['gratitude', 'Gratitudine', s.gratitude],
+                      ] as const).map(([field, label, value]) => (
+                        <ExpandableField
+                          key={field}
+                          label={label}
+                          value={value}
+                          placeholder={`Scrivi: ${label.toLocaleLowerCase('it')}…`}
+                          onChange={(next) => {
+                            updateSessionLog(s.id, { [field]: next })
+                            setNotesHint('Appunti aggiornati e salvati sul dispositivo.')
+                          }}
+                        />
+                      ))}
+                      {notesHint && (
+                        <p className="muted" role="status" aria-live="polite" style={{ margin: 0 }}>
+                          {notesHint}
+                        </p>
+                      )}
+                      <div>
+                        <button
+                          className="btn secondary small"
+                          type="button"
+                          onClick={() => setEditingNotesId(null)}
+                        >
+                          Chiudi modifica appunti
+                        </button>
+                      </div>
+                    </div>
                   )}
 
                   {!s.topicId && openTopics.length > 0 && (
@@ -466,6 +527,18 @@ export function DiarioView() {
                         Annulla pratica
                       </button>
                     )}
+                    <button
+                      className="btn discreto small"
+                      type="button"
+                      aria-expanded={editingNotesId === s.id}
+                      onClick={() => {
+                        setNotesHint('')
+                        setEditingNotesId(editingNotesId === s.id ? null : s.id)
+                      }}
+                    >
+                      <NotebookPen size={14} />{' '}
+                      {editingNotesId === s.id ? 'Chiudi appunti' : 'Modifica appunti'}
+                    </button>
                     {s.topicId && (
                       <button
                         className="btn discreto small"

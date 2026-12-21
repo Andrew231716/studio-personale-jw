@@ -8,6 +8,7 @@ import {
   localInputToIso,
 } from '../lib/calendar'
 import { uid } from '../lib/id'
+import { parseProgramMinutes, PROGRAM_MINUTES_MAX, PROGRAM_MINUTES_MIN } from '../lib/programMinutes'
 import { useAppStore } from '../store/useAppStore'
 import type { ScheduledStudy } from '../types'
 import { confirmInApp, showUndoToast } from './confirmInApp'
@@ -38,7 +39,8 @@ export function ScheduleNextStudy({
   const whenRef = useRef<HTMLInputElement>(null)
 
   const [when, setWhen] = useState(defaultNextStudyLocalInput(24))
-  const [minutes, setMinutes] = useState(25)
+  const [minutes, setMinutes] = useState('25')
+  const [minutesError, setMinutesError] = useState('')
   const [reminder, setReminder] = useState(15)
   const [title, setTitle] = useState(defaultTitle || topicTitle || 'Prossimo studio personale')
   const [notes, setNotes] = useState(defaultNotes)
@@ -64,6 +66,14 @@ export function ScheduleNextStudy({
       setFeedback('Scegli data e ora.')
       return
     }
+    const parsedMinutes = parseProgramMinutes(minutes)
+    if (!parsedMinutes.ok) {
+      setMinutesError(parsedMinutes.message)
+      setFeedback(parsedMinutes.message)
+      return
+    }
+    setMinutesError('')
+    const durationMinutes = parsedMinutes.minutes
     const topic = topics.find((t) => t.id === selectedTopic)
     if (editingId) {
       const patch: Partial<ScheduledStudy> = {
@@ -71,7 +81,7 @@ export function ScheduleNextStudy({
         topicId: topic?.id || topicId || null,
         topicTitle: topic?.title || topicTitle || '',
         startsAt: localInputToIso(when),
-        durationMinutes: minutes,
+        durationMinutes,
         reminderMinutes: reminder,
         notes: notes.trim(),
       }
@@ -92,7 +102,7 @@ export function ScheduleNextStudy({
       topicId: topic?.id || topicId || null,
       topicTitle: topic?.title || topicTitle || '',
       startsAt: localInputToIso(when),
-      durationMinutes: minutes,
+      durationMinutes,
       reminderMinutes: reminder,
       notes: notes.trim(),
       createdAt: new Date().toISOString(),
@@ -107,7 +117,8 @@ export function ScheduleNextStudy({
   function beginEdit(s: ScheduledStudy) {
     setEditingId(s.id)
     setWhen(isoToLocalInput(s.startsAt))
-    setMinutes(s.durationMinutes)
+    setMinutes(String(s.durationMinutes))
+    setMinutesError('')
     setReminder(s.reminderMinutes)
     setTitle(s.title)
     setNotes(s.notes || '')
@@ -165,11 +176,23 @@ export function ScheduleNextStudy({
           <input
             id="sched-min"
             type="number"
-            min={5}
-            max={180}
+            inputMode="numeric"
+            min={PROGRAM_MINUTES_MIN}
+            max={PROGRAM_MINUTES_MAX}
             value={minutes}
-            onChange={(e) => setMinutes(Number(e.target.value) || 25)}
+            aria-invalid={minutesError ? true : undefined}
+            aria-describedby={minutesError ? 'sched-min-error' : undefined}
+            onChange={(e) => {
+              setMinutes(e.target.value)
+              const parsed = parseProgramMinutes(e.target.value)
+              setMinutesError(parsed.ok ? '' : parsed.message)
+            }}
           />
+          {minutesError && (
+            <p id="sched-min-error" className="error-text" role="alert" style={{ margin: '0.35rem 0 0' }}>
+              {minutesError}
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="sched-reminder">Promemoria (minuti prima)</label>

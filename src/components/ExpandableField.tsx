@@ -21,6 +21,10 @@ interface Props {
    * mai righe tagliate a metà nella casella.
    */
   previewCapped?: boolean
+  /** Apre subito l'editor (es. voce appena aggiunta): fuoco nel testo. */
+  autoOpen?: boolean
+  /** Avvisa chi usa il campo quando l'editor si chiude (salvando o no). */
+  onClose?: () => void
 }
 
 /**
@@ -38,19 +42,41 @@ export function ExpandableField({
   className = '',
   narrate = false,
   previewCapped = false,
+  autoOpen = false,
+  onClose,
 }: Props) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(autoOpen)
+  const [askDiscard, setAskDiscard] = useState(false)
   const [draft, setDraft] = useState(value)
   const titleId = useId()
 
   useEffect(() => {
-    if (open) setDraft(value)
+    if (open) {
+      setDraft(value)
+      setAskDiscard(false)
+    }
   }, [open, value])
+
+  const dirty = !readOnly && Boolean(onChange) && draft !== value
+
+  function closeEditor() {
+    setAskDiscard(false)
+    setOpen(false)
+    onClose?.()
+  }
+
+  // Chiusura unica e dichiarata: «Salva» salva, «Annulla»/X/Esc/tocco
+  // fuori chiudono; se hai scritto qualcosa e non hai salvato, prima
+  // chiede cosa farne. Mai testo perso in silenzio.
+  function requestClose() {
+    if (dirty) setAskDiscard(true)
+    else closeEditor()
+  }
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') requestClose()
     }
     window.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
@@ -59,11 +85,13 @@ export function ExpandableField({
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = prev
     }
-  }, [open])
+    // requestClose legge draft/value correnti: l'effetto si riaggancia a ogni modifica.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, draft, value, readOnly, onChange])
 
   function commitAndClose() {
     if (!readOnly && onChange && draft !== value) onChange(draft)
-    setOpen(false)
+    closeEditor()
   }
 
   const preview = value.trim() || placeholder
@@ -92,7 +120,7 @@ export function ExpandableField({
             className="expandable-modal-backdrop"
             role="presentation"
             onClick={(e) => {
-              if (e.target === e.currentTarget) setOpen(false)
+              if (e.target === e.currentTarget) requestClose()
             }}
           >
             <div
@@ -107,7 +135,7 @@ export function ExpandableField({
                   type="button"
                   className="btn secondary small"
                   aria-label="Chiudi"
-                  onClick={commitAndClose}
+                  onClick={requestClose}
                 >
                   <X size={16} />
                 </button>
@@ -132,8 +160,33 @@ export function ExpandableField({
                   autoFocus
                 />
               )}
+              {!readOnly && onChange && (
+                <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                  Tocca «Salva» per tenere il testo. Se chiudi senza salvare,
+                  ti chiedo prima cosa farne: niente va perso in silenzio.
+                </p>
+              )}
+              {askDiscard && (
+                <div className="expandable-confirm" role="alertdialog" aria-label="Modifiche non salvate">
+                  <p style={{ margin: 0 }}>
+                    <strong>Hai modifiche non salvate.</strong> Vuoi salvarle
+                    prima di chiudere, o scartarle?
+                  </p>
+                  <div className="expandable-modal-actions">
+                    <button type="button" className="btn secondary" onClick={() => setAskDiscard(false)}>
+                      Continua a scrivere
+                    </button>
+                    <button type="button" className="btn secondary" onClick={closeEditor}>
+                      Scarta le modifiche
+                    </button>
+                    <button type="button" className="btn" onClick={commitAndClose} autoFocus>
+                      Salva le modifiche
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="expandable-modal-actions">
-                <button type="button" className="btn secondary" onClick={() => setOpen(false)}>
+                <button type="button" className="btn secondary" onClick={requestClose}>
                   Annulla
                 </button>
                 <button type="button" className="btn" onClick={commitAndClose}>

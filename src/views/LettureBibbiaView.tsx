@@ -95,7 +95,7 @@ export function LettureBibbiaView() {
   if (searchLanding?.kind === 'lettura' && searchLanding.request !== handledLanding) {
     setHandledLanding(searchLanding.request)
     setActiveIdState(searchLanding.id)
-    setTabState('lettura')
+    setTabState(searchLanding.readingTab ?? 'lettura')
     setReflectionDraft('')
   }
 
@@ -830,7 +830,7 @@ export function LettureBibbiaView() {
 
       {tab === 'piano' && (
         <div className="split split-main-first">
-          <section className="panel study-jump" id="reading-plan" tabIndex={-1}>
+          <section className="panel study-jump" id={active ? `studio-search-lettura-${active.id}` : 'reading-plan'} tabIndex={-1}>
             <button type="button" className="btn discreto small" onClick={() => setTab('lettura')}>
               ← Torna alla lettura pulita
             </button>

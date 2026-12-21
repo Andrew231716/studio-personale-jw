@@ -198,7 +198,7 @@ export function StudyPathsPanel() {
             <textarea id="path-final" rows={4} value={selected.finalReflection}
               onChange={(e) => updatePath(selected.id, { finalReflection: e.target.value })}
               placeholder="Scrivi con calma, senza voti: cosa porti con te da questo percorso?" />
-            <SavedNote />
+            <SavedNote text="I campi di testo si salvano con «Salva» quando li chiudi (se chiudi senza salvare, ti chiedo prima cosa farne). Gli altri campi si salvano mentre li cambi." />
           </div>
         </div>
       )}

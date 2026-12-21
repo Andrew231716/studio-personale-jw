@@ -35,6 +35,7 @@ import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
 import { ShowMoreButton } from '../components/ShowMoreButton'
 import { LIST_PAGE_SIZE, pageOf } from '../lib/listPage'
+import { parseProgramMinutes, PROGRAM_MINUTES_MAX, PROGRAM_MINUTES_MIN } from '../lib/programMinutes'
 
 export function StudioView() {
   const topics = useAppStore((s) => s.topics)
@@ -76,6 +77,10 @@ export function StudioView() {
   const [openArchivedId, setOpenArchivedId] = useState<string | null>(null)
   const [visibleArchived, setVisibleArchived] = useState(LIST_PAGE_SIZE)
   const searchLanding = useAppStore((state) => state.searchLanding)
+  // Voce appena aggiunta: il suo editor si apre subito, fuoco nel testo.
+  const [newFieldKey, setNewFieldKey] = useState<string | null>(null)
+  const [minutesDraft, setMinutesDraft] = useState<{ topicId: string; text: string } | null>(null)
+  const [minutesError, setMinutesError] = useState('')
 
   const openList = useMemo(() => activeTopics(topics), [topics])
   const closedList = useMemo(() => archivedTopics(topics), [topics])
@@ -135,17 +140,6 @@ export function StudioView() {
     )
   }
 
-  // «Aggiungi» porta al nuovo campo e lo mette a fuoco, anche fuori schermo.
-  function focusNewField(id: string) {
-    window.setTimeout(() => {
-      const element = document.getElementById(id)
-      if (!element) return
-      element.scrollIntoView({ block: 'center' })
-      const focusable = element.querySelector<HTMLElement>('button, textarea, input')
-      ;(focusable || element).focus({ preventScroll: true })
-    }, 60)
-  }
-
   useEffect(() => {
     const targetId = archiveTarget
       || (searchLanding?.kind === 'quaderno' ? searchLanding.id : null)
@@ -157,6 +151,19 @@ export function StudioView() {
     }
     if (archiveTarget) useAppStore.setState({ notebookArchiveTarget: null })
   }, [archiveTarget, searchLanding, closedList])
+
+  // Dalla ricerca globale: apri la scheda del Quaderno dove sta il
+  // contenuto cercato (non quella ricordata), così si vede davvero.
+  const [handledLandingTab, setHandledLandingTab] = useState<string | null>(null)
+  useEffect(() => {
+    if (searchLanding?.kind !== 'quaderno' || !searchLanding.notebookTab) return
+    if (searchLanding.request === handledLandingTab) return
+    if (!topic || topic.id !== searchLanding.id) return
+    setHandledLandingTab(searchLanding.request)
+    changeNotebookTab(searchLanding.notebookTab)
+    // changeNotebookTab è stabile nei fatti (setState + store).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchLanding, topic, handledLandingTab])
 
   async function deleteTopicById(target: StudyTopic) {
     const ok = await confirmInApp({
@@ -704,7 +711,7 @@ export function StudioView() {
         {failedAction && (
           <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={aiBusy || Boolean(exportBusy)} />
         )}
-        <SavedNote />
+        <SavedNote text="I campi di testo si salvano con «Salva» quando li chiudi (se chiudi senza salvare, ti chiedo prima cosa farne). Gli altri campi si salvano mentre li cambi." />
         <AiSendNotice what="il contenuto di questo argomento (titolo, perché ti interessa, obiettivi, riflessioni, domande e pratiche), quando tocchi una voce «AI: …» nel menu «Altro» o prepari la struttura di un materiale," />
         <ExportPrivacyOptions
           idPrefix="quaderno"
@@ -813,21 +820,47 @@ export function StudioView() {
               />
             </div>
             <div className="field">
-              <label>Minuti per sessione</label>
+              <label htmlFor="notebook-minutes">Minuti per sessione</label>
               <input
+                id="notebook-minutes"
                 type="number"
-                min={5}
-                max={180}
-                value={topic.schedule.minutesPerSession}
-                onChange={(e) =>
-                  updateTopic(topic.id, {
-                    schedule: {
-                      ...topic.schedule!,
-                      minutesPerSession: Number(e.target.value) || 25,
-                    },
-                  })
+                inputMode="numeric"
+                min={PROGRAM_MINUTES_MIN}
+                max={PROGRAM_MINUTES_MAX}
+                value={
+                  minutesDraft?.topicId === topic.id
+                    ? minutesDraft.text
+                    : String(topic.schedule.minutesPerSession)
                 }
+                aria-invalid={minutesError ? true : undefined}
+                aria-describedby={minutesError ? 'notebook-minutes-error' : undefined}
+                onChange={(e) => {
+                  setMinutesDraft({ topicId: topic.id, text: e.target.value })
+                  const parsed = parseProgramMinutes(e.target.value)
+                  setMinutesError(parsed.ok ? '' : parsed.message)
+                }}
+                onBlur={() => {
+                  if (minutesDraft?.topicId !== topic.id) return
+                  const parsed = parseProgramMinutes(minutesDraft.text)
+                  if (parsed.ok) {
+                    updateTopic(topic.id, {
+                      schedule: { ...topic.schedule!, minutesPerSession: parsed.minutes },
+                    })
+                    setMinutesDraft(null)
+                    setMinutesError('')
+                    setArchiveMsg(`Minuti per sessione salvati: ${parsed.minutes}.`)
+                  } else {
+                    setMinutesError(
+                      `${parsed.message} Restano salvati ${topic.schedule!.minutesPerSession} minuti finché non scrivi un numero giusto.`,
+                    )
+                  }
+                }}
               />
+              {minutesError && (
+                <p id="notebook-minutes-error" className="error-text" role="alert" style={{ margin: '0.35rem 0 0' }}>
+                  {minutesError}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -888,6 +921,8 @@ export function StudioView() {
                   </button>
                 </div>
                 <ExpandableField
+                  autoOpen={newFieldKey === `obiettivo-${idx}`}
+                  onClose={() => setNewFieldKey((k) => (k === `obiettivo-${idx}` ? null : k))}
                   label={`Obiettivo ${idx + 1}`}
                   value={obj}
                   placeholder="Scrivi l’obiettivo…"
@@ -917,7 +952,7 @@ export function StudioView() {
                     false,
                   ],
                 })
-                focusNewField(`notebook-objective-${index}`)
+                setNewFieldKey(`obiettivo-${index}`)
               }}
             >
               Aggiungi obiettivo
@@ -1008,6 +1043,8 @@ export function StudioView() {
                 </button>
               </div>
               <ExpandableField
+                autoOpen={newFieldKey === `riflessione-${r.id}`}
+                onClose={() => setNewFieldKey((k) => (k === `riflessione-${r.id}` ? null : k))}
                 label={`Riflessione ${idx + 1} — domanda`}
                 value={r.prompt}
                 placeholder="Domanda di riflessione…"
@@ -1046,7 +1083,7 @@ export function StudioView() {
                   { id, prompt: 'Nuovo punto di riflessione', response: '' },
                 ],
               })
-              focusNewField(`notebook-reflection-${id}`)
+              setNewFieldKey(`riflessione-${id}`)
             }}
           >
             Aggiungi riflessione
@@ -1076,6 +1113,8 @@ export function StudioView() {
                 </button>
               </div>
               <ExpandableField
+                autoOpen={newFieldKey === `domanda-${q.id}`}
+                onClose={() => setNewFieldKey((k) => (k === `domanda-${q.id}` ? null : k))}
                 label={`Domanda ${idx + 1}`}
                 value={q.question}
                 placeholder="Scrivi la domanda…"
@@ -1114,7 +1153,7 @@ export function StudioView() {
                   { id, question: '', answer: '' },
                 ],
               })
-              focusNewField(`notebook-question-${id}`)
+              setNewFieldKey(`domanda-${id}`)
             }}
           >
             Aggiungi domanda
@@ -1162,6 +1201,8 @@ export function StudioView() {
                 </button>
               </div>
               <ExpandableField
+                autoOpen={newFieldKey === `pratica-${p.id}`}
+                onClose={() => setNewFieldKey((k) => (k === `pratica-${p.id}` ? null : k))}
                 label={`Pratica ${idx + 1}`}
                 value={p.action}
                 placeholder="Cosa vuoi provare…"
@@ -1200,7 +1241,7 @@ export function StudioView() {
                   { id, action: '', tried: false, outcome: '' },
                 ],
               })
-              focusNewField(`notebook-practice-${id}`)
+              setNewFieldKey(`pratica-${id}`)
             }}
           >
             Aggiungi pratica
