@@ -432,9 +432,16 @@ export function ImpostazioniView() {
         </div>
         {lastBackup && <p className="muted">Ultima copia salvata · {new Date(lastBackup).toLocaleString('it-IT')}</p>}
         <p className="lede">
-          Salva una copia di sicurezza (backup) di tutto: studi, diario, decisioni
-          e impostazioni, in un unico file. Tienila al sicuro: ti serve se cambi
+          Salva una copia di sicurezza (backup) di studi, diario, decisioni e
+          impostazioni, in un unico file. Tienila al sicuro: ti serve se cambi
           telefono o se qualcosa va storto.
+        </p>
+        <p className="muted">
+          <strong>Le chiavi AI, la chiave di sincronizzazione e il token iCloud non
+          sono nella copia</strong>: restano solo su questo dispositivo. Se ripristini
+          la copia su un telefono nuovo, dovrai reinserirli in Impostazioni. Se la
+          ripristini su questo telefono, le chiavi già presenti restano come sono.
+          Le copie vecchie che contenevano le chiavi si possono ancora importare.
         </p>
         <div className="field">
           <label>Modalità importazione</label>

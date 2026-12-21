@@ -26,7 +26,8 @@ import {
   mergeStudyStructureIntoTopic,
   resourceFingerprint,
 } from '../lib/studyStructureAi'
-import { buildTopicOnlySummary } from '../lib/studySummary'
+import { buildTopicOnlySummary, stripPrivateFromSummary } from '../lib/studySummary'
+import { AiSendNotice, ExportPrivacyOptions } from '../components/AiSendNotice'
 import { useAppStore } from '../store/useAppStore'
 import type { StudyResource, StudyTopic } from '../types'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
@@ -67,6 +68,8 @@ export function StudioView() {
   const [tabTopicId, setTabTopicId] = useState<string | null>(null)
   const [titleDraft, setTitleDraft] = useState('')
   const [exportBusy, setExportBusy] = useState<'pdf' | 'epub' | null>(null)
+  const [exportIncludePrivate, setExportIncludePrivate] = useState(false)
+  const [exportAiConsent, setExportAiConsent] = useState(false)
   const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
   // Archiviati pigri: chiusi non disegnano nulla; aperti, una pagina alla volta.
   const [archivedOpen, setArchivedOpen] = useState(false)
@@ -274,19 +277,22 @@ export function StudioView() {
     if (!topic || exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setArchiveMsg('Preparo il file: se serve sistemo grammatica e parole solo nel file, l’argomento resta come hai scritto…')
+    setArchiveMsg('Preparo il file sul telefono: l’argomento resta come hai scritto…')
     try {
-      const draft = buildTopicOnlySummary(topic, sessionLogs)
-      // Revisione solo nella copia per il file: l'argomento salvato
-      // non viene mai modificato dall'export.
+      const built = buildTopicOnlySummary(topic, sessionLogs)
+      // Parti private fuori dal file salvo scelta esplicita; revisione
+      // solo nella copia per il file, invio AI solo con consenso:
+      // l'argomento salvato non viene mai modificato dall'export.
+      const draft = exportIncludePrivate ? built : stripPrivateFromSummary(built)
       const { summary, meta } = await reviseSummaryForExport(
         draft,
         'argomento',
         settings.language,
+        { aiConsent: exportAiConsent },
       )
       const result = kind === 'pdf'
-        ? await exportSummaryPdf(summary)
-        : await exportSummaryEpub(summary)
+        ? await exportSummaryPdf(summary, { includePrivate: exportIncludePrivate })
+        : await exportSummaryEpub(summary, { includePrivate: exportIncludePrivate })
       setArchiveMsg(
         result.cancelled
           ? `${result.message} L’argomento resta come hai scritto.`
@@ -307,19 +313,19 @@ export function StudioView() {
     if (exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setArchiveMsg('Preparo il file: se serve sistemo grammatica e parole solo nel file, l’argomento resta come hai scritto…')
+    setArchiveMsg('Preparo il file sul telefono: l’argomento resta come hai scritto…')
     try {
-      const draft = buildTopicOnlySummary(target, sessionLogs)
-      // Revisione solo nella copia per il file: l'argomento salvato
-      // non viene mai modificato dall'export.
+      const built = buildTopicOnlySummary(target, sessionLogs)
+      const draft = exportIncludePrivate ? built : stripPrivateFromSummary(built)
       const { summary, meta } = await reviseSummaryForExport(
         draft,
         'argomento',
         settings.language,
+        { aiConsent: exportAiConsent },
       )
       const result = kind === 'pdf'
-        ? await exportSummaryPdf(summary)
-        : await exportSummaryEpub(summary)
+        ? await exportSummaryPdf(summary, { includePrivate: exportIncludePrivate })
+        : await exportSummaryEpub(summary, { includePrivate: exportIncludePrivate })
       setArchiveMsg(
         result.cancelled
           ? `${result.message} L’argomento resta come hai scritto.`
@@ -699,6 +705,16 @@ export function StudioView() {
           <ErrorRetry message={failedAction.message} onRetry={failedAction.retry} busy={aiBusy || Boolean(exportBusy)} />
         )}
         <SavedNote />
+        <AiSendNotice what="il contenuto di questo argomento (titolo, perché ti interessa, obiettivi, riflessioni, domande e pratiche), quando tocchi una voce «AI: …» nel menu «Altro» o prepari la struttura di un materiale," />
+        <ExportPrivacyOptions
+          idPrefix="quaderno"
+          what="questo argomento"
+          privateWhat="le tue riflessioni personali, le tue risposte alle domande e come sono andate le prove pratiche"
+          includePrivate={exportIncludePrivate}
+          onIncludePrivate={setExportIncludePrivate}
+          aiConsent={exportAiConsent}
+          onAiConsent={setExportAiConsent}
+        />
 
         <SimpleTabs
           tabs={NOTEBOOK_TABS}

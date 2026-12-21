@@ -321,7 +321,7 @@ export function AssistenteView() {
                   .filter(Boolean)
                   .join(' · ')
               : 'nessuno'}
-            {' '}— la domanda viene inviata con questo contesto.
+            {' '}— la domanda viene inviata con questo contesto al servizio AI che hai configurato in Impostazioni. Se non hai configurato nessuna chiave AI, resta tutto su questo telefono.
           </span>
           <button
             type="button"

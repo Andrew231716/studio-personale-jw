@@ -98,9 +98,12 @@ const note = {
 
 test('export Quaderno con AI: copia per il file cambiata, argomento vero identico', async () => {
   const before = JSON.stringify(topic)
+  // Consenso AI spuntato da Andrea prima dell'export (pacchetto privacy).
   const { summary, meta } = await reviseSummaryForExport(
     buildTopicOnlySummary(topic, []),
     'argomento',
+    'I',
+    { aiConsent: true },
   )
   assert.equal(JSON.stringify(topic), before, 'argomento vero invariato byte per byte')
   assert.ok(summary.topics[0].title.includes('Sistemato dall’AI'), 'nel file c’è la revisione')
@@ -110,7 +113,7 @@ test('export Quaderno con AI: copia per il file cambiata, argomento vero identic
 
 test('export Decisioni con AI: decisione vera identica, niente patch per lo store', async () => {
   const before = JSON.stringify(decision)
-  const result = await reviseSummaryForExport(buildDecisionOnlySummary(decision), 'decisione')
+  const result = await reviseSummaryForExport(buildDecisionOnlySummary(decision), 'decisione', 'I', { aiConsent: true })
   assert.equal(JSON.stringify(decision), before)
   assert.ok(result.summary.decisions[0].context?.includes('Sistemato dall’AI'))
   assert.equal(result.summary.decisions[0].updatedAt, '2026-12-02T10:00:00.000Z')
@@ -120,7 +123,7 @@ test('export Decisioni con AI: decisione vera identica, niente patch per lo stor
 
 test('export Discorso con AI: discorso vero identico, durata e date intatte', async () => {
   const before = JSON.stringify(note)
-  const { note: revised, meta } = await reviseDiscourseForExport(note)
+  const { note: revised, meta } = await reviseDiscourseForExport(note, 'I', { aiConsent: true })
   assert.equal(JSON.stringify(note), before)
   assert.ok(revised.title.includes('Sistemato dall’AI'))
   assert.equal(revised.durationSeconds, 600)

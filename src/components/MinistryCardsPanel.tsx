@@ -1,3 +1,4 @@
+import { AiSendNotice } from './AiSendNotice'
 import { AltroMenu } from './AltroMenu'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -604,6 +605,9 @@ export function MinistryCardsPanel() {
               {sheet(selected, false)}
               {selected.sourceUrl && (
                 <div className="stack no-print" style={{ gap: '0.5rem' }}>
+                  {aiKeyPresent && (
+                    <AiSendNotice what="solo il titolo e la breve anteprima dell’articolo scelto (non i tuoi appunti per la visita), quando tocchi il pulsante qui sotto," />
+                  )}
                   {aiKeyPresent ? (
                     <button
                       className="btn secondary"

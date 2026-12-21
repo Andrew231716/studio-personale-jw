@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { AiSendNotice } from '../components/AiSendNotice'
 import { AltroMenu } from '../components/AltroMenu'
 import { SimpleTabs } from '../components/SimpleFlow'
 import { MINISTRY_MAIN_TABS, isMinistryMainTab, type MinistryTab } from '../lib/simpleFlows'
@@ -360,6 +361,9 @@ export function MinisteroView() {
               </button>
             ) : null}
           </div>
+          {tab === 'visite' && (
+            <AiSendNotice what="il tema che hai scritto e il titolo dell’eventuale materiale scelto (non i tuoi appunti di visita), quando tocchi «Prepara la nota visita»," />
+          )}
         </div>
 
           </>

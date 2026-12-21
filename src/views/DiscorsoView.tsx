@@ -61,6 +61,7 @@ import {
 } from '../lib/discourseOfflineQueue'
 import { detectSpokenSectionCue } from '../lib/jwSpeechLexicon'
 import { reviseDiscourseForExport } from '../lib/exportRevise'
+import { AiSendNotice, ExportAiConsent } from '../components/AiSendNotice'
 import { confirmInApp, showUndoToast } from '../components/confirmInApp'
 import { BusyStatus, ErrorRetry, SavedNote } from '../components/WorkStatus'
 import { toSimpleError } from '../lib/simpleError'
@@ -270,6 +271,7 @@ export function DiscorsoView() {
   const [offlineChapters, setOfflineChapters] = useState(0)
   const fullAbortRef = useRef<AbortController | null>(null)
   const [exportBusy, setExportBusy] = useState<string | null>(null)
+  const [exportAiConsent, setExportAiConsent] = useState(false)
   const [recordings, setRecordings] = useState<DiscourseRecordingMeta[]>([])
   const [playUrl, setPlayUrl] = useState<string | null>(null)
   const [playId, setPlayId] = useState<string | null>(null)
@@ -1508,6 +1510,7 @@ export function DiscorsoView() {
             ))}
           </select>
         )}
+        <AiSendNotice what="la registrazione audio, quando tocchi «Trascrivi»," />
         <div className="row discourse-recording-actions">
           {!remoteOnly && (
             <button className="btn secondary small" type="button" onClick={() => void playRecording(recording.id)}>
@@ -1685,6 +1688,7 @@ export function DiscorsoView() {
                 ))}
               </details>
             )}
+            <AiSendNotice what="la trascrizione di questa registrazione (e la tua domanda, se la scrivi), quando tocchi «Riassunto AI», «Traduci» o «Chiedi all’AI»," />
             <div className="row discourse-recording-actions">
               <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'txt')}>Salva / condividi testo (TXT)</button>
               {!!recording.segments?.length && <button type="button" className="btn secondary small" onClick={() => void exportTranscript(recording, 'srt')}>Salva / condividi sottotitoli con tempi (SRT)</button>}
@@ -1816,7 +1820,7 @@ export function DiscorsoView() {
     if (!note || exportBusy) return
     setFailedAction(null)
     setExportBusy(kind)
-    setPolishHint('Preparo il file: se serve sistemo grammatica e parole solo nel file, il discorso resta come hai scritto…')
+    setPolishHint('Preparo il file sul telefono: il discorso resta come hai scritto…')
     try {
       const draft = {
         ...note,
@@ -1825,7 +1829,7 @@ export function DiscorsoView() {
       }
       // Revisione solo nella copia per il file: il discorso salvato
       // non viene mai modificato dall'export.
-      const { note: revised, meta } = await reviseDiscourseForExport(draft, language)
+      const { note: revised, meta } = await reviseDiscourseForExport(draft, language, { aiConsent: exportAiConsent })
       const result = kind === 'pdf'
         ? await exportDiscoursePdf(revised)
         : kind === 'epub'
@@ -2882,6 +2886,13 @@ export function DiscorsoView() {
               {mode === 'scrivi' && (
               <details className="discourse-altro">
                 <summary>Altro: aiuto intelligente, salva come file ed elimina</summary>
+              <AiSendNotice what="il testo di questo discorso, quando tocchi «Ordina i blocchi con l’AI» o «Sistema tutti i blocchi»," />
+              <ExportAiConsent
+                id="discorso-export-ai"
+                checked={exportAiConsent}
+                onChange={setExportAiConsent}
+                what="il discorso"
+              />
               <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: '0.6rem' }}>
                 <button
                   className="btn secondary"

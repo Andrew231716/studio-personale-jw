@@ -4,6 +4,7 @@ import {
   summaryToHtml,
   type StudySummary,
   type SummaryBlock,
+  type SummaryPrivacyOptions,
 } from './studySummary'
 import { EPUB_PAGE_CSS } from './epubPageCss'
 import { pdfJoinLines, pdfSafeText } from './pdfSafeText'
@@ -139,7 +140,10 @@ function writeBlock(doc: PdfDoc, block: SummaryBlock, y: number): number {
   return y + 4
 }
 
-export async function exportSummaryPdf(summary: StudySummary): Promise<SaveFileResult> {
+export async function exportSummaryPdf(
+  summary: StudySummary,
+  options: SummaryPrivacyOptions = {},
+): Promise<SaveFileResult> {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4' }) as PdfDoc
   doc.__pageNo = 1
@@ -191,7 +195,7 @@ export async function exportSummaryPdf(summary: StudySummary): Promise<SaveFileR
   drawRule(doc, y, [18, 74, 74])
   y += 8
 
-  const blocks = buildSummaryBlocks(summary)
+  const blocks = buildSummaryBlocks(summary, options)
   if (!blocks.length) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(11)
@@ -230,11 +234,14 @@ function epubEscape(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
-export async function exportSummaryEpub(summary: StudySummary): Promise<SaveFileResult> {
+export async function exportSummaryEpub(
+  summary: StudySummary,
+  options: SummaryPrivacyOptions = {},
+): Promise<SaveFileResult> {
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   const title = `${summary.heading || 'Riepilogo JW Studio'} — ${summary.range.label}`
-  const htmlBody = summaryToHtml(summary)
+  const htmlBody = summaryToHtml(summary, options)
     .replace(/^[\s\S]*<body>/i, '')
     .replace(/<\/body>[\s\S]*$/i, '')
 

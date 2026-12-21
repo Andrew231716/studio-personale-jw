@@ -28,16 +28,31 @@ function polishLocal(text: string): string {
   return normalizeJwItalian(localPolishDiscourse(text))
 }
 
+export interface ExportReviseOptions {
+  /**
+   * Consenso esplicito di Andrea (casella spuntata prima dell'export):
+   * solo con `true` i testi del file vengono inviati al servizio AI
+   * configurato per la revisione. Senza consenso la revisione è solo
+   * locale e nessun testo lascia il telefono.
+   */
+  aiConsent?: boolean
+}
+
 async function revisePiecesRemote(
   kind: ExportReviseKind,
   language: string,
   pieces: ExportPiece[],
+  options: ExportReviseOptions = {},
 ): Promise<{ pieces: ExportPiece[]; engine: 'ai' | 'local' }> {
   const prepared = pieces
     .map((p) => ({ id: p.id, text: polishLocal(p.text) }))
     .filter((p) => p.text.trim())
 
   if (!prepared.length) return { pieces: [], engine: 'local' }
+
+  // Senza consenso dichiarato prima dell'export: niente invio AI,
+  // solo la sistemazione locale di grammatica e parole.
+  if (options.aiConsent !== true) return { pieces: prepared, engine: 'local' }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { pieces: prepared, engine: 'local' }
@@ -91,6 +106,7 @@ function mapChanged(
 export async function reviseDiscourseForExport(
   note: DiscourseNote,
   language = 'I',
+  options: ExportReviseOptions = {},
 ): Promise<{ note: DiscourseNote; meta: ExportReviseMeta }> {
   const sections = ensureSections(note)
   const pieces: ExportPiece[] = [
@@ -102,7 +118,7 @@ export async function reviseDiscourseForExport(
   ].filter((p) => p.text.trim())
 
   const before = pieces.map((p) => ({ ...p }))
-  const { pieces: revised, engine } = await revisePiecesRemote('discorso', language, pieces)
+  const { pieces: revised, engine } = await revisePiecesRemote('discorso', language, pieces, options)
   const byId = new Map(revised.map((p) => [p.id, p.text]))
 
   const nextSections: DiscourseSection[] = sections.map((s) => ({
@@ -274,13 +290,14 @@ export async function reviseSummaryForExport(
   summary: StudySummary,
   kind: ExportReviseKind,
   language = 'I',
+  options: ExportReviseOptions = {},
 ): Promise<{
   summary: StudySummary
   meta: ExportReviseMeta
 }> {
   const pieces = collectSummaryPieces(summary)
   const before = pieces.map((p) => ({ ...p }))
-  const { pieces: revised, engine } = await revisePiecesRemote(kind, language, pieces)
+  const { pieces: revised, engine } = await revisePiecesRemote(kind, language, pieces, options)
   const byId = new Map(revised.map((p) => [p.id, p.text]))
   const next = applyPiecesToSummary(summary, byId)
   const changed = mapChanged(before, revised)

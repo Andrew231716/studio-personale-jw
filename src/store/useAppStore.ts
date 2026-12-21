@@ -449,10 +449,23 @@ export function mergeAppSettings(
       ...base.theme,
       ...(incoming.theme || {}),
     },
+    // Segreti: un valore vuoto in arrivo (per esempio da una copia di
+    // sicurezza, che non contiene chiavi né token) non cancella mai
+    // la chiave già presente su questo dispositivo.
     cloudSync: incoming.cloudSync
-      ? { ...base.cloudSync, ...incoming.cloudSync }
+      ? {
+          ...base.cloudSync,
+          ...incoming.cloudSync,
+          syncKey: incoming.cloudSync.syncKey || base.cloudSync?.syncKey || '',
+        }
       : base.cloudSync,
-    iCloud: incoming.iCloud ? { ...base.iCloud, ...incoming.iCloud } : base.iCloud,
+    iCloud: incoming.iCloud
+      ? {
+          ...base.iCloud,
+          ...incoming.iCloud,
+          apiToken: incoming.iCloud.apiToken || base.iCloud?.apiToken || '',
+        }
+      : base.iCloud,
     ai: (() => {
       const fromNew = incoming.ai
       const fromLegacy = incoming.openAi
@@ -467,10 +480,13 @@ export function mergeAppSettings(
         openRouterApiKeys: [] as string[],
       }
       const providerRaw = fromNew?.provider || fromLegacy?.provider || baseAi.provider || 'free'
-      const list = (value: unknown, fallback: string[] = []) =>
-        Array.isArray(value)
-          ? value.map((k) => String(k || '').trim()).filter(Boolean)
-          : fallback
+      const list = (value: unknown, fallback: string[] = []) => {
+        if (!Array.isArray(value)) return fallback
+        const cleaned = value.map((k) => String(k || '').trim()).filter(Boolean)
+        // Lista vuota in arrivo (copia senza segreti): tieni le chiavi
+        // già presenti invece di cancellarle in silenzio.
+        return cleaned.length ? cleaned : fallback
+      }
       return {
         provider: (providerRaw === 'gemini' ? 'gemini' : 'free') as 'free' | 'gemini',
         geminiApiKey:
