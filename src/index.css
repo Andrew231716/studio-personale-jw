@@ -90,6 +90,13 @@ img {
 .sidebar {
   position: sticky;
   top: 0;
+  /* Pacchetto 3: la sidebar è una cella della griglia, quindi il suo
+     z-index fa da tetto a menu, pannello e velo dentro di lei. Deve
+     stare sopra le barre passi (Sessione 35, Decisioni 30, selezione
+     35, registrazione Discorso 20), altrimenti il pannello
+     Studia/Prepara/Altro resta coperto e le voci irraggiungibili.
+     Resta sotto conferme (90), avvisi (91) e popup Scritture (120). */
+  z-index: 50;
   align-self: start;
   height: 100dvh;
   padding: 1.5rem 1rem 1.25rem;
@@ -392,7 +399,7 @@ img {
   .sidebar {
     position: sticky;
     top: 0;
-    z-index: 20;
+    z-index: 50; /* sopra le barre passi: vedi nota sulla .sidebar */
     height: auto;
     max-height: none;
     padding: 0.85rem 0.9rem 0.75rem;
@@ -1078,18 +1085,26 @@ img {
   .split,
   .split.split-aside-main,
   .split.split-main-first {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* ——— Lists & media ——— */
 .list {
   display: grid;
+  /* Pacchetto 3: senza minmax(0,…) un titolo lunghissimo (o l'option
+     di un select) allarga la colonna oltre lo schermo. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .list-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 0.45rem;
   padding: 0.95rem 1rem;
   border-radius: 14px;
@@ -4222,5 +4237,102 @@ body.evening-mode .reading-clean-text { font-size: clamp(1.45rem, 6vw, 1.85rem);
   .nav-more-panel,
   .selection-bar {
     overscroll-behavior: contain;
+  }
+}
+
+
+/* ——— Pacchetto 3 «Menu e titoli lunghi» ———
+   Un titolo lunghissimo (anche senza spazi) o un select con option
+   lunghe non devono mai allargare schede, intestazioni o griglie
+   oltre lo schermo, né spingere pulsanti come «Altro» o «Collega»
+   fuori portata. Regole generali, valide in ogni sezione. */
+
+/* Campi: mai più larghi del contenitore, anche fuori da .field
+   (es. select «Argomento attivo» nel Quaderno, «Collega» in Diario). */
+select,
+input,
+textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+select {
+  text-overflow: ellipsis;
+}
+
+/* Contenitori a griglia senza colonne dichiarate: la colonna
+   implicita non deve crescere col contenuto più lungo. */
+.stack,
+.section,
+.search-sections,
+.panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stack > *,
+.section > *,
+.list-item > *,
+.search-sections > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Righe flessibili (intestazioni, azioni): ogni elemento può
+   restringersi e andare a capo invece di allargare la riga. */
+.row > *,
+.section-head > *,
+.search-section-head > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.section-head {
+  max-width: 100%;
+}
+
+/* Griglie a due colonne con testi potenzialmente lunghi. */
+.nav-more-grid,
+.home-doors-grid,
+.confirm-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 560px) {
+  .home-doors-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Titoli e testi lunghi vanno a capo, anche senza spazi. */
+:where(h1, h2, h3, h4, p, strong, li, summary, label, .badge, .chip) {
+  overflow-wrap: anywhere;
+}
+.badge,
+.chip {
+  max-width: 100%;
+}
+.btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* «Altro» resta sempre dentro lo schermo e toccabile. */
+.altro-menu {
+  max-width: 100%;
+}
+
+/* Stesso pattern nelle altre griglie con titoli o testi lunghi. */
+.study-flow-steps,
+.discourse-kind-switch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.slider-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.media-card,
+.chat,
+.review-card,
+.range-picker {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .discourse-layout,
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
