@@ -30,7 +30,14 @@ export function toSimpleError(error: unknown, fallback: string): string {
   const raw = error instanceof Error ? error.message.trim() : ''
   if (!raw) return fallback
   if (/failed to fetch|network|load failed|internet|offline/i.test(raw)) {
-    return 'Connessione assente o debole. Controlla la rete e riprova.'
+    // «Failed to fetch» da solo non prova che manchi la rete: può essere
+    // un blocco del browser o il servizio che non risponde (successo coi
+    // sottotitoli video JW, 21 dicembre 2026). Parliamo di connessione
+    // solo se il telefono dice davvero di essere senza rete.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return 'Connessione assente o debole. Controlla la rete e riprova.'
+    }
+    return 'Il servizio non risponde in questo momento. Riprova tra poco.'
   }
   if (/\b(429|quota|limite|rate limit|too many)\b/i.test(raw)) {
     return 'Il servizio è al limite in questo momento. Aspetta un po’ e riprova.'

@@ -30,7 +30,9 @@ test('header di sicurezza presenti e compatibili con le origini usate', () => {
   const csp = headers['Content-Security-Policy']
   assert.ok(csp.includes("default-src 'self'"))
   assert.ok(csp.includes('https://cdn.apple-cloudkit.com'), 'script CloudKit iCloud')
-  assert.ok(csp.includes('https://b.jw-cdn.org'), 'immagini/video/sottotitoli jw.org')
+  assert.ok(csp.includes('https://b.jw-cdn.org'), 'api jw.org')
+  assert.ok(csp.includes('https://cfp2.jw-cdn.org'), 'video jw.org (media-src)')
+  assert.ok(csp.includes('https://cms-imgp.jw-cdn.org'), 'immagini video jw.org')
   assert.ok(csp.includes('blob:'), 'audio ed export locali')
   assert.ok(csp.includes("worker-src 'self' blob:"), 'worker PDF')
   assert.equal(headers['X-Content-Type-Options'], 'nosniff')

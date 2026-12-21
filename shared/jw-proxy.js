@@ -32,6 +32,16 @@ const JW_HOSTS = new Set(['www.jw.org', 'wol.jw.org'])
 const RESOLVE_TIMEOUT_MS = 8_000
 const RESOLVE_MAX_BYTES = 1_000_000
 const RESOLVE_MAX_REDIRECTS = 5
+/**
+ * Host esatti dei sottotitoli restituiti dal mediator JW (verificati in
+ * produzione il 21 dicembre 2026: cfp2.jw-cdn.org). Il browser non li
+ * scarica più in diretta: la CSP dell'app non li consente e il fetch
+ * falliva con un fuorviante «Connessione assente o debole». Li scarica
+ * questo proxy, solo se l'indirizzo arriva dal mediator e l'host è in
+ * questa lista esatta: nessun indirizzo scelto dall'utente.
+ */
+const JW_SUBTITLE_HOSTS = new Set(['cfp2.jw-cdn.org', 'b.jw-cdn.org'])
+const SUBTITLES_MAX_BYTES = 2_000_000
 
 const MSG = {
   metodo: 'Questo servizio accetta solo richieste di lettura.',
@@ -44,6 +54,12 @@ const MSG = {
   titoloNonTrovato:
     'Non ho trovato il titolo di questo articolo. Controlla il link e riprova.',
   ricercaVuota: 'Scrivi cosa vuoi cercare su jw.org.',
+  videoNonTrovato:
+    'Non ho trovato questo video su jw.org. Controlla il link e riprova.',
+  senzaSottotitoli:
+    'Questo video non ha sottotitoli disponibili su jw.org. Scegline un altro (molti cantici non li hanno).',
+  sottotitoliNonDisponibili:
+    'I sottotitoli di questo video non sono disponibili in questo momento. Riprova tra poco.',
 }
 
 function isGet(req, res, asText = false) {
@@ -117,6 +133,11 @@ export async function handleJwSearch(req, res, fetchImpl = fetch) {
 
 /** Video e categorie media da jw.org. */
 export async function handleJwMedia(req, res, fetchImpl = fetch) {
+  // Sottotitoli dentro la stessa funzione Vercel: il piano gratuito ne
+  // consente al massimo 12 e una route nuova le superava.
+  if (String(queryOf(req).subtitles || '') === '1') {
+    return handleJwSubtitles(req, res, fetchImpl)
+  }
   if (!isGet(req, res)) return
   try {
     const query = queryOf(req)
@@ -136,10 +157,124 @@ export async function handleJwMedia(req, res, fetchImpl = fetch) {
     })
     const text = await upstream.text()
     if (!upstream.ok) {
+      if (lank && upstream.status === 404) {
+        res.status(404).json({ error: MSG.videoNonTrovato, code: 'video-non-trovato' })
+        return
+      }
       upstreamError(res)
       return
     }
     res.status(upstream.status).setHeader('Content-Type', 'application/json').send(text)
+  } catch {
+    upstreamError(res)
+  }
+}
+
+/**
+ * Controlla l'indirizzo dei sottotitoli arrivato dal mediator JW.
+ * Solo https, solo host esatti in JW_SUBTITLE_HOSTS, niente credenziali
+ * o porte strane, percorso .vtt. Restituisce l'URL normalizzato o null.
+ */
+export function validateJwSubtitleUrl(rawInput) {
+  let parsed
+  try {
+    parsed = new URL(String(rawInput || ''))
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'https:') return null
+  if (parsed.username || parsed.password) return null
+  if (parsed.port && parsed.port !== '443') return null
+  if (!JW_SUBTITLE_HOSTS.has(parsed.hostname.toLowerCase())) return null
+  if (!/\.vtt$/i.test(parsed.pathname)) return null
+  parsed.port = ''
+  return parsed.href
+}
+
+/**
+ * Sottotitoli (VTT) di un video, scaricati dal server dell'app.
+ * Il client manda solo lingua e codice video: l'indirizzo dei
+ * sottotitoli lo ricava il server dal mediator JW e lo controlla con
+ * validateJwSubtitleUrl, così non è un proxy aperto e il telefono non
+ * dipende da CORS/CSP dell'host dei sottotitoli.
+ */
+export async function handleJwSubtitles(req, res, fetchImpl = fetch) {
+  if (!isGet(req, res)) return
+  const query = queryOf(req)
+  const language = /^[A-Za-z]{1,3}$/.test(String(query.language || ''))
+    ? String(query.language)
+    : 'I'
+  const lank = String(query.lank || '').trim()
+  if (!/^[A-Za-z0-9._-]{3,200}$/.test(lank) || !/_(VIDEO|AUDIO)\b/i.test(lank)) {
+    res.status(400).json({
+      error: 'Incolla un link jw.org di un video.',
+      code: 'link-non-video',
+    })
+    return
+  }
+  try {
+    const mediaUrl = `https://b.jw-cdn.org/apis/mediator/v1/media-items/${encodeURIComponent(language)}/${encodeURIComponent(lank)}?clientType=www`
+    const mediaRes = await fetchImpl(mediaUrl, {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+    })
+    if (mediaRes.status === 404) {
+      res.status(404).json({ error: MSG.videoNonTrovato, code: 'video-non-trovato' })
+      return
+    }
+    if (!mediaRes.ok) {
+      upstreamError(res)
+      return
+    }
+    const data = await mediaRes.json()
+    const media = Array.isArray(data?.media) ? data.media[0] : undefined
+    if (!media) {
+      res.status(404).json({ error: MSG.videoNonTrovato, code: 'video-non-trovato' })
+      return
+    }
+    let subtitleRaw = ''
+    for (const file of Array.isArray(media.files) ? media.files : []) {
+      if (file?.subtitles?.url) {
+        subtitleRaw = String(file.subtitles.url)
+        break
+      }
+    }
+    if (!subtitleRaw) {
+      res.status(404).json({
+        error: MSG.senzaSottotitoli,
+        code: 'senza-sottotitoli',
+      })
+      return
+    }
+    const subtitleUrl = validateJwSubtitleUrl(subtitleRaw)
+    if (!subtitleUrl) {
+      // Host non in lista esatta: non lo seguiamo mai.
+      res.status(502).json({
+        error: MSG.sottotitoliNonDisponibili,
+        code: 'sottotitoli-non-disponibili',
+      })
+      return
+    }
+    const upstream = await fetchImpl(subtitleUrl, {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+      redirect: 'manual',
+    })
+    if (!upstream.ok) {
+      upstreamError(res)
+      return
+    }
+    const vtt = await readBodyCapped(upstream, SUBTITLES_MAX_BYTES)
+    if (vtt === null || !/^\uFEFF?WEBVTT\b/.test(vtt)) {
+      res.status(502).json({
+        error: MSG.sottotitoliNonDisponibili,
+        code: 'sottotitoli-non-disponibili',
+      })
+      return
+    }
+    res
+      .status(200)
+      .setHeader('Content-Type', 'text/vtt; charset=utf-8')
+      .setHeader('Cache-Control', 'public, max-age=3600')
+      .send(vtt)
   } catch {
     upstreamError(res)
   }
@@ -371,9 +506,9 @@ function headerOf(upstream, name) {
 }
 
 /** Legge il corpo con tetto di byte; `null` se troppo grande. */
-async function readBodyCapped(upstream) {
+async function readBodyCapped(upstream, maxBytes = RESOLVE_MAX_BYTES) {
   const declared = Number(headerOf(upstream, 'content-length') || 0)
-  if (declared > RESOLVE_MAX_BYTES) return null
+  if (declared > maxBytes) return null
   const reader = upstream?.body?.getReader?.()
   if (reader) {
     const chunks = []
@@ -382,7 +517,7 @@ async function readBodyCapped(upstream) {
       const { done, value } = await reader.read()
       if (done) break
       total += value?.byteLength || 0
-      if (total > RESOLVE_MAX_BYTES) {
+      if (total > maxBytes) {
         try {
           await reader.cancel()
         } catch {
@@ -403,11 +538,11 @@ async function readBodyCapped(upstream) {
   }
   if (typeof upstream.arrayBuffer === 'function') {
     const buffer = await upstream.arrayBuffer()
-    if (buffer.byteLength > RESOLVE_MAX_BYTES) return null
+    if (buffer.byteLength > maxBytes) return null
     return new TextDecoder().decode(buffer)
   }
   const text = await upstream.text()
-  if (new TextEncoder().encode(text).length > RESOLVE_MAX_BYTES) return null
+  if (new TextEncoder().encode(text).length > maxBytes) return null
   return text
 }
 

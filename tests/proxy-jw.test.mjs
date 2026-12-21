@@ -7,6 +7,7 @@ import {
   handleJwProxy,
   handleJwResolve,
   handleJwSearch,
+  handleJwSubtitles,
   handleJwToken,
 } from '../shared/jw-proxy.js'
 import jwTokenRoute from '../api/jw-token.js'
