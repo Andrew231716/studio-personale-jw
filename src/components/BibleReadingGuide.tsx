@@ -1,6 +1,7 @@
 import type { BibleReadingProgress } from '../types'
 import type { buildBibleReadingGuide } from '../lib/bibleReadingGuide'
 import { JwOpenButtons } from './JwOpenButtons'
+import { ExpandableField } from './ExpandableField'
 
 interface Props {
   guide: ReturnType<typeof buildBibleReadingGuide>
@@ -77,17 +78,16 @@ export function BibleReadingGuide({ guide, progress, language, onProgress }: Pro
         <p className="muted" style={{ margin: 0 }}>Le risposte restano qui, sotto ogni domanda. Gli appunti liberi vanno nel diario libero del percorso, più sotto.</p>
         <div className="stack">
           {questions.map((question, index) => (
-            <label className="field study-jump" key={question} id={`reading-question-${index}`} tabIndex={-1}>
-              <span>{question}</span>
-              <textarea
-                rows={2}
+            <div className="study-jump" key={question} id={`reading-question-${index}`} tabIndex={-1}>
+              <ExpandableField
+                label={question}
                 placeholder="Scrivi la tua risposta"
                 value={Object.hasOwn(answers, question) ? answers[question] : ''}
-                onChange={(event) => onProgress({
-                  answers: { ...answers, [question]: event.target.value },
+                onChange={(value) => onProgress({
+                  answers: { ...answers, [question]: value },
                 })}
               />
-            </label>
+            </div>
           ))}
         </div>
       </div>
@@ -107,15 +107,12 @@ export function BibleReadingGuide({ guide, progress, language, onProgress }: Pro
             </button>
           </div>
         )}
-        <label className="field">
-          <span>La mia azione per questa settimana</span>
-          <textarea
-            rows={2}
-            placeholder="Che cosa farò, e quando?"
-            value={action}
-            onChange={(event) => onProgress({ action: event.target.value, actionDone: false })}
-          />
-        </label>
+        <ExpandableField
+          label="La mia azione per questa settimana"
+          placeholder="Che cosa farò, e quando?"
+          value={action}
+          onChange={(value) => onProgress({ action: value, actionDone: false })}
+        />
         <label className="bible-study-check">
           <input
             type="checkbox"

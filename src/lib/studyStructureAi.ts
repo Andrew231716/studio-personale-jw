@@ -7,6 +7,7 @@ import {
   normalizeJwItalian,
   normalizeJwItalianList,
 } from './jwItalianTerms'
+import { cleanGuideItem, isGuideHeadingFragment, stripGuideMarkdown } from './guideText'
 import type {
   PracticeItem,
   ReflectionPoint,
@@ -284,21 +285,25 @@ export function mergeStudyStructureIntoTopic(
 
 export function parseStudyStructure(raw: string, fallbackTitle: string): StudyStructure {
   const text = String(raw || '').replace(/\r/g, '')
-  const title = normalizeJwItalian(sectionLine(text, 'TITOLO') || fallbackTitle)
-  const summary = normalizeJwItalian(sectionBlock(text, 'RIASSUNTO') || '')
+  const sections = splitGuideSections(text)
+  const title = normalizeJwItalian(
+    cleanGuideItem((sections.TITOLO || '').split('\n').find((l) => l.trim()) || '') ||
+      fallbackTitle,
+  )
+  const summary = normalizeJwItalian(paragraphText(sections.RIASSUNTO || ''))
   const objectives = dedupeLines(
-    normalizeJwItalianList(bullets(sectionBlock(text, 'OBIETTIVI'))),
+    normalizeJwItalianList(bullets(sections.OBIETTIVI || '')),
   ).slice(0, 6)
   const reflectionLines = dedupeLines(
-    normalizeJwItalianList(bullets(sectionBlock(text, 'RIFLESSIONI'))),
+    normalizeJwItalianList(bullets(sections.RIFLESSIONI || '')),
     objectives,
   ).slice(0, 8)
   const questionLines = dedupeLines(
-    normalizeJwItalianList(bullets(sectionBlock(text, 'DOMANDE'))),
+    normalizeJwItalianList(bullets(sections.DOMANDE || '')),
     [...objectives, ...reflectionLines],
   ).slice(0, 8)
   const practiceLines = dedupeLines(
-    normalizeJwItalianList(bullets(sectionBlock(text, 'PRATICHE'))),
+    normalizeJwItalianList(bullets(sections.PRATICHE || '')),
     [...objectives, ...reflectionLines, ...questionLines],
   ).slice(0, 6)
 
@@ -789,42 +794,141 @@ function clip(s: string, max: number): string {
   return `${t.slice(0, max - 1).trim()}…`
 }
 
+type GuideSectionName = (typeof SECTION_NAMES)[number]
+
+/** Sinonimi di intestazione che l'AI usa davvero (con o senza markdown). */
+const SECTION_ALIASES: Array<[GuideSectionName, RegExp]> = [
+  ['TITOLO', /^titolo(?:\s+(?:del\s+video|della\s+guida|di\s+studio))?$/i],
+  ['RIASSUNTO', /^(?:riassunto(?:\s+(?:breve|del\s+video|della\s+guida))?|sintesi|in\s+sintesi|panoramica|introduzione\s+breve)$/i],
+  ['OBIETTIVI', /^(?:obiettiv[oi](?:\s+(?:di\s+studio|principali))?|cosa\s+imparerai|traguardi(?:\s+di\s+studio)?)$/i],
+  ['RIFLESSIONI', /^(?:riflession[ei](?:\s+personali)?|domande\s+di\s+riflessione|spunti\s+di\s+riflessione|rifletti)$/i],
+  ['DOMANDE', /^domande(?:\s+(?:di\s+studio|per\s+lo\s+studio|di\s+comprensione))?$/i],
+  ['PRATICHE', /^(?:pratiche|applicazioni(?:\s+pratiche)?|azioni\s+pratiche|passi\s+pratici|metti\s+in\s+pratica|cosa\s+fare)$/i],
+]
+
+interface HeadingMatch {
+  section: GuideSectionName | 'ALTRO'
+  inline: string
+}
+
+/**
+ * Riconosce una riga di intestazione in tutte le forme reali:
+ * «OBIETTIVI DI STUDIO:», «## Obiettivi», «**Obiettivi:**», «1. Obiettivi»,
+ * «Riassunto: testo sulla stessa riga». Una riga di contenuto che inizia
+ * con una parola simile ma continua come frase non è un'intestazione.
+ */
+function matchGuideHeading(rawLine: string): HeadingMatch | null {
+  const line = rawLine.trim()
+  if (!line) return null
+  const marked = /^(?:#{1,6}\s+|\*\*|__)/.test(line)
+  const plain = stripGuideMarkdown(line.replace(/^#{1,6}\s+/, '')).trim()
+  const numbered = plain.replace(/^\d{1,2}[.)]\s+/, '')
+  const colonAt = numbered.indexOf(':')
+  const head = (colonAt >= 0 ? numbered.slice(0, colonAt) : numbered).trim()
+  const inline = colonAt >= 0 ? numbered.slice(colonAt + 1).trim() : ''
+  for (const [section, alias] of SECTION_ALIASES) {
+    if (alias.test(head)) {
+      // Senza due punti e senza markdown, la riga deve essere solo il titolo.
+      if (colonAt < 0 && !marked && head !== numbered) return null
+      return { section, inline }
+    }
+  }
+  // Intestazione sconosciuta (markdown o TUTTO MAIUSCOLO con due punti):
+  // chiude la sezione corrente invece di far confluire le sue voci nella precedente.
+  if ((marked && colonAt < 0 && plain.length <= 60) || /^[A-ZÀ-Ü][A-ZÀ-Ü\s]{2,40}:$/.test(line)) {
+    return { section: 'ALTRO', inline: '' }
+  }
+  return null
+}
+
+/** Divide la risposta AI nelle sezioni guida, tollerando i formati reali. */
+export function splitGuideSections(text: string): Partial<Record<GuideSectionName, string>> {
+  const sections: Partial<Record<GuideSectionName, string[]>> = {}
+  let current: GuideSectionName | 'ALTRO' | null = null
+  for (const rawLine of String(text || '').replace(/\r/g, '').split('\n')) {
+    const heading = matchGuideHeading(rawLine)
+    if (heading) {
+      current = heading.section
+      if (current !== 'ALTRO') {
+        const bucket = sections[current] || []
+        sections[current] = bucket
+        if (heading.inline) bucket.push(heading.inline)
+      }
+      continue
+    }
+    if (current && current !== 'ALTRO') sections[current]?.push(rawLine)
+  }
+  const out: Partial<Record<GuideSectionName, string>> = {}
+  for (const name of SECTION_NAMES) {
+    if (sections[name]) out[name] = sections[name].join('\n').trim()
+  }
+  return out
+}
+
 export function sectionBlock(text: string, heading: string): string {
-  const names = SECTION_NAMES.join('|')
-  const re = new RegExp(
-    `(?:^|\\n)\\s*(?:#{1,3}\\s*|\\*{0,2})?${heading}\\s*\\*{0,2}\\s*[:：]?\\s*\\n?([\\s\\S]*?)(?=(?:\\n\\s*(?:#{1,3}\\s*|\\*{0,2})?(?:${names})\\s*\\*{0,2}\\s*[:：]?\\s*(?:\\n|$))|$)`,
-    'i',
-  )
-  const m = text.match(re)
-  return (m?.[1] || '').trim()
+  const name = SECTION_NAMES.find((n) => n === heading.toUpperCase())
+  if (!name) return ''
+  return splitGuideSections(text)[name] || ''
 }
 
 export function sectionLine(text: string, heading: string): string {
   const block = sectionBlock(text, heading)
-  const sameLine = text.match(
-    new RegExp(`(?:^|\\n)\\s*(?:#{1,3}\\s*|\\*{0,2})?${heading}\\s*\\*{0,2}\\s*[:：]\\s*(.+)`, 'i'),
-  )
-  if (sameLine?.[1]?.trim() && !sameLine[1].includes('\n')) {
-    const line = sameLine[1].trim()
-    if (line && !SECTION_NAMES.some((n) => n === line.toUpperCase())) return line
-  }
-  return block.split('\n').map((l) => l.trim()).find(Boolean) || ''
+  return cleanGuideItem(block.split('\n').find((l) => l.trim()) || '')
 }
 
+/** Testo di paragrafo (Riassunto): righe a capo riunite, paragrafi separati. */
+export function paragraphText(block: string): string {
+  const paragraphs: string[] = []
+  let current: string[] = []
+  const flush = () => {
+    const joined = cleanGuideItem(current.join(' '))
+    if (joined && !isGuideHeadingFragment(joined)) paragraphs.push(joined)
+    current = []
+  }
+  for (const rawLine of String(block || '').split('\n')) {
+    const line = rawLine.trim().replace(/^(?:[-•*–—+]|\d{1,2}[.)])\s+/, '')
+    if (!line) {
+      flush()
+      continue
+    }
+    current.push(line)
+  }
+  flush()
+  return paragraphs.join('\n\n')
+}
+
+const BULLET_MARKER = /^\s*(?:[-•*–—+]|\d{1,2}[.)])\s+/
+
+/**
+ * Voci di un elenco guida. Le righe senza marcatore sono continuazioni
+ * della voce precedente (testo lungo a capo), mai voci separate che
+ * iniziano a metà frase. Senza marcatori, ogni riga è una voce salvo
+ * continuazione evidente (minuscola o frase precedente incompleta).
+ */
 export function bullets(block: string): string[] {
-  return block
-    .split('\n')
-    .map((l) =>
-      l
-        .replace(/^#{1,3}\s+/, '')
-        .replace(/^\*{1,2}/, '')
-        .replace(/\*{1,2}$/, '')
-        .replace(/^[-*•–—\d.)]+\s*/, '')
-        .trim(),
-    )
-    .filter((l) => l.length > 3)
-    .filter((l) => !isSectionHeading(l))
-    .filter((l) => !SECTION_NAMES.includes(l.toUpperCase() as (typeof SECTION_NAMES)[number]))
+  const lines = String(block || '').split('\n')
+  const hasMarkers = lines.some((l) => BULLET_MARKER.test(l))
+  const items: string[] = []
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line) continue
+    if (matchGuideHeading(line)) continue
+    const marker = line.match(BULLET_MARKER)
+    const value = cleanGuideItem(marker ? line.slice(marker[0].length) : line)
+    if (!value || isGuideHeadingFragment(value) || isSectionHeading(value)) continue
+    if (marker || !items.length) {
+      items.push(value)
+      continue
+    }
+    const prev = items[items.length - 1]
+    const continuation =
+      hasMarkers ||
+      !/[.!?…»"')\]]$/.test(prev) ||
+      /^[a-zà-ÿ]/.test(value)
+    if (continuation) items[items.length - 1] = `${prev} ${value}`.replace(/\s+/g, ' ')
+    else items.push(value)
+  }
+  return items.filter((l) => l.length > 3)
 }
 
 export function resourceFingerprint(res: Pick<StudyResource, 'url' | 'lank' | 'docid'>): string {

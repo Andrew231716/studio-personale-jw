@@ -32,6 +32,12 @@ import { keyVerseFromResources, mergeSessionIntoTopic } from '../lib/sessionComp
 import { normalizeNotebookTab, type NotebookTab } from '../lib/simpleFlows'
 import type { SearchLanding } from '../lib/searchLanding'
 import { isSectionHeading, normalizeJwItalian, normalizeJwItalianList } from '../lib/jwItalianTerms'
+import {
+  cleanGuideItem,
+  cleanSavedGuideLines,
+  isGuideHeadingFragment,
+  stripGuideMarkdown,
+} from '../lib/guideText'
 import type {
   AiMessage,
   AppSettings,
@@ -324,28 +330,56 @@ function resourceKey(r: { url: string; lank?: string; docid?: string }) {
   return `${r.url}|${r.lank || ''}|${r.docid || ''}`
 }
 
-/** Allinea testi salvati alla terminologia jw.org (es. Corinti, ministero). */
+/**
+ * Allinea testi salvati alla terminologia jw.org (es. Corinti, ministero) e
+ * ripulisce le guide già salvate dai difetti del vecchio parser: frammenti
+ * di intestazione («di studio»), markdown ** visibile e continuazioni
+ * spezzate in voci separate. Deterministico e conservativo: le risposte e
+ * gli appunti dell'utente non vengono mai cancellati; una voce con risposta
+ * resta anche se il suo titolo era un frammento.
+ */
 export function normalizeTopicTerms(topic: StudyTopic): StudyTopic {
+  const cleanedObjectives = cleanSavedGuideLines(
+    normalizeJwItalianList(topic.objectives || []),
+  )
+  const objectivePairs = cleanedObjectives.lines
+    .map((line, i) => ({ line, sources: cleanedObjectives.sources[i] }))
+    .filter(({ line }) => !isSectionHeading(line))
+  const objectives = objectivePairs.map(({ line }) => line)
+  const objectivesDone = Array.isArray(topic.objectivesDone)
+    ? objectivePairs.map(({ sources }) =>
+        sources.every((i) => topic.objectivesDone?.[i] === true),
+      )
+    : topic.objectivesDone
   return {
     ...topic,
     title: normalizeJwItalian(topic.title || ''),
-    interest: normalizeJwItalian(topic.interest || ''),
-    objectives: normalizeJwItalianList(topic.objectives || []).filter((o) => !isSectionHeading(o)),
-    reflections: (topic.reflections || []).map((r) => ({
-      ...r,
-      prompt: normalizeJwItalian(r.prompt || ''),
-      response: normalizeJwItalian(r.response || ''),
-    })),
-    questions: (topic.questions || []).map((q) => ({
-      ...q,
-      question: normalizeJwItalian(q.question || ''),
-      answer: normalizeJwItalian(q.answer || ''),
-    })),
-    practices: (topic.practices || []).map((p) => ({
-      ...p,
-      action: normalizeJwItalian(p.action || ''),
-      outcome: normalizeJwItalian(p.outcome || ''),
-    })),
+    interest: stripGuideMarkdown(normalizeJwItalian(topic.interest || '')),
+    objectives,
+    objectivesDone,
+    reflections: (topic.reflections || [])
+      .map((r) => ({
+        ...r,
+        prompt: cleanGuideItem(normalizeJwItalian(r.prompt || '')),
+        response: normalizeJwItalian(r.response || ''),
+      }))
+      .filter((r) => r.response.trim() || !isGuideHeadingFragment(r.prompt)),
+    questions: (topic.questions || [])
+      .map((q) => ({
+        ...q,
+        question: cleanGuideItem(normalizeJwItalian(q.question || '')),
+        answer: normalizeJwItalian(q.answer || ''),
+      }))
+      .filter((q) => q.answer.trim() || !isGuideHeadingFragment(q.question)),
+    practices: (topic.practices || [])
+      .map((p) => ({
+        ...p,
+        action: cleanGuideItem(normalizeJwItalian(p.action || '')),
+        outcome: normalizeJwItalian(p.outcome || ''),
+      }))
+      .filter(
+        (p) => p.outcome.trim() || p.tried || !isGuideHeadingFragment(p.action),
+      ),
     resources: Array.isArray(topic.resources) ? topic.resources : [],
     transcript: topic.transcript ? normalizeJwItalian(topic.transcript) : topic.transcript,
   }
