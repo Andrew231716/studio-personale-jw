@@ -72,7 +72,6 @@ import {
   flattenSectionBodies,
   joinSections,
   sectionDurationSeconds,
-  sectionIndexForElapsed,
 } from '../lib/discourseStructure'
 import {
   discourseDurationLabel,
@@ -82,6 +81,8 @@ import {
   formatDurationSeconds,
   isPresetDurationShape,
   manualDurationPatch,
+  nextDurationFieldValue,
+  parseManualDuration,
   markDiscourseDurationNoticeSeen,
   migrateDiscourseDuration,
   sumRecordingSeconds,
@@ -185,6 +186,7 @@ export function DiscorsoView() {
   const [recordingsLoaded, setRecordingsLoaded] = useState(false)
   const [showDurationNotice, setShowDurationNotice] = useState(false)
   const [durationDraft, setDurationDraft] = useState({ minutes: '', seconds: '' })
+  const [durationError, setDurationError] = useState('')
   const language = useAppStore((s) => s.settings.language)
   const ministryNotes = useAppStore((s) => s.ministryNotes)
   const addNote = useAppStore((s) => s.addDiscourseNote)
@@ -263,8 +265,6 @@ export function DiscorsoView() {
   const [online, setOnline] = useState(
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
-  const [practiceOn, setPracticeOn] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
   const [packBusy, setPackBusy] = useState(false)
   const [packMsg, setPackMsg] = useState('')
   const [fullBusy, setFullBusy] = useState(false)
@@ -303,7 +303,6 @@ export function DiscorsoView() {
   const capture = useRef(createDiscourseCapture(language === 'E' ? 'en-US' : 'it-IT'))
   const editorRefs = useRef<Record<string, HTMLTextAreaElement | null>>({})
   const scriptureAssistRef = useRef<ScriptureAssistHandle | null>(null)
-  const practiceStarted = useRef<number | null>(null)
   const sectionsRef = useRef(sections)
   const activeSectionIdRef = useRef(activeSectionId)
   const visibleNoteId = useRef(note?.id)
@@ -370,9 +369,6 @@ export function DiscorsoView() {
     ? searchResults.length
     : dateGroups.reduce((sum, group) => sum + group.notes.length, 0)
 
-  const practiceIndex = practiceOn
-    ? sectionIndexForElapsed(sections, elapsed)
-    : -1
 
   useEffect(() => {
     const on = () => setOnline(true)
@@ -408,7 +404,6 @@ export function DiscorsoView() {
   // Cambiando sezione si riprende il modo ricordato per quella sezione.
   useEffect(() => {
     setModeState(loadDiscourseModeFor(listKind))
-    if (listKind === 'ascoltato') setPracticeOn(false)
   }, [listKind])
 
   // Migrazione una tantum dei vecchi 8 minuti preimpostati: solo il
@@ -501,6 +496,7 @@ export function DiscorsoView() {
       durationSavedRef.current = note.durationSeconds
       durationDraftRef.current = durationInputValues(note)
       setDurationDraft(durationDraftRef.current)
+      setDurationError('')
     }
   }, [note])
 
@@ -558,18 +554,6 @@ export function DiscorsoView() {
     })
     return () => { active = false }
   }, [note?.id])
-
-  useEffect(() => {
-    if (!practiceOn) return
-    if (practiceStarted.current == null) {
-      practiceStarted.current = Date.now() - elapsed * 1000
-    }
-    const id = window.setInterval(() => {
-      if (practiceStarted.current == null) return
-      setElapsed(Math.floor((Date.now() - practiceStarted.current) / 1000))
-    }, 250)
-    return () => window.clearInterval(id)
-  }, [practiceOn])
 
   function persistSections(next: DiscourseSection[]) {
     if (!note) return
@@ -634,27 +618,49 @@ export function DiscorsoView() {
     if (patch) updateNote(noteId, patch)
   }
 
-  /** Durata scritta a mano: si salva da sola mentre Andrea scrive. */
+  /**
+   * Durata scritta a mano: si salva da sola mentre Andrea scrive, ma
+   * solo se è valida. Secondi fuori 0–59 (o minuti oltre 999) danno un
+   * errore dichiarato e non cambiano la durata salvata: mai una
+   * correzione silenziosa, il valore mostrato è quello salvato.
+   */
   function changeDuration(part: 'minutes' | 'seconds', value: string) {
-    const clean = value.replace(/\D/g, '').slice(0, part === 'seconds' ? 2 : 3)
+    const clean = nextDurationFieldValue(part, value)
     // Ref sempre aggiornata: minuti e secondi modificati in rapida
     // successione non devono sovrascriversi a vicenda.
     const next = { ...durationDraftRef.current, [part]: clean }
     durationDraftRef.current = next
     setDurationDraft(next)
     if (!note) return
+    const parsed = parseManualDuration(next.minutes, next.seconds)
+    if (!parsed.ok) {
+      setDurationError(parsed.message)
+      return
+    }
+    setDurationError('')
     const patch = manualDurationPatch(next.minutes, next.seconds)
     durationSavedRef.current = patch.durationSeconds
     updateNote(note.id, patch)
   }
 
   function normalizeDurationDraft() {
+    // Con un errore dichiarato le caselle restano come scritte, così
+    // Andrea vede cosa correggere: niente ritorno silenzioso a «00».
+    const parsed = parseManualDuration(
+      durationDraftRef.current.minutes,
+      durationDraftRef.current.seconds,
+    )
+    if (!parsed.ok) {
+      setDurationError(parsed.message)
+      return
+    }
     const current = useAppStore
       .getState()
       .discourseNotes.find((item) => item.id === note?.id)
     if (current) {
       durationDraftRef.current = durationInputValues(current)
       setDurationDraft(durationDraftRef.current)
+      setDurationError('')
     }
   }
 
@@ -2320,8 +2326,11 @@ export function DiscorsoView() {
                         pattern="[0-9]*"
                         autoComplete="off"
                         aria-label="Minuti della durata"
+                        aria-invalid={durationError ? true : undefined}
+                        aria-describedby={durationError ? 'discorso-duration-error' : undefined}
                         placeholder="—"
                         value={durationDraft.minutes}
+                        onFocus={(e) => e.currentTarget.select()}
                         onChange={(e) => changeDuration('minutes', e.target.value)}
                         onBlur={normalizeDurationDraft}
                       />
@@ -2335,17 +2344,25 @@ export function DiscorsoView() {
                         pattern="[0-9]*"
                         autoComplete="off"
                         aria-label="Secondi della durata"
+                        aria-invalid={durationError ? true : undefined}
+                        aria-describedby={durationError ? 'discorso-duration-error' : undefined}
                         placeholder="—"
                         value={durationDraft.seconds}
+                        onFocus={(e) => e.currentTarget.select()}
                         onChange={(e) => changeDuration('seconds', e.target.value)}
                         onBlur={normalizeDurationDraft}
                       />
                       <span className="muted">sec</span>
                     </label>
                   </div>
+                  {durationError && (
+                    <small className="error-text" id="discorso-duration-error" role="alert">
+                      {durationError}
+                    </small>
+                  )}
                   <small className="muted">
-                    {discourseDurationLabel(note)}. Si salva da sola mentre
-                    scrivi. Lascia vuoto per nessuna durata: la prossima
+                    {discourseDurationLabel(note)}. Scrivi minuti e secondi
+                    nelle caselle (per esempio 12 min e 34 sec). Si salva da sola mentre scrivi. Lascia vuoto per nessuna durata: la prossima
                     registrazione la imposterà da sola. Se la scrivi tu, le
                     registrazioni non la cambiano. Se elimini tutte le registrazioni
                     che avevano impostato la durata, torna non impostata.
@@ -2374,46 +2391,23 @@ export function DiscorsoView() {
                   </button>
                 )}
                 {mode === 'prova' && (
-                  <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <button
-                      className={`btn ${practiceOn ? 'danger' : 'accent'}`}
-                      type="button"
-                      onClick={() => {
-                        if (practiceOn) {
-                          setPracticeOn(false)
-                          practiceStarted.current = null
-                        } else {
-                          setElapsed(0)
-                          practiceStarted.current = Date.now()
-                          setPracticeOn(true)
-                        }
-                      }}
-                    >
-                      {practiceOn ? <Pause size={16} /> : <Play size={16} />}
-                      {practiceOn ? 'Stop prova' : 'Prova a tempo'}
-                    </button>
-                    {practiceOn && (
-                      <span className="discourse-timer" aria-live="polite">
-                        <Timer size={16} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                        {formatTime(elapsed)}
-                      </span>
-                    )}
-                    {practiceOn && (
-                      <button
-                        className="btn secondary"
-                        type="button"
-                        aria-label="Ricomincia il timer"
-                        onClick={() => {
-                          practiceStarted.current = Date.now()
-                          setElapsed(0)
-                        }}
-                      >
-                        <RotateCcw size={16} />
-                      </button>
-                    )}
-                  </div>
+                  <button
+                    className="btn accent"
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById('prova-con-timer')
+                        ?.scrollIntoView({ block: 'start' })
+                    }
+                  >
+                    <Timer size={16} /> Prova a tempo
+                  </button>
                 )}
               </div>
+
+              {mode === 'prova' && (
+                <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />
+              )}
 
               {(mode === 'registra' || mode === 'scrivi') && (
                 <div className="row discourse-copy-row">
@@ -2469,7 +2463,7 @@ export function DiscorsoView() {
                 <div
                   key={s.id}
                   id={`discourse-block-${s.id}`}
-                  className={`discourse-section ${practiceIndex === idx ? 'is-active-practice' : ''}`}
+                  className="discourse-section"
                 >
                   <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     <div className="row" style={{ gap: 8, flex: 1, flexWrap: 'wrap' }}>
@@ -2990,10 +2984,6 @@ export function DiscorsoView() {
                 lettori possono mostrare solo il testo senza interazione.
               </p>
               </details>
-              )}
-
-              {mode === 'prova' && (
-                <DiscourseTrialPanel note={note} sections={sections} recordings={recordings} />
               )}
 
               {recHint && <p className="muted" role="status" aria-live="polite">{recHint}</p>}

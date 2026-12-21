@@ -7,6 +7,10 @@ import { confirmInApp } from './confirmInApp'
 import { JwOpenButtons } from './JwOpenButtons'
 import { ExpandableField } from './ExpandableField'
 import { JwSearch } from './JwSearch'
+import { CopyTextButton } from './CopyTextButton'
+import { ShareTextButton } from './ShareTextButton'
+import { buildMinistryCardText } from '../lib/ministryCardText'
+import { decodeHtmlEntities } from '../lib/htmlText'
 import { hasAiKeyConfigured } from '../lib/ai'
 import { uid } from '../lib/id'
 import {
@@ -86,7 +90,7 @@ export function MinistryCardsPanel() {
   const needle = cardQuery.trim().toLocaleLowerCase('it')
   const filteredCards = needle
     ? cards.filter((c) =>
-        [c.title, c.sourceTitle || '', c.points || '', c.questions, c.verses, c.visitNotes]
+        [decodeHtmlEntities(c.title), decodeHtmlEntities(c.sourceTitle || ''), c.points || '', c.questions, c.verses, c.visitNotes]
           .join(' ')
           .toLocaleLowerCase('it')
           .includes(needle),
@@ -118,7 +122,7 @@ export function MinistryCardsPanel() {
     addCard(card)
     setSelectedId(card.id)
     setEditing(false)
-    setMessage(`Scheda «${card.title}» aggiunta: puoi modificarla come vuoi.`)
+    setMessage(`Scheda «${decodeHtmlEntities(card.title)}» aggiunta: puoi modificarla come vuoi.`)
   }
 
   function createFromSource(source: ResolvedMinistrySource | JwResult, note?: string) {
@@ -137,7 +141,7 @@ export function MinistryCardsPanel() {
     setLinkError('')
     setAiError('')
     setMessage(
-      `Scheda creata da «${card.sourceTitle || card.title}». ${note ? `${note} ` : ''}${aiHint()}`,
+      `Scheda creata da «${decodeHtmlEntities(card.sourceTitle || card.title)}». ${note ? `${note} ` : ''}${aiHint()}`,
     )
   }
 
@@ -242,7 +246,7 @@ export function MinistryCardsPanel() {
     const copy: MinistryConversationCard = {
       ...selected,
       id: uid('mincard'),
-      title: `${selected.title} (copia)`,
+      title: `${decodeHtmlEntities(selected.title)} (copia)`,
       createdAt: now,
       updatedAt: now,
     }
@@ -255,7 +259,7 @@ export function MinistryCardsPanel() {
     if (!selected) return
     const ok = await confirmInApp({
       title: 'Eliminare questa scheda?',
-      message: `«${selected.title}» va nel cestino per 30 giorni. Puoi ripristinarla da Impostazioni → I tuoi dati → Cestino.`,
+      message: `«${decodeHtmlEntities(selected.title)}» va nel cestino per 30 giorni. Puoi ripristinarla da Impostazioni → I tuoi dati → Cestino.`,
       confirmLabel: 'Elimina scheda',
       danger: true,
     })
@@ -276,14 +280,14 @@ export function MinistryCardsPanel() {
         id={forPrint ? undefined : `studio-search-ministero-${card.id}`}
         tabIndex={forPrint ? undefined : -1}
         className={forPrint ? 'ministry-print-only ministry-card-sheet' : 'ministry-card-sheet'}
-        aria-label={forPrint ? undefined : `Scheda ${card.title}`}
+        aria-label={forPrint ? undefined : `Scheda ${decodeHtmlEntities(card.title)}`}
         aria-hidden={forPrint || undefined}
       >
-        <h3>{card.title}</h3>
+        <h3>{decodeHtmlEntities(card.title)}</h3>
         {card.sourceTitle && (
           <div>
             <h4>Articolo su jw.org</h4>
-            <p style={{ margin: 0 }}>{card.sourceTitle}</p>
+            <p style={{ margin: 0 }}>{decodeHtmlEntities(card.sourceTitle)}</p>
             {card.sourceSnippet && (
               <p className="muted" style={{ margin: '0.25rem 0' }}>
                 Anteprima da jw.org: {card.sourceSnippet}
@@ -469,7 +473,7 @@ export function MinistryCardsPanel() {
             <div className="stack" style={{ gap: '0.5rem' }} role="alert">
               <p style={{ margin: 0 }}>
                 Non ho trovato proprio l’articolo del tuo link. Su jw.org ho trovato{' '}
-                <strong>«{pendingConfirm.candidate.title}»</strong>: è un articolo
+                <strong>«{decodeHtmlEntities(pendingConfirm.candidate.title)}»</strong>: è un articolo
                 diverso. Vuoi creare la scheda con questo?
               </p>
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -491,7 +495,7 @@ export function MinistryCardsPanel() {
               <p style={{ margin: 0 }}>
                 Questo link non è in italiano e non ho trovato la versione italiana dello
                 stesso articolo. L’articolo è{' '}
-                <strong>«{pendingConfirm.source.title}»</strong>. Vuoi creare la scheda
+                <strong>«{decodeHtmlEntities(pendingConfirm.source.title)}»</strong>. Vuoi creare la scheda
                 comunque con questo articolo?
               </p>
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -592,7 +596,7 @@ export function MinistryCardsPanel() {
                   setAiError('')
                 }}
               >
-                {card.title}
+                {decodeHtmlEntities(card.title)}
               </button>
             ))}
             <ShowMoreButton
@@ -650,6 +654,17 @@ export function MinistryCardsPanel() {
                 <button className="btn secondary" type="button" onClick={startEdit}>
                   <Pencil size={16} /> Modifica
                 </button>
+                <CopyTextButton
+                  label="Copia scheda"
+                  className="btn secondary"
+                  text={() => buildMinistryCardText(selected)}
+                />
+                <ShareTextButton
+                  label="Condividi"
+                  title={decodeHtmlEntities(selected.title)}
+                  filename="scheda-ministero.txt"
+                  text={() => buildMinistryCardText(selected)}
+                />
                 <AltroMenu ariaLabel="Altro: altre azioni per la scheda conversazione">
                   <button type="button" onClick={() => window.print()}>
                     <Printer size={16} /> Stampa scheda
@@ -663,7 +678,10 @@ export function MinistryCardsPanel() {
                 </AltroMenu>
               </div>
               <p className="muted no-print" style={{ marginBottom: 0 }}>
-                La stampa include solo questa scheda: titolo
+                «Copia scheda» e «Condividi» includono titolo, articolo su
+                jw.org, punti, domande e Scritture collegate: i tuoi appunti
+                per la visita restano privati e non vengono copiati né
+                condivisi. La stampa include solo questa scheda: titolo
                 {selected.sourceTitle
                   ? ', articolo su jw.org con anteprima e link'
                   : ''}

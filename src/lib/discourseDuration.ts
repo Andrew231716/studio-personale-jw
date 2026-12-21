@@ -110,6 +110,68 @@ export function manualDurationPatch(
   return { durationSeconds: total, durationSource: 'manuale', durationMigrated: true }
 }
 
+export type ManualDurationParse =
+  | { ok: true; totalSeconds: number | null }
+  | { ok: false; message: string }
+
+/**
+ * Legge le caselle minuti/secondi senza correggere in silenzio:
+ * - entrambe vuote (o zero) = nessuna durata;
+ * - secondi da 0 a 59, minuti fino a 999: fuori limite è un errore
+ *   dichiarato, il valore mostrato resta quello scritto e non si salva
+ *   un valore diverso da quello che Andrea vede.
+ */
+export function parseManualDuration(
+  minutesText: string,
+  secondsText: string,
+): ManualDurationParse {
+  const minutesRaw = String(minutesText ?? '').trim()
+  const secondsRaw = String(secondsText ?? '').trim()
+  if (!minutesRaw && !secondsRaw) return { ok: true, totalSeconds: null }
+  if (
+    (minutesRaw && !/^\d+$/.test(minutesRaw)) ||
+    (secondsRaw && !/^\d+$/.test(secondsRaw))
+  ) {
+    return {
+      ok: false,
+      message: 'Scrivi solo numeri nei minuti e nei secondi, per esempio 12 minuti e 34 secondi.',
+    }
+  }
+  const minutes = minutesRaw ? Number.parseInt(minutesRaw, 10) : 0
+  const seconds = secondsRaw ? Number.parseInt(secondsRaw, 10) : 0
+  if (seconds > 59) {
+    return {
+      ok: false,
+      message: `I secondi vanno da 0 a 59: «${secondsRaw}» non va bene. Correggi i secondi; la durata salvata non è cambiata.`,
+    }
+  }
+  if (minutes > 999) {
+    return {
+      ok: false,
+      message: 'I minuti vanno fino a 999. Correggi i minuti; la durata salvata non è cambiata.',
+    }
+  }
+  const total = minutes * 60 + seconds
+  return { ok: true, totalSeconds: total > 0 ? total : null }
+}
+
+/**
+ * Valore di una casella durata dopo una scrittura col tocco.
+ * Il difetto: casella secondi già «00», toccandola il cursore va in
+ * fondo e scrivere «34» produce «0034»: tenere le prime due cifre
+ * salvava 00 in silenzio. Qui, se le cifre superano il limite della
+ * casella, restano le ultime scritte («0034» → «34», «005» → «05»),
+ * cioè proprio quelle appena toccate.
+ */
+export function nextDurationFieldValue(
+  part: 'minutes' | 'seconds',
+  rawValue: string,
+): string {
+  const digits = String(rawValue ?? '').replace(/\D/g, '')
+  const limit = part === 'seconds' ? 2 : 3
+  return digits.length > limit ? digits.slice(-limit) : digits
+}
+
 /** Caselle minuti/secondi da mostrare per una durata salvata. */
 export function durationInputValues(
   note: Pick<DiscourseNote, 'durationSeconds'>,

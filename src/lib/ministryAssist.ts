@@ -1,4 +1,5 @@
 import { askAi } from './ai'
+import { decodeHtmlEntities } from './htmlText'
 import { toSimpleError } from './simpleError'
 import { fetchMediaByLank, searchJw, searchJwDeep } from './jwApi'
 import { uid } from './id'
@@ -378,7 +379,8 @@ function humanizeUrlSlug(raw: string): string {
 
 /** Titolo sicuro per schede: mai URL grezzi o «Finder». */
 export function ministryDisplayTitle(raw?: string | null, fallback = 'Materiale jw.org'): string {
-  let t = (raw || '').trim()
+  // Titoli jw.org con entità HTML («Romani&nbsp;9:2») si mostrano puliti.
+  let t = decodeHtmlEntities(raw || '').trim()
   if (!t || looksLikeUrl(t)) return fallback
   if (/^(finder|open|share)$/i.test(t)) return fallback
   // Titoli vecchi: «Schema / conversazione: …» → etichetta attuale
