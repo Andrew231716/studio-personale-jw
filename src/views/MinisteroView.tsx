@@ -279,7 +279,7 @@ export function MinisteroView() {
             <ul className="muted" style={{ margin: 0, paddingLeft: '1.15rem' }}>
               {MINISTRY_CORE_SOURCES.map((s) => (
                 <li key={s.id} style={{ margin: '0.35rem 0' }}>
-                  <strong style={{ color: 'var(--primary)' }}>{s.title}</strong> — {s.useFor}
+                  <strong style={{ color: 'var(--primary-text)' }}>{s.title}</strong> — {s.useFor}
                 </li>
               ))}
             </ul>

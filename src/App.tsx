@@ -126,6 +126,13 @@ function applyTheme(
   root.style.setProperty('--muted', colors.muted)
   root.style.setProperty('--on-primary', colors.onPrimary)
   root.style.setProperty('--on-accent', colors.onAccent)
+  root.style.setProperty('--primary-text', colors.primaryText)
+  root.style.setProperty('--danger-text', colors.dangerText)
+  root.style.setProperty('--warning-text', colors.warningText)
+  // Controlli nativi (menu select, calendari, barre) coerenti col tema:
+  // in Scuro/serale il telefono non deve mostrare superfici chiare.
+  root.style.colorScheme =
+    evening || resolveCalmThemeId(theme) === 'scuro' ? 'dark' : 'light'
   document.body.classList.toggle('evening-mode', evening)
   root.style.setProperty('--radius', '18px')
   root.style.setProperty('--font-display', theme.fontDisplay)

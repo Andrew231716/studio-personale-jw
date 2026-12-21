@@ -1269,7 +1269,7 @@ img {
   font-weight: 700;
   letter-spacing: 0.02em;
   background: color-mix(in srgb, var(--accent) 24%, var(--surface));
-  color: #243028;
+  color: var(--text); /* Pacchetto 4: mai testo fisso scuro su badge scuro */
 }
 
 .search-sections {
@@ -4335,4 +4335,215 @@ select {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ——— Pacchetto 4 «Scuro leggibile ovunque» ———
+   Contrasti misurati sul renderizzato (audit 15 sezioni, Chiaro/Scuro
+   + Caldo/lettura serale): testo normale almeno 4.5:1, testo grande e
+   icone essenziali almeno 3:1, in ogni tema.
+   Regola guida: una superficie fissa chiara ha sempre testo scuro e
+   viceversa; mai testo del tema ereditato su superficie fissa opposta.
+   `--primary` resta lo sfondo dei pulsanti pieni; come testo si usa
+   `--primary-text` (in Scuro/serale `primary` come testo era 3,22:1 /
+   2,18:1). I valori dei temi stanno in src/lib/calmThemes.ts. */
+:root {
+  --primary-text: #14524b;
+  --danger-text: #8b2e2e;
+  --warning-text: #7a4d0f;
+  color-scheme: light;
+}
+
+/* Campi ovunque, anche fuori da .field (select «stato» in Argomenti,
+   ricerca in Diario, editor Discorso): superficie e testo del tema,
+   mai sfondo chiaro del telefono con testo quasi bianco (era 1,02:1). */
+input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']):not([type='file']),
+textarea,
+select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+  min-height: 44px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input:disabled,
+textarea:disabled,
+select:disabled {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--muted);
+}
+
+/* Badge di stato/ripasso e simili: fondo tinto dal tema, testo del
+   tema (prima testo fisso scuro su fondo scuro: 1,11–1,16:1). */
+.badge {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  color: var(--text);
+}
+
+/* Testo «principale» su sfondo/scheda: link, discreto, chip, titoli
+   piccoli, numeri, icone. */
+.chip,
+.jw-ref-text,
+.btn.discreto,
+.footnote a,
+.search-section-head h3,
+.search-section-head h4,
+.search-section-toggle h3,
+.study-flow-step strong,
+.transcript-details summary,
+.progress-icon,
+.progress-stat strong,
+.proscons-num,
+.simple-step.done .simple-step-num,
+.altro-menu-btn[aria-expanded='true'],
+.welcome-icon,
+.proto-badge,
+.proto-kicker,
+.proto-opinion-actions .proto-chosen {
+  color: var(--primary-text);
+}
+.jw-ref-text,
+.btn.discreto {
+  text-decoration-color: color-mix(in srgb, var(--primary-text) 45%, transparent);
+}
+.jw-ref-text:hover {
+  text-decoration-color: var(--primary-text);
+}
+.encourage,
+.streak-mark {
+  color: var(--primary-text);
+}
+a {
+  color: var(--primary-text);
+}
+/* Link dentro superfici scure fisse (menu, hero): restano chiari. */
+.sidebar a,
+.hero a {
+  color: #f3f7f5;
+}
+
+/* Errori, pericoli e scadenze: colori di testo per tema, mai rossi/
+   marroni fissi pensati per il Chiaro su scheda scura (erano ~2:1). */
+.error-text,
+.goal-due-overdue,
+.btn.discreto.danger,
+.altro-menu-panel > button.danger,
+.proscons-contro .proscons-num {
+  color: var(--danger-text);
+}
+.goal-due-today {
+  color: var(--warning-text);
+}
+
+/* Pulsanti disabilitati: coppia superficie/testo del tema, leggibile
+   (almeno 4.5:1) e chiaramente spenta, senza trasparenza che sbiadisce
+   il testo sotto soglia (prima opacity 0,45–0,55: fino a 1,5:1). */
+.btn:disabled,
+.chip:disabled,
+.step-nav-bar .step-nav-next:disabled {
+  opacity: 1;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  cursor: not-allowed;
+}
+.btn.discreto:disabled {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  text-decoration: none;
+}
+.altro-menu-panel > button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.discourse-practice-diff .ok {
+  opacity: 1;
+  color: var(--muted);
+}
+
+/* «Ghost» non è più bianco su trasparente (invisibile sulle schede
+   chiare, es. Indietro in Sessione): superficie del tema. */
+.btn.ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+/* Indietro/Prima nelle barre passi: testo pieno del tema in ogni
+   modalità (lettura serale era 1,98:1). */
+.session-bottom-bar .session-back,
+.step-nav-bar .step-nav-back,
+.reading-bottom-bar .reading-prev {
+  color: var(--text);
+}
+
+/* Menu e intestazione: superficie scura fissa in ogni tema, così il
+   testo chiaro resta sopra 4.5:1 anche in Scuro/serale, dove il
+   `primary` quasi puro schiariva troppo lo sfondo (4,12:1). */
+.sidebar {
+  background: color-mix(in srgb, var(--primary) 45%, #071714);
+  color: #f3f7f5;
+}
+.brand-tag {
+  color: rgba(243, 247, 245, 0.85);
+}
+.sidebar-foot,
+.nav-more-title {
+  color: rgba(243, 247, 245, 0.8);
+}
+.nav button {
+  color: rgba(243, 247, 245, 0.94);
+}
+@media (max-width: 900px) {
+  .sidebar,
+  .nav-main,
+  .nav-more-panel {
+    background: color-mix(in srgb, var(--primary) 45%, #071714);
+  }
+}
+
+/* Hero: gradiente scuro fisso, testo chiaro leggibile in ogni tema. */
+.hero {
+  color: #f7fbf8;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--primary) 62%, #071714) 0%,
+    color-mix(in srgb, var(--primary) 42%, #071714) 100%
+  );
+}
+.hero p {
+  color: rgba(247, 251, 248, 0.92);
+}
+
+/* Avvisi con fondo crema fisso: in Scuro diventavano una superficie
+   media con testo quasi bianco. Ora fondo tinto dal tema. */
+.error-panel,
+.offline-banner {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--text);
+}
+
+/* Popup Scrittura: superficie fissa chiara, testo sempre scuro in
+   entrambi i temi; i grigi piccoli scuriti sopra 4.5:1. Il riferimento
+   nel testo segue invece il tema (in Scuro era ~3:1). */
+.wol-popup-pub {
+  color: #46648f;
+}
+.wol-popup-chevron {
+  color: #5f6b73;
+}
+.wol-inline-ref {
+  color: var(--primary-text);
+  border-bottom-color: color-mix(in srgb, var(--primary-text) 45%, transparent);
+}
+.wol-inline-ref:hover,
+.wol-inline-ref:focus-visible {
+  color: var(--primary-text);
+  border-bottom-color: var(--primary-text);
 }

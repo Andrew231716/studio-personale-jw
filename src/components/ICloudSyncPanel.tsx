@@ -200,7 +200,7 @@ export function ICloudSyncPanel() {
         </p>
       )}
       {sync.lastError && (
-        <p className="muted" style={{ margin: '0.35rem 0 0', color: '#8b3a3a' }}>
+        <p className="muted" style={{ margin: '0.35rem 0 0', color: 'var(--danger-text)' }}>
           {toSimpleError(new Error(sync.lastError), 'Sincronizzazione iCloud non riuscita. Controlla la connessione e riprova.')}
         </p>
       )}
