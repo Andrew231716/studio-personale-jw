@@ -218,3 +218,119 @@ test('toSimpleError: connessione solo se il telefono è davvero offline', () => 
     restore()
   }
 })
+
+test('link pagina JW.org con un video: trascrizione diretta', async () => {
+  setOnline(true)
+  const calls = stubFetch((url) => {
+    if (url.startsWith('/api/jw-media?page=1')) {
+      return new Response(
+        JSON.stringify({
+          pageTitle: 'Aggiornamento dal Corpo Direttivo n. 2 (2024)',
+          url: 'https://www.jw.org/it/news/area-geografica/dal-mondo/Aggiornamento-dal-Corpo-Direttivo-n-2-2024/',
+          language: 'I',
+          videos: [
+            {
+              lank: 'docid-1112024005_1_VIDEO',
+              title: 'Aggiornamento dal Corpo Direttivo n. 2 (2024)',
+              duration: '20m 02s',
+              hasSubtitles: true,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url.startsWith('/api/jw-media?subtitles=1')) {
+      return new Response(VTT, { status: 200, headers: { 'Content-Type': 'text/vtt' } })
+    }
+    if (url.startsWith('/api/jw-media')) {
+      return new Response(JSON.stringify(mediaJson()), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    throw new Error(`chiamata inattesa: ${url}`)
+  })
+  try {
+    const { resolveVideoLink } = await import('../src/lib/jwApi.ts')
+    const resolved = await resolveVideoLink(
+      'https://www.jw.org/it/news/area-geografica/dal-mondo/Aggiornamento-dal-Corpo-Direttivo-n-2-2024/',
+      'I',
+    )
+    assert.equal(resolved.kind, 'transcript')
+    if (resolved.kind === 'transcript') {
+      assert.match(resolved.transcript, /Prima riga di prova/)
+    }
+    assert.ok(calls.some((u) => u.startsWith('/api/jw-media?page=1')))
+    assert.ok(
+      calls.some((u) => u.includes('subtitles=1&language=I&lank=docid-1112024005_1_VIDEO')),
+    )
+  } finally {
+    restore()
+  }
+})
+
+test('link pagina con più video: scelta, nessuna trascrizione in silenzio', async () => {
+  setOnline(true)
+  const calls = stubFetch((url) => {
+    if (url.startsWith('/api/jw-media?page=1')) {
+      return new Response(
+        JSON.stringify({
+          pageTitle: 'Pagina con video',
+          url: 'https://www.jw.org/it/biblioteca/video/',
+          language: 'I',
+          videos: [
+            { lank: 'docid-1_1_VIDEO', title: 'Primo', duration: '5m 00s', hasSubtitles: true },
+            { lank: 'docid-1_2_VIDEO', title: 'Secondo', duration: '10m 00s', hasSubtitles: true },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`chiamata inattesa: ${url}`)
+  })
+  try {
+    const { resolveVideoLink } = await import('../src/lib/jwApi.ts')
+    const resolved = await resolveVideoLink('https://www.jw.org/it/biblioteca/video/', 'I')
+    assert.equal(resolved.kind, 'choices')
+    if (resolved.kind === 'choices') {
+      assert.deepEqual(
+        resolved.videos.map((v) => v.title),
+        ['Primo', 'Secondo'],
+      )
+    }
+    assert.equal(calls.length, 1)
+  } finally {
+    restore()
+  }
+})
+
+test('pagina senza video: messaggio distinto dal server', async () => {
+  setOnline(true)
+  stubFetch((url) => {
+    if (url.startsWith('/api/jw-media?page=1')) {
+      return new Response(
+        JSON.stringify({
+          error:
+            'In questa pagina JW.org non ho trovato un video. Incolla il link di una pagina con un video, oppure il link diretto del video da jw.org o JW Library.',
+          code: 'pagina-senza-video',
+        }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`chiamata inattesa: ${url}`)
+  })
+  try {
+    const { resolveVideoLink } = await import('../src/lib/jwApi.ts')
+    await assert.rejects(
+      resolveVideoLink('https://www.jw.org/it/biblioteca/articolo/', 'I'),
+      (error: Error) => {
+        assert.match(error.message, /non ho trovato un video/)
+        assert.doesNotMatch(error.message, /Non riconosco/)
+        return true
+      },
+    )
+  } finally {
+    restore()
+  }
+})

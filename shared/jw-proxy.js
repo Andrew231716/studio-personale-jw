@@ -60,6 +60,8 @@ const MSG = {
     'Questo video non ha sottotitoli disponibili su jw.org. Scegline un altro (molti cantici non li hanno).',
   sottotitoliNonDisponibili:
     'I sottotitoli di questo video non sono disponibili in questo momento. Riprova tra poco.',
+  paginaSenzaVideo:
+    'In questa pagina JW.org non ho trovato un video. Incolla il link di una pagina con un video, oppure il link diretto del video da jw.org o JW Library.',
 }
 
 function isGet(req, res, asText = false) {
@@ -137,6 +139,11 @@ export async function handleJwMedia(req, res, fetchImpl = fetch) {
   // consente al massimo 12 e una route nuova le superava.
   if (String(queryOf(req).subtitles || '') === '1') {
     return handleJwSubtitles(req, res, fetchImpl)
+  }
+  // Link pagina JW.org con video incorporato: stessa funzione Vercel,
+  // niente route nuova (limite piano gratuito).
+  if (String(queryOf(req).page || '') === '1') {
+    return handleJwPageVideos(req, res, fetchImpl)
   }
   if (!isGet(req, res)) return
   try {
@@ -547,22 +554,17 @@ async function readBodyCapped(upstream, maxBytes = RESOLVE_MAX_BYTES) {
 }
 
 /**
- * Risolve un link jw.org (finder/open/docid/URL articolo) nel titolo reale.
- * Serve perché /finder?docid=… non ha uno slug leggibile lato client (CORS).
- * Legge solo titolo e anteprima breve dai meta: mai il testo integrale.
+ * Scarica una pagina JW.org già controllata da validateJwResolveUrl.
+ * Redirect seguiti a mano (massimo 5) ricontrollando l'host a ogni passo:
+ * mai uscire da www.jw.org / wol.jw.org. Solo HTML, tetto di byte e
+ * tempo massimo. Restituisce { html, finalUrl } oppure
+ * { status, error, code } con messaggio in italiano semplice.
  */
-export async function handleJwResolve(req, res, fetchImpl = fetch) {
-  if (!isGet(req, res)) return
-  const start = buildStartUrl(queryOf(req))
-  if (!start.url) {
-    res.status(400).json({ error: start.error, code: start.code })
-    return
-  }
-
+async function fetchJwHtml(startUrl, fetchImpl) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), RESOLVE_TIMEOUT_MS)
   try {
-    let current = start.url
+    let current = startUrl
     let upstream = null
     for (let hop = 0; hop <= RESOLVE_MAX_REDIRECTS; hop++) {
       upstream = await Promise.race([
@@ -590,71 +592,290 @@ export async function handleJwResolve(req, res, fetchImpl = fetch) {
       if (status >= 300 && status < 400) {
         const location = headerOf(upstream, 'location')
         if (!location || hop === RESOLVE_MAX_REDIRECTS) {
-          upstreamError(res)
-          return
+          return { status: 502, error: MSG.jwNonRisponde, code: 'jw-non-risponde' }
         }
-        // Ricontrollo host a ogni redirect: mai uscire da jw.org.
         const next = validateJwResolveUrl(location, current)
         if (!next.url) {
-          res.status(400).json({ error: MSG.linkNonJw, code: 'link-non-jw' })
-          return
+          return { status: 400, error: MSG.linkNonJw, code: 'link-non-jw' }
         }
         current = next.url
         continue
       }
       break
     }
-
     if (!upstream || !upstream.ok) {
-      upstreamError(res)
-      return
+      return { status: 502, error: MSG.jwNonRisponde, code: 'jw-non-risponde' }
     }
     const contentType = headerOf(upstream, 'content-type').toLowerCase()
     if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
-      upstreamError(res, 'contenuto-non-html')
-      return
+      return { status: 502, error: MSG.jwNonRisponde, code: 'contenuto-non-html' }
     }
     const html = await readBodyCapped(upstream)
     if (html === null) {
-      upstreamError(res, 'contenuto-troppo-grande')
-      return
+      return { status: 502, error: MSG.jwNonRisponde, code: 'contenuto-troppo-grande' }
     }
-
-    const finalUrl = current
-    const title = extractTitle(html)
-    const snippet = extractDescription(html)
-    const canonicalUrl = extractCanonical(html, finalUrl)
-    const docid = extractDocid(html, `${start.url} ${finalUrl} ${canonicalUrl}`)
-    const mediaKey = extractMediaKey(`${start.url} ${finalUrl} ${canonicalUrl}`)
-
-    if (!title) {
-      res.status(404).json({
-        error: MSG.titoloNonTrovato,
-        code: 'titolo-non-trovato',
-        url: canonicalUrl,
-        docid,
-      })
-      return
-    }
-
-    res.setHeader('Cache-Control', 'public, max-age=3600')
-    res.status(200).json({
-      title,
-      snippet,
-      url: canonicalUrl,
-      finalUrl,
-      docid,
-      lank: mediaKey,
-      language: languageOf(canonicalUrl) || languageOf(finalUrl),
-      kind: /\/video|lank=|_(VIDEO|AUDIO)\b/i.test(`${canonicalUrl} ${start.url}`)
-        ? 'video'
-        : 'article',
-    })
+    return { html, finalUrl: current }
   } catch {
-    upstreamError(res, controller.signal.aborted ? 'tempo-scaduto' : 'jw-non-risponde')
+    return {
+      status: 502,
+      error: MSG.jwNonRisponde,
+      code: controller.signal.aborted ? 'tempo-scaduto' : 'jw-non-risponde',
+    }
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Risolve un link jw.org (finder/open/docid/URL articolo) nel titolo reale.
+ * Serve perché /finder?docid=… non ha uno slug leggibile lato client (CORS).
+ * Legge solo titolo e anteprima breve dai meta: mai il testo integrale.
+ */
+export async function handleJwResolve(req, res, fetchImpl = fetch) {
+  if (!isGet(req, res)) return
+  const start = buildStartUrl(queryOf(req))
+  if (!start.url) {
+    res.status(400).json({ error: start.error, code: start.code })
+    return
+  }
+  const page = await fetchJwHtml(start.url, fetchImpl)
+  if (!page.html) {
+    res.status(page.status).json({ error: page.error, code: page.code })
+    return
+  }
+  const { html, finalUrl } = page
+  const title = extractTitle(html)
+  const snippet = extractDescription(html)
+  const canonicalUrl = extractCanonical(html, finalUrl)
+  const docid = extractDocid(html, `${start.url} ${finalUrl} ${canonicalUrl}`)
+  const mediaKey = extractMediaKey(`${start.url} ${finalUrl} ${canonicalUrl}`)
+
+  if (!title) {
+    res.status(404).json({
+      error: MSG.titoloNonTrovato,
+      code: 'titolo-non-trovato',
+      url: canonicalUrl,
+      docid,
+    })
+    return
+  }
+
+  res.setHeader('Cache-Control', 'public, max-age=3600')
+  res.status(200).json({
+    title,
+    snippet,
+    url: canonicalUrl,
+    finalUrl,
+    docid,
+    lank: mediaKey,
+    language: languageOf(canonicalUrl) || languageOf(finalUrl),
+    kind: /\/video|lank=|_(VIDEO|AUDIO)\b/i.test(`${canonicalUrl} ${start.url}`)
+      ? 'video'
+      : 'article',
+  })
+}
+
+/** Codice lingua JW (I, E…) da link/pagina, con riserva dal client. */
+function languageCodeOf(url, fallback) {
+  try {
+    const parsed = new URL(url)
+    const wtlocale = (parsed.searchParams.get('wtlocale') || '').toUpperCase()
+    if (/^[A-Z]{1,3}$/.test(wtlocale)) return wtlocale
+    const first = (parsed.pathname.split('/').filter(Boolean)[0] || '').toLowerCase()
+    if (first === 'it') return 'I'
+    if (first === 'en') return 'E'
+    if (/lp-i\b/i.test(parsed.pathname)) return 'I'
+    if (/lp-e\b/i.test(parsed.pathname)) return 'E'
+  } catch {
+    /* indirizzo già controllato */
+  }
+  return /^[A-Za-z]{1,3}$/.test(String(fallback || ''))
+    ? String(fallback).toUpperCase()
+    : 'I'
+}
+
+/**
+ * Docid principale della pagina: quello dichiarato dal body/canonical,
+ * non il primo docid citato nei link correlati.
+ */
+function primaryDocid(html, url) {
+  const patterns = [
+    /<body[^>]+data-docid=["'](\d{6,})["']/i,
+    /<body[^>]+class=["'][^"']*\bdocId-(\d{6,})\b/i,
+    /<body[^>]+id=["']mid(\d{6,})["']/i,
+    /data-insight-context-id=["']pa-(\d{6,})["']/i,
+    /[?&]docid=(\d{6,})/i,
+  ]
+  for (const re of patterns) {
+    const m = html.match(re) || String(url).match(re)
+    if (m?.[1]) return m[1]
+  }
+  return extractDocid(html, url)
+}
+
+/** Lank video espliciti nella pagina (attributi, link finder, JSON). */
+export function extractPageVideoLanks(html) {
+  const found = []
+  const seen = new Set()
+  const patterns = [
+    /data-lank=["']([A-Za-z0-9._-]+)["']/gi,
+    /[?&](?:lank|item)=([A-Za-z0-9._-]+)/gi,
+    /"(?:lank|naturalKey|languageAgnosticNaturalKey)"\s*:\s*"([A-Za-z0-9._-]+)"/gi,
+  ]
+  for (const re of patterns) {
+    for (const m of html.matchAll(re)) {
+      const lank = m[1]
+      // Solo video: l'audio non è la sezione Video → studio.
+      if (!/_VIDEO\b/i.test(lank) && !/^media-/i.test(lank)) continue
+      if (/_AUDIO\b/i.test(lank)) continue
+      if (seen.has(lank)) continue
+      seen.add(lank)
+      found.push(lank)
+      if (found.length >= 12) return found
+    }
+  }
+  return found
+}
+
+function formatDurationSec(sec) {
+  const total = Math.round(Number(sec) || 0)
+  if (!total) return ''
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return h
+    ? `${h}h ${m}m`
+    : `${m}m ${String(s).padStart(2, '0')}s`
+}
+
+/**
+ * Video incorporati in una pagina con docid, dai link media ufficiali
+ * JW (host e percorso fissi, docid numerico già controllato: nessun
+ * indirizzo scelto dall'utente). Ogni traccia video diventa il lank
+ * docid-<docid>_<traccia>_VIDEO, lo stesso della ricerca JW.
+ * La variante con audiodescrizione non è un secondo video da scegliere
+ * se c'è la versione normale: è la stessa pagina, stesso contenuto.
+ */
+async function pageVideosFromDocid(docid, language, fetchImpl) {
+  const url =
+    'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS' +
+    `?docid=${encodeURIComponent(docid)}&output=json&fileformat=MP4,M4V` +
+    `&alllangs=0&langwritten=${encodeURIComponent(language)}&txtCMSLang=${encodeURIComponent(language)}`
+  let data
+  try {
+    const upstream = await fetchImpl(url, {
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+      headers: { Accept: 'application/json' },
+    })
+    if (!upstream.ok) return []
+    data = await upstream.json()
+  } catch {
+    return []
+  }
+  const byTrack = new Map()
+  const formats = data?.files?.[language] || {}
+  for (const files of Object.values(formats)) {
+    for (const file of Array.isArray(files) ? files : []) {
+      const track = Number(file?.track)
+      if (!Number.isInteger(track) || track < 1) continue
+      if (!/video/i.test(String(file?.mimetype || 'video'))) continue
+      const prev = byTrack.get(track)
+      const candidate = {
+        lank: `docid-${docid}_${track}_VIDEO`,
+        title: decodeHtml(String(file?.title || '')),
+        durationSec: Math.round(Number(file?.duration) || 0),
+        duration: formatDurationSec(file?.duration),
+        hasSubtitles: Boolean(file?.subtitles?.url),
+      }
+      // Tra le risoluzioni della stessa traccia basta una voce,
+      // preferendo quella che dichiara i sottotitoli.
+      if (!prev || (candidate.hasSubtitles && !prev.hasSubtitles)) {
+        byTrack.set(track, candidate)
+      }
+    }
+  }
+  let videos = [...byTrack.values()].sort((a, b) => a.lank.localeCompare(b.lank, undefined, { numeric: true }))
+  const normal = videos.filter((v) => !/audiodescrizione|audio description/i.test(v.title))
+  if (normal.length && normal.length < videos.length) videos = normal
+  return videos.slice(0, 12)
+}
+
+/** Titolo/durata dal mediator per i lank espliciti senza titolo. */
+async function enrichPageVideos(videos, language, fetchImpl) {
+  return Promise.all(
+    videos.map(async (video) => {
+      if (video.title) return video
+      try {
+        const upstream = await fetchImpl(
+          `https://b.jw-cdn.org/apis/mediator/v1/media-items/${encodeURIComponent(language)}/${encodeURIComponent(video.lank)}?clientType=www`,
+          { signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS) },
+        )
+        if (!upstream.ok) return null
+        const data = await upstream.json()
+        const media = Array.isArray(data?.media) ? data.media[0] : undefined
+        if (!media) return null
+        const files = Array.isArray(media.files) ? media.files : []
+        return {
+          ...video,
+          title: decodeHtml(String(media.title || video.lank)),
+          duration: String(media.durationFormattedMinSec || media.durationFormattedHHMM || ''),
+          hasSubtitles: files.some((f) => f?.subtitles?.url),
+        }
+      } catch {
+        return null
+      }
+    }),
+  ).then((list) => list.filter(Boolean))
+}
+
+/**
+ * Link pagina JW.org (news, biblioteca, articolo…) con video dentro:
+ * trova i video della pagina e li restituisce al client. Un video solo
+ * → il client trascrive diretto; più video → scelta chiara nell'app;
+ * nessuno → messaggio semplice distinto. Stessa allowlist di
+ * jw-resolve: solo https www.jw.org / wol.jw.org, redirect ricontrollati.
+ */
+export async function handleJwPageVideos(req, res, fetchImpl = fetch) {
+  if (!isGet(req, res)) return
+  const query = queryOf(req)
+  const checked = validateJwResolveUrl(String(query.url || ''))
+  if (!checked.url) {
+    res.status(400).json({ error: checked.error, code: checked.code })
+    return
+  }
+  const page = await fetchJwHtml(checked.url, fetchImpl)
+  if (!page.html) {
+    res.status(page.status).json({ error: page.error, code: page.code })
+    return
+  }
+  const { html, finalUrl } = page
+  const canonicalUrl = extractCanonical(html, finalUrl)
+  const language = languageCodeOf(canonicalUrl, query.language)
+  const docid = primaryDocid(html, `${checked.url} ${finalUrl} ${canonicalUrl}`)
+
+  let videos = docid ? await pageVideosFromDocid(docid, language, fetchImpl) : []
+  if (!videos.length) {
+    videos = await enrichPageVideos(
+      extractPageVideoLanks(html).map((lank) => ({ lank, title: '', duration: '', durationSec: 0, hasSubtitles: false })),
+      language,
+      fetchImpl,
+    )
+  }
+  if (!videos.length) {
+    res.status(404).json({
+      error: MSG.paginaSenzaVideo,
+      code: 'pagina-senza-video',
+      url: canonicalUrl,
+    })
+    return
+  }
+  res.setHeader('Cache-Control', 'public, max-age=3600')
+  res.status(200).json({
+    pageTitle: extractTitle(html),
+    url: canonicalUrl,
+    language,
+    videos,
+  })
 }
 
 /** Le cinque rotte proxy, con il loro gestore. */
