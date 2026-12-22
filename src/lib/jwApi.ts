@@ -521,35 +521,105 @@ export async function fetchMediaByLank(
   return mapMediaItem(media, language)
 }
 
-export async function fetchVideoTranscript(
-  lankOrUrl: string,
-  language = 'I',
-): Promise<{
+export interface VideoTranscriptResult {
   media: JwMediaDetails
   vtt: string
   transcript: string
   cues: VttCue[]
   timedText: string
-}> {
-  const raw = lankOrUrl.trim()
-  const refs = extractJwRefs(raw)
-  const lank = refs.lank || (isMediaLank(raw) ? raw : '')
-  if (!lank) {
-    if (refs.docid || refs.bible || refs.pub) {
-      throw new Error(
-        'Questo link non è di un video. Incolla il link di un video di jw.org.',
-      )
+}
+
+export interface PageVideoChoice {
+  lank: string
+  title: string
+  duration: string
+  durationSec?: number
+  hasSubtitles: boolean
+}
+
+export type VideoLinkResolution =
+  | ({ kind: 'transcript' } & VideoTranscriptResult)
+  | {
+      kind: 'choices'
+      pageTitle: string
+      pageUrl: string
+      language: string
+      videos: PageVideoChoice[]
     }
+
+/**
+ * Link pagina JW.org (news, biblioteca, articolo…) che può contenere
+ * un video incorporato: non è un finder/open e non porta già un lank.
+ */
+export function isJwPageLink(rawInput: string): boolean {
+  const raw = rawInput.trim()
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(raw)
+    ? raw
+    : /^(www\.jw\.org|wol\.jw\.org|jw\.org)([/?#]|$)/i.test(raw)
+      ? `https://${raw}`
+      : ''
+  if (!candidate) return false
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'https:') return false
+    if (parsed.username || parsed.password) return false
+    const host = parsed.hostname.toLowerCase()
+    if (host !== 'www.jw.org' && host !== 'wol.jw.org' && host !== 'jw.org') {
+      return false
+    }
+    const path = parsed.pathname.toLowerCase()
+    if (path === '/finder' || path === '/open' || path === '/share') return false
+    return path.length > 1
+  } catch {
+    return false
+  }
+}
+
+/** Video incorporati in una pagina JW.org, trovati dal server dell'app. */
+export async function fetchPageVideos(
+  pageUrl: string,
+  language = 'I',
+): Promise<{ pageTitle: string; pageUrl: string; language: string; videos: PageVideoChoice[] }> {
+  const res = await fetchAppApi(
+    `/api/jw-media?page=1&language=${encodeURIComponent(language)}&url=${encodeURIComponent(pageUrl.trim())}`,
+  )
+  if (!res.ok) {
     throw new Error(
-      'Non riconosco questo link. Incolla il link di un video di jw.org.',
+      await apiErrorMessage(
+        res,
+        res.status >= 500
+          ? MSG_SERVIZIO
+          : 'In questa pagina JW.org non ho trovato un video. Incolla il link diretto del video da jw.org o JW Library.',
+      ),
     )
   }
-  // Link finder condivisi (srcid=jwlshare/share): la lingua è nel link.
-  const lang =
-    refs.wtlocale && /^[A-Za-z]{1,3}$/.test(refs.wtlocale)
-      ? refs.wtlocale.toUpperCase()
-      : language
+  const data = (await res.json()) as {
+    pageTitle?: string
+    url?: string
+    language?: string
+    videos?: PageVideoChoice[]
+  }
+  const videos = (data.videos || []).filter((v) => v?.lank)
+  if (!videos.length) {
+    throw new Error(
+      'In questa pagina JW.org non ho trovato un video. Incolla il link diretto del video da jw.org o JW Library.',
+    )
+  }
+  return {
+    pageTitle: data.pageTitle || '',
+    pageUrl: data.url || pageUrl.trim(),
+    language:
+      data.language && /^[A-Za-z]{1,3}$/.test(data.language)
+        ? data.language.toUpperCase()
+        : language,
+    videos,
+  }
+}
 
+async function transcriptByLank(
+  lank: string,
+  lang: string,
+): Promise<VideoTranscriptResult> {
   const media = await fetchMediaByLank(lank, lang)
   if (!media.subtitleUrl) {
     throw new Error(
@@ -579,6 +649,64 @@ export async function fetchVideoTranscript(
     cues,
     timedText: formatTranscriptWithTimestamps(cues),
   }
+}
+
+/**
+ * Risolve un link video in trascrizione, oppure in una scelta chiara
+ * se è una pagina JW.org con più video distinti: mai il primo in silenzio.
+ */
+export async function resolveVideoLink(
+  lankOrUrl: string,
+  language = 'I',
+): Promise<VideoLinkResolution> {
+  const raw = lankOrUrl.trim()
+  const refs = extractJwRefs(raw)
+  const lank = refs.lank || (isMediaLank(raw) ? raw : '')
+  if (lank) {
+    // Link finder condivisi (srcid=jwlshare/share): la lingua è nel link.
+    const lang =
+      refs.wtlocale && /^[A-Za-z]{1,3}$/.test(refs.wtlocale)
+        ? refs.wtlocale.toUpperCase()
+        : language
+    return { kind: 'transcript', ...(await transcriptByLank(lank, lang)) }
+  }
+  if (isJwPageLink(raw)) {
+    const page = await fetchPageVideos(raw, language)
+    if (page.videos.length === 1) {
+      return {
+        kind: 'transcript',
+        ...(await transcriptByLank(page.videos[0].lank, page.language)),
+      }
+    }
+    return {
+      kind: 'choices',
+      pageTitle: page.pageTitle,
+      pageUrl: page.pageUrl,
+      language: page.language,
+      videos: page.videos,
+    }
+  }
+  if (refs.docid || refs.bible || refs.pub) {
+    throw new Error(
+      'Questo link non è di un video. Incolla il link di un video di jw.org, oppure il link di una pagina JW.org che contiene un video.',
+    )
+  }
+  throw new Error(
+    'Non riconosco questo link. Incolla il link di un video di jw.org, oppure il link di una pagina JW.org che contiene un video.',
+  )
+}
+
+export async function fetchVideoTranscript(
+  lankOrUrl: string,
+  language = 'I',
+): Promise<VideoTranscriptResult> {
+  const resolved = await resolveVideoLink(lankOrUrl, language)
+  if (resolved.kind === 'choices') {
+    throw new Error(
+      `In questa pagina JW.org ci sono ${resolved.videos.length} video: scegli quale trascrivere.`,
+    )
+  }
+  return resolved
 }
 
 export const SUGGESTED_TOPICS = [

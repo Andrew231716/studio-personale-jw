@@ -23,9 +23,10 @@ import { TranscriptKaraoke } from '../components/TranscriptKaraoke'
 import {
   fetchLatestVideos,
   fetchMediaByLank,
-  fetchVideoTranscript,
+  resolveVideoLink,
   searchJw,
   type LatestMediaItem,
+  type PageVideoChoice,
 } from '../lib/jwApi'
 import { uid } from '../lib/id'
 import { buildVideoStudyGuide, type VideoStudyGuide } from '../lib/videoStudyGuide'
@@ -90,6 +91,11 @@ export function VideoStudioView() {
   const [draftTranscript, setDraftTranscript] = useState('')
   const [mediaRefreshBusy, setMediaRefreshBusy] = useState(false)
   const [resultsOpen, setResultsOpen] = useState(false)
+  const [pageChoices, setPageChoices] = useState<{
+    pageTitle: string
+    language: string
+    videos: PageVideoChoice[]
+  } | null>(null)
   const [failedAction, setFailedAction] = useState<{ message: string; retry: () => void } | null>(null)
   const searchLanding = useAppStore((state) => state.searchLanding)
 
@@ -176,7 +182,7 @@ export function VideoStudioView() {
     }
   }
 
-  async function loadTranscript(from: string, titleHint = '') {
+  async function loadTranscript(from: string, titleHint = '', languageOverride = '') {
     if (busy) return
     setBusy('transcript')
     setError('')
@@ -184,8 +190,23 @@ export function VideoStudioView() {
     setHint('')
     setGuide(null)
     setActiveSavedId(null)
+    setPageChoices(null)
     try {
-      const result = await fetchVideoTranscript(from, language)
+      const resolved = await resolveVideoLink(from, languageOverride || language)
+      if (resolved.kind === 'choices') {
+        // Pagina JW.org con più video: scelta chiara, mai il primo in silenzio.
+        setPageChoices({
+          pageTitle: resolved.pageTitle,
+          language: resolved.language,
+          videos: resolved.videos,
+        })
+        setHint(
+          `In questa pagina JW.org ci sono ${resolved.videos.length} video: scegli quale trascrivere qui sotto.`,
+        )
+        return
+      }
+      const result = resolved
+      setPageChoices(null)
       const duration = cuesDurationSeconds(result.cues)
       setVideoTitle(result.media.title || titleHint || 'Video JW')
       setLank(result.media.lank)
@@ -199,7 +220,7 @@ export function VideoStudioView() {
     } catch (e) {
       setFailedAction({
         message: toSimpleError(e, 'Trascrizione non disponibile per questo video. Controlla il link e riprova.'),
-        retry: () => void loadTranscript(from, titleHint),
+        retry: () => void loadTranscript(from, titleHint, languageOverride),
       })
     } finally {
       setBusy('')
@@ -466,7 +487,7 @@ export function VideoStudioView() {
         <p className="muted step-hint">
           Passo {videoStep} di 3 ·{' '}
           {phase === 'pick'
-            ? 'Incolla il link di un video di jw.org.'
+            ? 'Incolla il link di un video di jw.org, oppure di una pagina JW.org che contiene un video.'
             : phase === 'transcript'
               ? 'Leggi e guarda la trascrizione. Intervallo e altre azioni sono in «Altro».'
               : 'Controlla gli appunti e salvali nel Quaderno.'}
@@ -482,7 +503,7 @@ export function VideoStudioView() {
               value={paste}
               onChange={(e) => setPaste(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !busy && paste.trim() && void loadTranscript(paste)}
-              placeholder="Link da jw.org o JW Library"
+              placeholder="Link video o pagina con video, da jw.org o JW Library"
               style={{ flex: 1, minWidth: 180 }}
             />
             <button
@@ -547,6 +568,52 @@ export function VideoStudioView() {
           <p className="muted" role="status" aria-live="polite" style={{ marginTop: '0.65rem' }}>
             {hint}
           </p>
+        )}
+
+        {phase === 'pick' && pageChoices && (
+          <div className="stack" style={{ gap: '0.65rem', marginTop: '0.85rem' }}>
+            <h3 style={{ margin: 0 }}>
+              {pageChoices.pageTitle
+                ? `Video nella pagina «${pageChoices.pageTitle}»`
+                : 'Video in questa pagina'}
+            </h3>
+            {pageChoices.videos.map((video) => (
+              <div className="list-item" key={video.lank}>
+                <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                  <strong>{video.title || 'Video JW'}</strong>
+                  {video.duration ? <span className="badge">{video.duration}</span> : null}
+                </div>
+                {!video.hasSubtitles && (
+                  <p className="muted" style={{ margin: 0 }}>
+                    Senza sottotitoli: non si può trascrivere.
+                  </p>
+                )}
+                <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    className="btn secondary"
+                    type="button"
+                    disabled={Boolean(busy) || !video.hasSubtitles}
+                    onClick={() => void loadTranscript(video.lank, video.title, pageChoices.language)}
+                  >
+                    <span className="row" style={{ gap: 6 }}>
+                      <Captions size={14} /> Trascrivi questo
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button
+              className="btn discreto"
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => {
+                setPageChoices(null)
+                setHint('')
+              }}
+            >
+              Annulla: incolla un altro link
+            </button>
+          </div>
         )}
       </section>
 

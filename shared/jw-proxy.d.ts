@@ -28,6 +28,7 @@ export declare const handleJwMedia: JwProxyHandler
 export declare const handleJwSubtitles: JwProxyHandler
 export declare const handleJwBible: JwProxyHandler
 export declare const handleJwResolve: JwProxyHandler
+export declare const handleJwPageVideos: JwProxyHandler
 export declare const JW_PROXY_ROUTES: Record<string, JwProxyHandler>
 export declare function validateJwResolveUrl(
   raw: string,
